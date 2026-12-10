@@ -28,14 +28,11 @@ pub struct Config {
     pub firebase_private_key: String,
 }
 
+/// Parse `.env` files literally (matching Node.js `dotenv`, without bash `$VAR` expansion).
 fn load_env_file_tolerant(path: &Path) {
     if !path.exists() {
         return;
     }
-    if dotenvy::from_path(path).is_ok() {
-        return;
-    }
-    // Fallback parser matching Node dotenv tolerance for stray header lines / unquoted chars
     let Ok(raw) = std::fs::read_to_string(path) else {
         return;
     };
@@ -44,7 +41,11 @@ fn load_env_file_tolerant(path: &Path) {
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
-        let Some((key_raw, val_raw)) = trimmed.split_once('=') else {
+        let cleaned = trimmed
+            .strip_prefix("export ")
+            .map(str::trim_start)
+            .unwrap_or(trimmed);
+        let Some((key_raw, val_raw)) = cleaned.split_once('=') else {
             continue;
         };
         let key = key_raw.trim();
@@ -58,13 +59,15 @@ fn load_env_file_tolerant(path: &Path) {
         if env::var_os(key).is_some() {
             continue;
         }
-        let mut val = val_raw.trim();
-        if (val.starts_with('"') && val.ends_with('"') && val.len() >= 2)
-            || (val.starts_with('\'') && val.ends_with('\'') && val.len() >= 2)
-        {
-            val = &val[1..val.len() - 1];
-        }
-        env::set_var(key, val);
+        let val = val_raw.trim();
+        let parsed = if val.starts_with('"') && val.ends_with('"') && val.len() >= 2 {
+            val[1..val.len() - 1].replace("\\n", "\n")
+        } else if val.starts_with('\'') && val.ends_with('\'') && val.len() >= 2 {
+            val[1..val.len() - 1].to_string()
+        } else {
+            val.to_string()
+        };
+        env::set_var(key, parsed);
     }
 }
 
@@ -182,6 +185,39 @@ impl Config {
                 .unwrap_or_default()
                 .replace("\\n", "\n"),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::load_env_file_tolerant;
+    use std::env;
+
+    #[test]
+    fn parses_unquoted_dollar_secrets_literally() {
+        let tmp_path = env::temp_dir().join(format!("manageo_env_test_{}.env", std::process::id()));
+        let key_dollar = "MANAGEO_TEST_DOLLAR_SECRET_UNIT";
+        let key_export = "MANAGEO_TEST_EXPORTED_KEY_UNIT";
+        let key_quoted = "MANAGEO_TEST_QUOTED_KEY_UNIT";
+        env::remove_var(key_dollar);
+        env::remove_var(key_export);
+        env::remove_var(key_quoted);
+
+        let content = format!(
+            "# comment line\n{key_dollar}=abc$def$123xyz\nexport {key_export}=val_export\n{key_quoted}='literal$single'\n"
+        );
+        std::fs::write(&tmp_path, content).unwrap();
+
+        load_env_file_tolerant(&tmp_path);
+        let _ = std::fs::remove_file(&tmp_path);
+
+        assert_eq!(env::var(key_dollar).unwrap(), "abc$def$123xyz");
+        assert_eq!(env::var(key_export).unwrap(), "val_export");
+        assert_eq!(env::var(key_quoted).unwrap(), "literal$single");
+
+        env::remove_var(key_dollar);
+        env::remove_var(key_export);
+        env::remove_var(key_quoted);
     }
 }
 
