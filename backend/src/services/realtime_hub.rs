@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use dashmap::DashMap;
-use mongodb::bson::{doc, Bson, Document};
+use mongodb::bson::{doc, oid::ObjectId, Bson, Document};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::mpsc::{self, UnboundedSender};
@@ -345,6 +345,46 @@ impl RealtimeHub {
                         },
                     )
                     .await;
+
+                if reason_status == "missed" {
+                    let link = "/dashboard/messages";
+                    let title = format!("Missed {} call", room.mode);
+                    let body = format!("You missed a {} call from {}", room.mode, room.host_name);
+                    let now_dt = now_bson();
+                    for uid in &room.invited_user_ids {
+                        if uid == &room.host_id {
+                            continue;
+                        }
+                        if let Ok(uoid) = ObjectId::parse_str(uid) {
+                            let nid = ObjectId::new();
+                            let _ = db
+                                .col("notifications")
+                                .insert_one(doc! {
+                                    "_id": nid,
+                                    "userId": uoid,
+                                    "type": "MISSED_CALL",
+                                    "priority": "high",
+                                    "title": &title,
+                                    "message": &body,
+                                    "link": link,
+                                    "read": false,
+                                    "createdAt": now_dt,
+                                    "updatedAt": now_dt,
+                                })
+                                .await;
+                            self.notify_user(
+                                uid,
+                                json!({
+                                    "type": "MISSED_CALL",
+                                    "notificationId": nid.to_hex(),
+                                    "title": &title,
+                                    "message": &body,
+                                    "link": link,
+                                }),
+                            );
+                        }
+                    }
+                }
             }
         }
     }

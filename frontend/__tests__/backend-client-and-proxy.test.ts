@@ -184,17 +184,20 @@ describe("Backend Client (signBackendJwt, backendFetch) & BFF Proxy", () => {
     global.fetch = fetchMock as unknown as typeof fetch;
 
     const sseReq = new NextRequest(
-      "http://localhost:3000/api/notifications/stream?foo=bar",
+      "http://localhost:3000/api/notifications/sse?foo=bar",
       { method: "GET" }
     );
     const sseRes = await catchAllRoute.GET(sseReq);
     expect(sseRes.status).toBe(200);
     expect(sseRes.headers.get("cache-control")).toBe("no-cache, no-transform");
+    expect(sseRes.headers.get("x-accel-buffering")).toBe("no");
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("http://127.0.0.1:4123/api/notifications/stream?foo=bar");
+    expect(url).toBe("http://127.0.0.1:4123/api/notifications/sse?foo=bar");
     const fwdHeaders = init.headers as Headers;
     expect(fwdHeaders.get("authorization")).toMatch(/^Bearer /);
     expect(fwdHeaders.get("x-active-workspace-id")).toBe("ws-active-99");
+    expect(fwdHeaders.get("accept-encoding")).toBe("identity");
+    expect(init.signal).toBeDefined();
 
     const errReq = new NextRequest("http://localhost:3000/api/tasks", {
       method: "POST",

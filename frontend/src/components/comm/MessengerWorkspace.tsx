@@ -876,12 +876,25 @@ function MessengerWorkspaceInner({
 
   // Composer state
   const [draft, setDraft] = useState("");
+  const composerTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [viewOnceDraft, setViewOnceDraft] = useState(false);
   const [pastingImage, setPastingImage] = useState(false);
   const [showAttachmentBox, setShowAttachmentBox] = useState(false);
+
   const [replyTarget, setReplyTarget] = useState<CommMessageDTO | null>(null);
   const [editingMessage, setEditingMessage] = useState<CommMessageDTO | null>(null);
+
+  // Auto-grow composer textarea smoothly up to 132px, collapsing back to 1 line on clear
+  useEffect(() => {
+    const el = composerTextareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const maxHeight = 132;
+    const nextHeight = Math.min(el.scrollHeight, maxHeight);
+    el.style.height = `${Math.max(nextHeight, 36)}px`;
+    el.style.overflowY = el.scrollHeight > maxHeight ? "auto" : "hidden";
+  }, [draft, editingMessage?.id, selectedId]);
   const [sending, setSending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [openReactionMsgId, setOpenReactionMsgId] = useState<string | null>(null);
@@ -4285,84 +4298,87 @@ function MessengerWorkspaceInner({
             ) : (
               <form
                 onSubmit={handleSubmitComposer}
-                className="flex shrink-0 items-end gap-2 border-t border-outline-variant/40 bg-surface-container-low p-2.5 sm:p-3"
+                className="flex shrink-0 items-end gap-2 border-t border-outline-variant/40 bg-surface-container-low px-3 py-2.5 sm:px-4 sm:py-3"
               >
-                {!editingMessage && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAttachmentBox((v) => !v)}
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border transition ${
-                      showAttachmentBox || attachments.length > 0
-                        ? "border-stitch-primary bg-primary-container/50 text-stitch-primary"
-                        : "border-outline-variant/60 bg-surface-container text-on-surface-variant hover:text-on-surface"
-                    }`}
-                    title="Attach photos, videos or files"
-                    aria-label="Attach files"
-                  >
-                    {pastingImage ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Paperclip className="h-4 w-4" />
-                    )}
-                  </button>
-                )}
-
-                <textarea
-                  rows={1}
-                  value={draft}
-                  onChange={(e) => {
-                    setDraft(e.target.value);
-                    if (e.target.value.trim()) emitTypingStatus(true);
-                  }}
-                  onPaste={(e) => void handleComposerPaste(e)}
-                  onBlur={() => emitTypingStatus(false)}
-                  onKeyDown={(e) => {
-                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      e.currentTarget.form?.requestSubmit();
-                    }
-                  }}
-                  placeholder={
-                    editingMessage
-                      ? "Edit message..."
-                      : isDirectPending
-                        ? "Write intro message..."
-                        : "Message..."
-                  }
-                  className="max-h-28 min-h-[40px] flex-1 resize-none rounded-2xl border border-outline-variant/60 bg-surface-container px-3.5 py-2 text-sm leading-6 text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
-                />
-
-                {!editingMessage &&
-                  attachments.some((a) => isImageAsset(a) || isVideoAsset(a)) && (
+                <div className="flex min-w-0 flex-1 items-end gap-1 rounded-[24px] border border-outline-variant/60 bg-surface-container px-2 py-1 focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20 transition">
+                  {!editingMessage && (
                     <button
                       type="button"
-                      aria-pressed={viewOnceDraft}
-                      aria-label="Toggle one-time view"
-                      onClick={() => setViewOnceDraft((v) => !v)}
-                      title={
-                        viewOnceDraft
-                          ? "View once ON — Recipient can view only 1 time"
-                          : "Send as View-Once (recipient can view only 1 time)"
-                      }
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl transition ${
-                        viewOnceDraft
-                          ? "bg-stitch-primary text-on-primary ring-2 ring-stitch-primary/30"
-                          : "border border-outline-variant/60 bg-surface-container text-on-surface-variant hover:text-on-surface"
+                      onClick={() => setShowAttachmentBox((v) => !v)}
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+                        showAttachmentBox || attachments.length > 0
+                          ? "bg-primary-container/70 text-stitch-primary"
+                          : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
                       }`}
+                      title="Attach photos, videos or files"
+                      aria-label="Attach files"
                     >
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full border-2 border-current text-[11px] font-bold leading-none">
-                        1
-                      </span>
+                      {pastingImage ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Paperclip className="h-4 w-4" />
+                      )}
                     </button>
                   )}
+
+                  <textarea
+                    ref={composerTextareaRef}
+                    rows={1}
+                    value={draft}
+                    onChange={(e) => {
+                      setDraft(e.target.value);
+                      if (e.target.value.trim()) emitTypingStatus(true);
+                    }}
+                    onPaste={(e) => void handleComposerPaste(e)}
+                    onBlur={() => emitTypingStatus(false)}
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        e.currentTarget.form?.requestSubmit();
+                      }
+                    }}
+                    placeholder={
+                      editingMessage
+                        ? "Edit message..."
+                        : isDirectPending
+                          ? "Write intro message..."
+                          : "Write a message..."
+                    }
+                    className="min-h-[36px] max-h-[132px] min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] sm:text-sm leading-5 text-on-surface placeholder:text-on-surface-variant focus:outline-none"
+                  />
+
+                  {!editingMessage &&
+                    attachments.some((a) => isImageAsset(a) || isVideoAsset(a)) && (
+                      <button
+                        type="button"
+                        aria-pressed={viewOnceDraft}
+                        aria-label="Toggle one-time view"
+                        onClick={() => setViewOnceDraft((v) => !v)}
+                        title={
+                          viewOnceDraft
+                            ? "View once ON — Recipient can view only 1 time"
+                            : "Send as View-Once (recipient can view only 1 time)"
+                        }
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+                          viewOnceDraft
+                            ? "bg-stitch-primary text-on-primary ring-2 ring-stitch-primary/30"
+                            : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                        }`}
+                      >
+                        <span className="flex h-5 w-5 items-center justify-center rounded-full border-2 border-current text-[11px] font-bold leading-none">
+                          1
+                        </span>
+                      </button>
+                    )}
+                </div>
 
                 {!editingMessage && !draft.trim() && attachments.length === 0 ? (
                   <button
                     type="button"
                     disabled={sending || uploadingVoiceNote}
                     onClick={() => void handleStartVoiceRecording()}
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high disabled:opacity-40"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high disabled:opacity-40"
                     title="Record Voice Note"
                     aria-label="Record Voice Note"
                   >
@@ -4381,7 +4397,7 @@ function MessengerWorkspaceInner({
                       uploadingVoiceNote ||
                       (!draft.trim() && attachments.length === 0)
                     }
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-stitch-primary text-on-primary transition hover:opacity-90 disabled:opacity-40"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stitch-primary text-on-primary shadow-sm transition hover:opacity-90 disabled:opacity-40"
                     aria-label={editingMessage ? "Save message edit" : "Send message"}
                   >
                     {sending ? (

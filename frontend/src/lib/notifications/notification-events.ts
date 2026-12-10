@@ -41,7 +41,15 @@ export function initNotificationSSE() {
     eventSourceInstance = es;
 
     es.onopen = () => {
+      const wasReconnect = sseReconnectAttempts > 0;
       sseReconnectAttempts = 0;
+      if (wasReconnect) {
+        dispatchCommEventLocally({
+          type: "presence:update",
+          userId: "__self_reconnected__",
+          online: true,
+        });
+      }
     };
 
     es.addEventListener("notification", () => {

@@ -68,6 +68,13 @@ export async function proxyToRustBackend(
       }
     }
 
+    const is_sse_request =
+      targetPath.includes("/notifications/sse") ||
+      (forwardHeaders.get("accept") || "").includes("text/event-stream");
+    if (is_sse_request) {
+      forwardHeaders.set("accept-encoding", "identity");
+    }
+
     const method = req.method.toUpperCase();
     const hasBody = !["GET", "HEAD", "OPTIONS"].includes(method);
     const bodyBytes = hasBody ? await req.arrayBuffer() : undefined;
@@ -78,6 +85,7 @@ export async function proxyToRustBackend(
       body: bodyBytes && bodyBytes.byteLength > 0 ? bodyBytes : undefined,
       redirect: "manual",
       cache: "no-store",
+      signal: is_sse_request ? req.signal : undefined,
     });
 
     const respHeaders = new Headers();

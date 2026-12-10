@@ -1244,6 +1244,40 @@ async fn call_action(
                 )
                 .await;
             }
+            if let Ok(host_oid) = ObjectId::parse_str(&host_id) {
+                let call_mode = call_session.get_str("mode").unwrap_or("audio");
+                let title = format!("Call declined ({call_mode})");
+                let caller_name = user.name.clone();
+                let body = format!("{caller_name} declined your {call_mode} call");
+                let nid = ObjectId::new();
+                let now_dt = now_bson();
+                let _ = state
+                    .db
+                    .col("notifications")
+                    .insert_one(doc! {
+                        "_id": nid,
+                        "userId": host_oid,
+                        "type": "MISSED_CALL",
+                        "priority": "normal",
+                        "title": &title,
+                        "message": &body,
+                        "link": "/dashboard/messages",
+                        "read": false,
+                        "createdAt": now_dt,
+                        "updatedAt": now_dt,
+                    })
+                    .await;
+                state.hub.notify_user(
+                    &host_id,
+                    json!({
+                        "type": "MISSED_CALL",
+                        "notificationId": nid.to_hex(),
+                        "title": &title,
+                        "message": &body,
+                        "link": "/dashboard/messages",
+                    }),
+                );
+            }
             return Ok((StatusCode::OK, Json(json!({ "declined": true, "ended": true }))));
         }
 
@@ -1545,6 +1579,49 @@ async fn call_action(
                 &audience,
             )
             .await;
+        }
+        if final_status == "missed" {
+            let call_title = call_session.get_str("title").unwrap_or("Manageo User");
+            let call_mode = call_session.get_str("mode").unwrap_or("audio");
+            let title = format!("Missed {call_mode} call");
+            let body = format!("You missed a {call_mode} call from {call_title}");
+            if let Ok(arr) = call_session.get_array("invitedUserIds") {
+                for b in arr {
+                    if let Bson::ObjectId(uoid) = b {
+                        let uid = uoid.to_hex();
+                        if uid == host_id {
+                            continue;
+                        }
+                        let nid = ObjectId::new();
+                        let _ = state
+                            .db
+                            .col("notifications")
+                            .insert_one(doc! {
+                                "_id": nid,
+                                "userId": *uoid,
+                                "type": "MISSED_CALL",
+                                "priority": "high",
+                                "title": &title,
+                                "message": &body,
+                                "link": "/dashboard/messages",
+                                "read": false,
+                                "createdAt": now_dt,
+                                "updatedAt": now_dt,
+                            })
+                            .await;
+                        state.hub.notify_user(
+                            &uid,
+                            json!({
+                                "type": "MISSED_CALL",
+                                "notificationId": nid.to_hex(),
+                                "title": &title,
+                                "message": &body,
+                                "link": "/dashboard/messages",
+                            }),
+                        );
+                    }
+                }
+            }
         }
 
         return Ok((StatusCode::OK, Json(json!({ "ended": true }))));

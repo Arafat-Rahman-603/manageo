@@ -11,6 +11,7 @@ mod state;
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
@@ -56,9 +57,13 @@ async fn main() {
         .allow_methods(Any)
         .allow_headers(Any);
 
+    // Never gzip-compress SSE event streams so real-time chat/call frames flush immediately
+    let compression_predicate =
+        DefaultPredicate::new().and(NotForContentType::new("text/event-stream"));
+
     let app = routes::build_router()
         .layer(RequestBodyLimitLayer::new(50 * 1024 * 1024))
-        .layer(CompressionLayer::new())
+        .layer(CompressionLayer::new().compress_when(compression_predicate))
         .layer(TraceLayer::new_for_http())
         .layer(cors)
         .with_state(state);

@@ -233,5 +233,23 @@ describe("Messaging Media Classification, Group Permissions, Character Avatars &
         expect(content).not.toContain("Sparkles");
       }
     });
+
+    it("MiniMessengerWidget & GlobalCallLayer wire Stitch floating quick chat without AI icons", () => {
+      const rootDir = process.cwd();
+      const miniSrc = fs.readFileSync(
+        path.join(rootDir, "src", "components", "comm", "MiniMessengerWidget.tsx"),
+        "utf8"
+      );
+      const layerSrc = fs.readFileSync(
+        path.join(rootDir, "src", "components", "comm", "GlobalCallLayer.tsx"),
+        "utf8"
+      );
+      expect(layerSrc).toContain("<MiniMessengerWidget />");
+      expect(miniSrc).toContain("/dashboard/messages");
+      expect(miniSrc).toContain("bg-surface-container-low");
+      expect(miniSrc).toContain("bg-stitch-primary");
+      expect(miniSrc).not.toContain("zinc-");
+      expect(miniSrc).not.toContain("gray-");
+    });
   });
 });

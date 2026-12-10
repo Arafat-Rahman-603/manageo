@@ -170,6 +170,17 @@ class CommRingtoneManager {
     }
   }
 
+  /**
+   * Unlocks Web Audio on the user's first pointer/key interaction so incoming
+   * call ringtones and message chimes are never blocked by autoplay policies.
+   */
+  unlockAudio(): void {
+    const ctx = this.getContext();
+    if (ctx && ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
+  }
+
   private stopCustomAudio() {
     if (!this.customAudioEl) return;
     try {

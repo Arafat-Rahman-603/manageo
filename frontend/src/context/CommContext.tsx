@@ -69,6 +69,10 @@ interface CommContextValue {
   incomingMessageToasts: IncomingMessageToastItem[];
   dismissMessageToast: (id: string) => void;
   setActiveConversationId: (id: string | null) => void;
+  miniChatOpen: boolean;
+  miniChatConversationId: string | null;
+  openMiniChat: (conversationId?: string | null) => void;
+  closeMiniChat: () => void;
   browserNotificationPermission: NotificationPermission | "unsupported";
   requestBrowserNotificationPermission: () => Promise<NotificationPermission | "unsupported">;
   commSettings: CommSettingsDTO;
@@ -167,6 +171,10 @@ export function CommProvider({
   const [incomingMessageToasts, setIncomingMessageToasts] = useState<
     IncomingMessageToastItem[]
   >([]);
+  const [miniChatOpen, setMiniChatOpen] = useState(false);
+  const [miniChatConversationId, setMiniChatConversationId] = useState<string | null>(
+    null
+  );
   const [browserNotificationPermission, setBrowserNotificationPermission] = useState<
     NotificationPermission | "unsupported"
   >(() =>
@@ -193,6 +201,17 @@ export function CommProvider({
 
   const setActiveConversationId = useCallback((id: string | null) => {
     activeConversationIdRef.current = id;
+  }, []);
+
+  const openMiniChat = useCallback((conversationId?: string | null) => {
+    setMiniChatOpen(true);
+    if (conversationId !== undefined) {
+      setMiniChatConversationId(conversationId);
+    }
+  }, []);
+
+  const closeMiniChat = useCallback(() => {
+    setMiniChatOpen(false);
   }, []);
 
   const dismissMessageToast = useCallback((id: string) => {
@@ -456,8 +475,15 @@ export function CommProvider({
     [currentUser.id, syncServerMedia]
   );
 
-  // Initial unread count & comm preferences sync
+  // Initial unread count & comm preferences sync + audio autoplay unlock
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const handleFirstGesture = () => {
+        commRingtone.unlockAudio();
+      };
+      window.addEventListener("pointerdown", handleFirstGesture, { once: true, passive: true });
+      window.addEventListener("keydown", handleFirstGesture, { once: true, passive: true });
+    }
     let cancelled = false;
     void fetch("/api/comm/conversations", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
@@ -500,6 +526,28 @@ export function CommProvider({
     const unsubscribe = subscribeToCommEvents((ev: CommRealtimeEvent) => {
       switch (ev.type) {
         case "presence:update": {
+          if (ev.userId === "__self_reconnected__") {
+            void refreshUnreadCount();
+            void fetch("/api/comm/calls", { cache: "no-store" })
+              .then((res) => (res.ok ? res.json() : null))
+              .then((data: { activeCalls?: ActiveCallDTO[] } | null) => {
+                if (!data?.activeCalls || activeCallRef.current || incomingCallRef.current) {
+                  return;
+                }
+                const ringing = data.activeCalls.find(
+                  (c) =>
+                    c.status === "ringing" &&
+                    c.hostId !== currentUser.id &&
+                    c.invitedUserIds.includes(currentUser.id)
+                );
+                if (ringing) {
+                  setIncomingCall(ringing);
+                  commRingtone.startIncomingRingtone();
+                }
+              })
+              .catch(() => {});
+            break;
+          }
           setPresenceOverrides((prev) => ({ ...prev, [ev.userId]: ev.online }));
           break;
         }
@@ -508,6 +556,10 @@ export function CommProvider({
             setUnreadMessagesCount((prev) => prev + 1);
             const isTabHidden =
               typeof document !== "undefined" ? document.hidden : false;
+            const isWindowBlurred =
+              typeof document !== "undefined" && typeof document.hasFocus === "function"
+                ? !document.hasFocus()
+                : false;
             const isViewingThisThread =
               !isTabHidden && activeConversationIdRef.current === ev.conversationId;
 
@@ -542,7 +594,7 @@ export function CommProvider({
                 );
               }, 7000);
 
-              if (isTabHidden) {
+              if (isTabHidden || isWindowBlurred) {
                 showOsNotification(ev.message.senderName, {
                   body: previewText,
                   tag: `manageo-msg-${ev.conversationId}`,
@@ -567,7 +619,11 @@ export function CommProvider({
           if (curActive) break;
           setIncomingCall(ev.call);
           commRingtone.startIncomingRingtone();
-          if (typeof document !== "undefined" && document.hidden) {
+          if (
+            typeof document !== "undefined" &&
+            (document.hidden ||
+              (typeof document.hasFocus === "function" && !document.hasFocus()))
+          ) {
             showOsNotification(
               `Incoming ${ev.call.mode === "video" ? "Video" : "Voice"} Call`,
               {
@@ -1486,6 +1542,10 @@ export function CommProvider({
         incomingMessageToasts,
         dismissMessageToast,
         setActiveConversationId,
+        miniChatOpen,
+        miniChatConversationId,
+        openMiniChat,
+        closeMiniChat,
         browserNotificationPermission,
         requestBrowserNotificationPermission,
         commSettings,

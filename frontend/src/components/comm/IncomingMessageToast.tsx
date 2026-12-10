@@ -1,14 +1,16 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Loader2, MessageSquare, Send, X } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Loader2, MessageCircle, MessageSquare, Send, X } from "lucide-react";
 import { useComm } from "@/context/CommContext";
 import { CommAvatar } from "@/components/comm/CommAvatar";
 
 export function IncomingMessageToast() {
   const router = useRouter();
-  const { incomingCall, incomingMessageToasts, dismissMessageToast } = useComm();
+  const pathname = usePathname();
+  const { incomingCall, incomingMessageToasts, dismissMessageToast, openMiniChat } =
+    useComm();
   const [replyOpenId, setReplyOpenId] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
   const [sendingReply, setSendingReply] = useState(false);
@@ -17,6 +19,10 @@ export function IncomingMessageToast() {
 
   const handleOpenChat = (toastId: string, conversationId: string) => {
     dismissMessageToast(toastId);
+    if (!pathname?.startsWith("/dashboard/messages")) {
+      openMiniChat(conversationId);
+      return;
+    }
     router.push(`/dashboard/messages?chat=${encodeURIComponent(conversationId)}`);
   };
 
@@ -121,9 +127,40 @@ export function IncomingMessageToast() {
                     <span>Quick Reply</span>
                   </button>
 
-                  <span className="text-[11px] font-medium text-stitch-primary">
-                    Open Chat
-                  </span>
+                  <button
+                    type="button"
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      dismissMessageToast(toast.id);
+                      if (!pathname?.startsWith("/dashboard/messages")) {
+                        openMiniChat(toast.conversationId);
+                      } else {
+                        router.push(
+                          `/dashboard/messages?chat=${encodeURIComponent(toast.conversationId)}`
+                        );
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-stitch-primary/40 bg-primary-container/50 px-2.5 py-1 text-[11px] font-semibold text-on-primary-container transition hover:bg-primary-container"
+                  >
+                    <MessageCircle className="h-3 w-3 text-stitch-primary" />
+                    <span>
+                      {pathname?.startsWith("/dashboard/messages") ? "Open" : "Mini Chat"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      dismissMessageToast(toast.id);
+                      router.push(
+                        `/dashboard/messages?chat=${encodeURIComponent(toast.conversationId)}`
+                      );
+                    }}
+                    className="text-[11px] font-medium text-stitch-primary hover:underline"
+                  >
+                    Full View
+                  </button>
                 </div>
               </div>
             </div>

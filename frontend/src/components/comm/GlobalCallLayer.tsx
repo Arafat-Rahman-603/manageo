@@ -6,12 +6,14 @@ import { IncomingCallModal } from "./IncomingCallModal";
 import { IncomingMessageToast } from "./IncomingMessageToast";
 import { CallStageModal } from "./CallStageModal";
 import { AiIncidentCallModal } from "./AiIncidentCallModal";
+import { MiniMessengerWidget } from "./MiniMessengerWidget";
 
 export function GlobalCallLayer() {
   return (
     <CommErrorBoundary contextLabel="Call & AI Alert Overlay">
       <IncomingCallModal />
       <IncomingMessageToast />
+      <MiniMessengerWidget />
       <CallStageModal />
       <AiIncidentCallModal />
     </CommErrorBoundary>
