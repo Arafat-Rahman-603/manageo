@@ -971,6 +971,7 @@ async fn send_test_notification(
 struct CronQuery {
     force_type: Option<String>,
     user_id: Option<String>,
+    key: Option<String>,
 }
 
 async fn run_notifications_cron(
@@ -978,7 +979,14 @@ async fn run_notifications_cron(
     headers: HeaderMap,
     Query(query): Query<CronQuery>,
 ) -> AppResult<Json<Value>> {
-    verify_cron_header(&headers, &state.config.cron_secret)?;
+    if state.config.cron_secret.is_empty() {
+        return Err(AppError::forbidden("CRON_SECRET is not configured"));
+    }
+    let header_ok = verify_cron_header(&headers, &state.config.cron_secret).is_ok();
+    let query_ok = query.key.as_deref() == Some(state.config.cron_secret.as_str());
+    if !header_ok && !query_ok {
+        return Err(AppError::unauthorized("Invalid cron secret"));
+    }
 
     if let Some(ref ft) = query.force_type {
         let summary_result =
