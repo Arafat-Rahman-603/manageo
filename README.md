@@ -1,65 +1,37 @@
-# Manageo 2.0
+# Manageo — Decoupled 3-Part Architecture
 
-Manageo is a comprehensive Individual & Team Management SaaS built to simplify daily planning, workflows, and collaboration. It features subscription plans, collaborative tasks, team routines, transaction-linked invoices, and platform administration.
+Manageo is a full-featured Personal & Team Operating System split into three standalone, clean-boundary projects sharing a unified MongoDB schema and JWT/HS256 security layer:
 
-## Key Features
+| Part | Directory | Stack | Default Port | Role |
+| :--- | :--- | :--- | :--- | :--- |
+| **Backend** | `backend/` | **Rust** (Axum 0.8 + Tokio + MongoDB 3.x + Rustls) | `4000` | All REST APIs, Vault AES-256-GCM crypto, cent-exact Finance engine, PDF/QR Invoices, SSE Hub, WebRTC Call Signaling, MCP Server (`/api/mcp`), OAuth 2.1, Multi-provider AI & RAG, Cron & Incidents |
+| **Web Frontend** | `frontend/` | **Next.js 16.3.6** (React 19 + TypeScript + Tailwind v4 Stitch UI) | `3000` | Responsive Web App + NextAuth session layer + Streaming BFF Proxy (`/api/[...path]`, `/.well-known/[...path]`) calling `RUST_BACKEND_URL` |
+| **Mobile App** | `app/` | **Expo SDK 53** (React Native + TypeScript + Stitch Light/Dark) | `8081` | Native companion & OS client (`Today`, `Tasks`, `Money & Investments`, `Messages & Calls`, `Notes & Ideas`, `Routines`, `Documents`, `Custom Sections`, `Vault`, `Notifications`, `Workspaces`, `Instant Support`, `Profile & Settings`) |
 
-- **Core Workflows**: Tasks, Ideas, Notes, and customizable Routines.
-- **Team Collaboration**: Dedicated Workspaces with Role-Based Access Control (RBAC).
-- **Security & Privacy**: Isolated financial models (Money, Invoices) and an encrypted Vault.
-- **Asset Protection**: Deep integration with Cloudinary providing authenticated, signed-URL access to all uploaded documents and images.
-- **Real-Time Notifications**: FCM-backed push notifications and SSE event streaming for team updates.
-- **Invoicing**: Transaction-linked invoices with sequential numbering and on-demand PDF generation using PDFKit.
-- **Monetization**: Free and Professional tiers with built-in upgrade requests and platform administration dashboards.
+## Quick Start
 
-## Technology Stack
-
-- **Framework**: Next.js 16 (App Router)
-- **Language**: TypeScript
-- **Database**: MongoDB (via Mongoose)
-- **Authentication**: NextAuth.js
-- **Styling**: Tailwind CSS
-- **Storage/Assets**: Cloudinary
-- **Notifications**: Firebase Cloud Messaging (FCM) & Server-Sent Events (SSE)
-- **PDF Generation**: PDFKit
-
-## Getting Started
-
-### Prerequisites
-
-Ensure you have Node.js 18+ and a MongoDB instance running.
-
-### Installation
-
-1. Clone the repository and install dependencies:
-   ```bash
-   npm install
-   ```
-
-2. Configure environment variables. See `.env.example` (or set up a local `.env` file) with your MongoDB URI, NextAuth secret, Cloudinary credentials, and Firebase configurations.
-
-3. Run the development server:
-   ```bash
-   npm run dev
-   ```
-
-4. Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-## Testing
-
-The test suite relies on Jest. To run tests:
-
+### 1. Rust Backend (`backend/`)
+Copy `backend/.env.example` to `backend/.env` (ensuring `MONGODB_URI` and `NEXTAUTH_SECRET` match `frontend/.env`):
 ```bash
-npm test
+npm run dev:backend
+# or: cargo run --manifest-path backend/Cargo.toml
 ```
 
-## Security
+### 2. Next.js Web Frontend (`frontend/`)
+Configure `RUST_BACKEND_URL=http://127.0.0.1:4000` and `NEXTAUTH_SECRET` in `frontend/.env.local`:
+```bash
+npm run dev:frontend
+# or: npm --prefix frontend run dev
+```
 
-Manageo uses strict multitenancy constraints:
-- Workspace operations validate against active `workspaceId`.
-- Private data (Vault, Finances) validates against the `userId`.
-- Cloudinary attachments are uploaded as `authenticated` and proxied via `GET /api/assets/[...publicId]` using short-lived signed URLs.
+### 3. Expo Mobile App (`app/`)
+Configure `EXPO_PUBLIC_API_URL=http://localhost:4000` (or LAN IP when testing on device):
+```bash
+npm run dev:app
+# or: npm --prefix app run start
+```
 
-## License
-
-All rights reserved.
+## Verification Commands
+- **Backend**: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path backend/Cargo.toml && cargo build --manifest-path backend/Cargo.toml`
+- **Frontend**: `npm --prefix frontend run lint && npm --prefix frontend test && npm --prefix frontend run build`
+- **Expo App**: `npm --prefix app run typecheck && npm --prefix app test`

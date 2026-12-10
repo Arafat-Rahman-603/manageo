@@ -1,0 +1,237 @@
+import fs from "fs";
+import path from "path";
+import React from "react";
+import { renderToString } from "react-dom/server";
+import { isAudioAsset, isImageAsset, isVideoAsset } from "@/lib/media-utils";
+import {
+  hasGroupPermission,
+  normalizeGroupPermissions,
+} from "@/lib/comm/permissions";
+import { CommAvatar } from "@/components/comm/CommAvatar";
+import { detectPreviewFileType } from "@/components/ui/FilePreviewModal";
+import {
+  AVATAR_PRESET_IDS,
+  AVATAR_PRESETS,
+  getAvatarPresetConfig,
+  LEGACY_PRESET_MAP,
+  normalizeAvatarPresetId,
+  resolveUserAvatarUrl,
+  type LegacyAvatarPresetId,
+} from "@/lib/comm/avatars";
+
+describe("Messaging Media Classification, Group Permissions, Character Avatars & Zero AI Sparkles", () => {
+  describe("1. Media & Voice Note Classification", () => {
+    it("isAudioAsset classifies voice notes, audio extensions, and audio MIME types accurately", () => {
+      expect(
+        isAudioAsset({
+          originalFilename: "voice-note-123.webm",
+          resourceType: "video",
+          url: "/api/assets/chat/voice-note-123.webm",
+        })
+      ).toBe(true);
+      expect(
+        isAudioAsset({
+          originalFilename: "clip.mp3",
+          resourceType: "video",
+          url: "/api/assets/chat/clip.mp3",
+        })
+      ).toBe(true);
+      expect(
+        isAudioAsset({
+          originalFilename: "photo.png",
+          resourceType: "image",
+          url: "/api/assets/chat/photo.png",
+        })
+      ).toBe(false);
+    });
+
+    it("isImageAsset and isVideoAsset classify media extensions accurately", () => {
+      expect(
+        isImageAsset({
+          originalFilename: "screenshot.png",
+          resourceType: "image",
+          url: "/api/assets/chat/screenshot.png",
+        })
+      ).toBe(true);
+      expect(
+        isImageAsset({
+          originalFilename: "report.pdf",
+          resourceType: "raw",
+          url: "/api/assets/chat/report.pdf",
+        })
+      ).toBe(false);
+      expect(
+        isVideoAsset({
+          originalFilename: "demo.mp4",
+          resourceType: "video",
+          url: "/api/assets/chat/demo.mp4",
+        })
+      ).toBe(true);
+      expect(
+        isVideoAsset({
+          originalFilename: "voice-note-1.webm",
+          resourceType: "video",
+          url: "/api/assets/chat/voice-note-1.webm",
+        })
+      ).toBe(false);
+    });
+
+    it("detectPreviewFileType resolves lightbox types cleanly", () => {
+      expect(
+        detectPreviewFileType({
+          title: "pic.webp",
+          url: "/api/assets/pic.webp",
+          originalFilename: "pic.webp",
+          resourceType: "image",
+        })
+      ).toBe("image");
+      expect(
+        detectPreviewFileType({
+          title: "note.ogg",
+          url: "/api/assets/note.ogg",
+          originalFilename: "note.ogg",
+          resourceType: "video",
+        })
+      ).toBe("audio");
+      expect(
+        detectPreviewFileType({
+          title: "clip.mp4",
+          url: "/api/assets/clip.mp4",
+          originalFilename: "clip.mp4",
+          resourceType: "video",
+        })
+      ).toBe("video");
+      expect(
+        detectPreviewFileType({
+          title: "invoice.pdf",
+          url: "/api/assets/invoice.pdf",
+          originalFilename: "invoice.pdf",
+          resourceType: "raw",
+        })
+      ).toBe("pdf");
+    });
+  });
+
+  describe("2. Granular Group Permissions", () => {
+    it("normalizes defaults and enforces admins_only, everyone, and selected_members scopes", () => {
+      const defaults = normalizeGroupPermissions(null);
+      expect(defaults.sendMessages).toBe("everyone");
+      expect(defaults.editGroupInfo).toBe("admins_only");
+      expect(defaults.pinMessages).toBe("admins_only");
+
+      const groupConv = {
+        type: "group",
+        participants: [
+          { userId: "admin-1", role: "admin" },
+          { userId: "member-1", role: "member" },
+          { userId: "member-2", role: "member" },
+        ],
+        groupPermissions: {
+          sendMessages: "selected_members",
+          allowedSenders: ["member-1"],
+          pinMessages: "admins_only",
+        },
+      };
+
+      expect(hasGroupPermission(groupConv, "admin-1", "sendMessages")).toBe(true);
+      expect(hasGroupPermission(groupConv, "admin-1", "pinMessages")).toBe(true);
+      expect(hasGroupPermission(groupConv, "member-1", "sendMessages")).toBe(true);
+      expect(hasGroupPermission(groupConv, "member-2", "sendMessages")).toBe(false);
+      expect(hasGroupPermission(groupConv, "member-1", "pinMessages")).toBe(false);
+      expect(hasGroupPermission(groupConv, "outsider", "sendMessages")).toBe(false);
+    });
+  });
+
+  describe("3. Illustrated Character Avatars & Zero AI Sparkles Check", () => {
+    it("normalizes all 8 AVATAR_PRESET_IDS and all legacy aliases, and resolves avatars deterministically", () => {
+      expect(AVATAR_PRESET_IDS).toHaveLength(8);
+
+      for (const presetId of AVATAR_PRESET_IDS) {
+        expect(normalizeAvatarPresetId(presetId)).toBe(presetId);
+        expect(normalizeAvatarPresetId(`preset:${presetId}`)).toBe(presetId);
+        const cfg = getAvatarPresetConfig(`preset:${presetId}`);
+        expect(cfg).toEqual(AVATAR_PRESETS[presetId]);
+        expect(cfg.character).toBe(presetId);
+
+        const html = renderToString(
+          React.createElement(CommAvatar, {
+            name: cfg.label,
+            avatarUrl: `preset:${presetId}`,
+            size: "md",
+          })
+        );
+        expect(html).toContain("<svg");
+        expect(html).toContain(`bg-${presetId}`);
+      }
+
+      const legacyKeys = Object.keys(LEGACY_PRESET_MAP) as LegacyAvatarPresetId[];
+      expect(legacyKeys).toEqual([
+        "aurora",
+        "cyber",
+        "emerald",
+        "sunset",
+        "nebula",
+        "indigo",
+        "minimal",
+        "prism",
+      ]);
+
+      for (const legacyKey of legacyKeys) {
+        const mapped = normalizeAvatarPresetId(legacyKey);
+        expect(mapped).toBe(LEGACY_PRESET_MAP[legacyKey]);
+        expect(AVATAR_PRESET_IDS).toContain(mapped);
+        expect(normalizeAvatarPresetId(`preset:${legacyKey}`)).toBe(mapped);
+        const cfg = getAvatarPresetConfig(`preset:${legacyKey}`);
+        expect(cfg.id).toBe(mapped);
+      }
+
+      expect(normalizeAvatarPresetId("unknown-preset")).toBeNull();
+      expect(normalizeAvatarPresetId("")).toBeNull();
+
+      const first = resolveUserAvatarUrl({ id: "user-seed-42", name: "Alice" });
+      const second = resolveUserAvatarUrl({ id: "user-seed-42", name: "Alice" });
+      expect(first).toBe(second);
+      expect(first.startsWith("preset:")).toBe(true);
+      expect(AVATAR_PRESET_IDS).toContain(normalizeAvatarPresetId(first));
+
+      expect(resolveUserAvatarUrl({ id: "u1", avatarUrl: "preset:aurora" })).toBe(
+        "preset:dev_coder"
+      );
+      expect(
+        resolveUserAvatarUrl({
+          id: "u1",
+          avatarUrl: "preset:aurora",
+          avatarPublicId: "manageo/avatars/u1",
+        })
+      ).toBe("/api/assets/manageo/avatars/u1?resourceType=image");
+    });
+
+    it("contains ZERO Sparkles references across src/components/comm/ and AiIncidentWatchdogCard.tsx", () => {
+      const rootDir = process.cwd();
+      const commDir = path.join(rootDir, "src", "components", "comm");
+      const tsxFiles: string[] = [];
+
+      const walk = (dir: string) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            walk(full);
+          } else if (entry.isFile() && entry.name.endsWith(".tsx")) {
+            tsxFiles.push(full);
+          }
+        }
+      };
+      walk(commDir);
+      tsxFiles.push(
+        path.join(rootDir, "src", "components", "admin", "AiIncidentWatchdogCard.tsx")
+      );
+
+      expect(tsxFiles.length).toBeGreaterThan(0);
+
+      for (const filePath of tsxFiles) {
+        const content = fs.readFileSync(filePath, "utf8");
+        expect(content).not.toContain("Sparkles");
+      }
+    });
+  });
+});

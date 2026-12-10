@@ -1,0 +1,12 @@
+const Svg = "Svg";
+export default Svg;
+export const Circle = "Circle";
+export const Defs = "Defs";
+export const Ellipse = "Ellipse";
+export const G = "G";
+export const Line = "Line";
+export const LinearGradient = "LinearGradient";
+export const Path = "Path";
+export const Polygon = "Polygon";
+export const Rect = "Rect";
+export const Stop = "Stop";

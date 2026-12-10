@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Manageo",
+    "slug": "manageo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.manageo.messenger",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Manageo Messenger needs microphone access to record voice notes and join audio/video calls.",
+        "NSPhotoLibraryUsageDescription": "Manageo Messenger needs photo library access to share images in chats.",
+        "NSCameraUsageDescription": "Manageo Messenger needs camera access to take photos and participate in video meetings."
+      }
+    },
+    "android": {
+      "package": "app.manageo.messenger",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      "expo-secure-store"
+    ]
+  }
+}

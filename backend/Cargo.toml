@@ -1,0 +1,44 @@
+[package]
+name = "manageo-backend"
+version = "1.0.0"
+edition = "2021"
+description = "Manageo OS High-Performance Rust Backend (Axum + MongoDB + SSE + WebRTC Signaling + MCP + AI)"
+
+[dependencies]
+axum = { version = "0.8", features = ["multipart", "macros", "ws"] }
+tokio = { version = "1", features = ["full"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "trace", "compression-gzip", "limit"] }
+mongodb = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+jsonwebtoken = "9"
+bcrypt = "0.17"
+aes-gcm = "0.10"
+pbkdf2 = { version = "0.12", features = ["simple"] }
+scrypt = "0.11"
+sha1 = "0.10"
+sha2 = "0.10"
+hmac = "0.12"
+hex = "0.4"
+base64 = "0.22"
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "multipart", "stream"] }
+dotenvy = "0.15"
+uuid = { version = "1", features = ["v4"] }
+futures = "0.3"
+tokio-stream = "0.1"
+async-stream = "0.3"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+urlencoding = "2.1"
+dashmap = "6"
+bytes = "1"
+qrcode = { version = "0.14", default-features = false }
+thiserror = "2"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+
