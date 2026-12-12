@@ -1,6 +1,7 @@
 "use client";
 
-import { Wifi, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { Wifi, WifiOff, RefreshCw } from "lucide-react";
 
 export default function OfflinePage() {
   return (
@@ -18,16 +19,27 @@ export default function OfflinePage() {
         You&apos;re Offline
       </h1>
       <p className="text-on-surface-variant text-center max-w-sm mb-8">
-        It looks like you lost your internet connection. Check your network and try again.
+        It looks like you lost your internet connection. Check your network and try again, or open separate encrypted Offline P2P Chat.
       </p>
 
-      <button
-        onClick={() => window.location.reload()}
-        className="flex items-center gap-2 px-6 py-3 bg-primary text-primary-foreground rounded-xl font-semibold hover:bg-primary/90 transition-all shadow-md"
-      >
-        <RefreshCw className="w-4 h-4" />
-        Try Again
-      </button>
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        <Link
+          href="/offline-chat"
+          className="flex items-center gap-2 px-6 py-3 bg-stitch-primary text-on-primary rounded-xl font-semibold hover:opacity-90 transition-all shadow-md"
+        >
+          <WifiOff className="w-4 h-4" />
+          Open Offline Chat
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="flex items-center gap-2 px-6 py-3 border border-outline-variant/60 bg-surface-container text-on-surface rounded-xl font-semibold hover:bg-surface-container-high transition-all"
+        >
+          <RefreshCw className="w-4 h-4" />
+          Try Again
+        </button>
+      </div>
 
       <p className="mt-8 text-xs text-on-surface-variant/50 text-center">
         Manageo · Offline Mode

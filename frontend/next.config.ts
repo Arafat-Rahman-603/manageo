@@ -19,7 +19,8 @@ const nextConfig: NextConfig = {
           { key: "X-DNS-Prefetch-Control", value: "on" },
           {
             key: "Permissions-Policy",
-            value: "camera=(self), microphone=(self), display-capture=(self), geolocation=()",
+            value:
+              "camera=(self), microphone=(self), display-capture=(self), speaker-selection=(self), geolocation=()",
           },
         ],
       },

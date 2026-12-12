@@ -41,6 +41,7 @@ import { LoginScreen } from "./src/screens/LoginScreen";
 import { MoneyScreen } from "./src/screens/MoneyScreen";
 import { NotesIdeasScreen } from "./src/screens/NotesIdeasScreen";
 import { NotificationsScreen } from "./src/screens/NotificationsScreen";
+import { OfflineChatScreen } from "./src/screens/OfflineChatScreen";
 import { ProfileSettingsScreen } from "./src/screens/ProfileSettingsScreen";
 import { RoutinesScreen } from "./src/screens/RoutinesScreen";
 import { SoundSettingsModal } from "./src/screens/SoundSettingsModal";
@@ -75,7 +76,8 @@ type ModuleKey =
   | "notifications"
   | "workspaces"
   | "support"
-  | "profile";
+  | "profile"
+  | "offline_chat";
 
 interface MoreModuleItem {
   key: ModuleKey;
@@ -139,6 +141,12 @@ const MORE_MODULES: MoreModuleItem[] = [
     subtitle: "Theme, language & plan",
     icon: "person-circle-outline",
   },
+  {
+    key: "offline_chat",
+    title: "Offline Encrypted Chat",
+    subtitle: "Zero-internet isolated E2EE chat",
+    icon: "shield-checkmark-outline",
+  },
 ];
 
 const MODULE_TITLES: Record<ModuleKey, string> = {
@@ -151,6 +159,7 @@ const MODULE_TITLES: Record<ModuleKey, string> = {
   workspaces: "Workspaces",
   support: "Instant Support",
   profile: "Profile & Settings",
+  offline_chat: "Offline Encrypted Chat",
 };
 
 function normalizeModuleKey(rawKey: string): ModuleKey | null {
@@ -186,6 +195,7 @@ function AppShell() {
 
   const [conversations, setConversations] = useState<CommConversationDTO[]>([]);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [standaloneOfflineOpen, setStandaloneOfflineOpen] = useState(false);
 
   const [activeCalls, setActiveCalls] = useState<ActiveCallDTO[]>([]);
   const [incomingCall, setIncomingCall] = useState<ActiveCallDTO | null>(null);
@@ -486,6 +496,9 @@ function AppShell() {
     if (mod === "vault") {
       return <VaultScreen onBack={() => setActiveModule(null)} />;
     }
+    if (mod === "offline_chat") {
+      return <OfflineChatScreen onBack={() => setActiveModule(null)} />;
+    }
 
     return (
       <SafeAreaView
@@ -720,12 +733,15 @@ function AppShell() {
         <View style={[styles.splash, { backgroundColor: palette.background }]}>
           <ActivityIndicator size="large" color={palette.primary} />
         </View>
+      ) : standaloneOfflineOpen ? (
+        <OfflineChatScreen onBack={() => setStandaloneOfflineOpen(false)} />
       ) : !currentUser ? (
         <LoginScreen
           initialServerUrl={initialServerUrl}
           themeMode={themeMode}
           onToggleTheme={toggleTheme}
           onAuthenticated={handleAuthenticated}
+          onOpenOfflineChat={() => setStandaloneOfflineOpen(true)}
         />
       ) : stageCall && !stageMinimized ? (
         <CallStageScreen

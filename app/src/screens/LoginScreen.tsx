@@ -30,6 +30,7 @@ interface LoginScreenProps {
   themeMode: ThemeMode;
   onToggleTheme: () => void;
   onAuthenticated: (user: CommUser) => void;
+  onOpenOfflineChat?: () => void;
 }
 
 export function LoginScreen({
@@ -37,6 +38,7 @@ export function LoginScreen({
   themeMode,
   onToggleTheme,
   onAuthenticated,
+  onOpenOfflineChat,
 }: LoginScreenProps) {
   const palette = getStitchPalette(themeMode);
   const [authTab, setAuthTab] = useState<AuthTab>("signin");
@@ -619,6 +621,26 @@ export function LoginScreen({
                 </>
               )}
             </Pressable>
+
+            {onOpenOfflineChat && (
+              <Pressable
+                onPress={onOpenOfflineChat}
+                style={[
+                  styles.submitBtn,
+                  {
+                    backgroundColor: palette.surfaceContainer,
+                    borderWidth: 1,
+                    borderColor: palette.outlineVariant,
+                    marginTop: 10,
+                  },
+                ]}
+              >
+                <Ionicons name="shield-checkmark-outline" size={18} color={palette.primary} />
+                <Text style={[styles.submitBtnText, { color: palette.onSurface }]}>
+                  Offline Encrypted Chat (No Internet)
+                </Text>
+              </Pressable>
+            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { Audio } from "expo-av";
 import { CharacterAvatar } from "../components/CharacterAvatar";
 import {
   callAction,
@@ -27,6 +28,11 @@ import {
 import type { StitchPalette } from "../theme/stitch";
 import type { ActiveCallDTO, CommConversationDTO } from "../types/comm";
 import { deriveMobileCallStatus, formatCompactDuration } from "../utils/format";
+import {
+  buildMobileCallAudioMode,
+  type MobileSpeakerMode,
+} from "../utils/callAudio";
+export { buildMobileCallAudioMode, type MobileSpeakerMode };
 
 const CALL_REACTIONS = ["👍", "👏", "❤️", "🎉", "✋"];
 
@@ -61,6 +67,9 @@ export function CallStageScreen({
 }: CallStageScreenProps) {
   const [busy, setBusy] = useState(false);
   const [upgradedToPro, setUpgradedToPro] = useState(false);
+  const [speakerMode, setSpeakerMode] = useState<MobileSpeakerMode>(
+    call.mode === "video" ? "loudspeaker" : "earpiece"
+  );
   const [elapsedSec, setElapsedSec] = useState(0);
 
   // Pro Meeting UI state
@@ -113,6 +122,14 @@ export function CallStageScreen({
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
   }, [callStatus.showTimer, callStatus.connectedAt]);
+
+  // Apply loudspeaker vs earpiece audio routing on Android / iOS
+  useEffect(() => {
+    void Audio.setAudioModeAsync(buildMobileCallAudioMode(speakerMode)).catch(() => {});
+    return () => {
+      void Audio.setAudioModeAsync(buildMobileCallAudioMode("loudspeaker")).catch(() => {});
+    };
+  }, [speakerMode]);
 
   useEffect(() => {
     if (isProMeeting) return;
@@ -466,7 +483,8 @@ export function CallStageScreen({
           <Text style={[styles.directStatus, { color: palette.onSurfaceVariant }]}>
             {callStatus.showTimer
               ? `Connected · ${formatCompactDuration(elapsedSec)}`
-              : callStatus.label}
+              : callStatus.label}{" "}
+            · {speakerMode === "loudspeaker" ? "Loud Speaker" : "Earpiece"}
           </Text>
 
           {!isJoined ? (
@@ -548,6 +566,32 @@ export function CallStageScreen({
               name={videoOn ? "videocam" : "videocam-off"}
               size={22}
               color={videoOn ? palette.primary : palette.onSurfaceVariant}
+            />
+          </Pressable>
+
+          <Pressable
+            onPress={() =>
+              setSpeakerMode((prev) => (prev === "loudspeaker" ? "earpiece" : "loudspeaker"))
+            }
+            accessibilityLabel={
+              speakerMode === "loudspeaker"
+                ? "Loud Speaker active, tap for Earpiece"
+                : "Earpiece active, tap for Loud Speaker"
+            }
+            style={[
+              styles.dockBtn,
+              {
+                backgroundColor:
+                  speakerMode === "loudspeaker"
+                    ? palette.primaryContainer
+                    : palette.surfaceContainerHigh,
+              },
+            ]}
+          >
+            <Ionicons
+              name={speakerMode === "loudspeaker" ? "volume-high" : "ear-outline"}
+              size={21}
+              color={speakerMode === "loudspeaker" ? palette.primary : palette.onSurface}
             />
           </Pressable>
 
@@ -947,6 +991,32 @@ export function CallStageScreen({
             name={videoOn ? "videocam" : "videocam-off"}
             size={22}
             color={videoOn ? palette.primary : palette.onSurfaceVariant}
+          />
+        </Pressable>
+
+        <Pressable
+          onPress={() =>
+            setSpeakerMode((prev) => (prev === "loudspeaker" ? "earpiece" : "loudspeaker"))
+          }
+          accessibilityLabel={
+            speakerMode === "loudspeaker"
+              ? "Loud Speaker active, tap for Earpiece"
+              : "Earpiece active, tap for Loud Speaker"
+          }
+          style={[
+            styles.dockBtn,
+            {
+              backgroundColor:
+                speakerMode === "loudspeaker"
+                  ? palette.primaryContainer
+                  : palette.surfaceContainerHigh,
+            },
+          ]}
+        >
+          <Ionicons
+            name={speakerMode === "loudspeaker" ? "volume-high" : "ear-outline"}
+            size={21}
+            color={speakerMode === "loudspeaker" ? palette.primary : palette.onSurface}
           />
         </Pressable>
 
