@@ -16,11 +16,14 @@ import {
   Phone,
   Search,
   Send,
+  Smile,
   Video,
   X,
 } from "lucide-react";
 import { useComm } from "@/context/CommContext";
 import { CommAvatar } from "@/components/comm/CommAvatar";
+import { EmojiPickerPopover } from "@/components/comm/EmojiPickerPopover";
+import { buildAssetProxyUrl } from "@/lib/media-utils";
 import { subscribeToCommEvents } from "@/lib/notifications/notification-events";
 import type {
   CommConversationDTO,
@@ -65,6 +68,7 @@ export function MiniMessengerWidget() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [typingNames, setTypingNames] = useState<Record<string, string>>({});
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -272,6 +276,50 @@ export function MiniMessengerWidget() {
 
   const selectedConversation =
     conversations.find((c) => c.id === selectedId) || null;
+  const miniTheme = (() => {
+    const t = selectedConversation?.theme;
+    const presetDefaults: Record<
+      string,
+      { accentColor: string; bgGradient: string }
+    > = {
+      ocean: {
+        accentColor: "#0284c7",
+        bgGradient:
+          "linear-gradient(160deg, rgba(14,165,233,0.14) 0%, rgba(30,58,138,0.08) 100%)",
+      },
+      sunset: {
+        accentColor: "#ea580c",
+        bgGradient:
+          "linear-gradient(160deg, rgba(249,115,22,0.14) 0%, rgba(225,29,72,0.08) 100%)",
+      },
+      forest: {
+        accentColor: "#059669",
+        bgGradient:
+          "linear-gradient(160deg, rgba(16,185,129,0.14) 0%, rgba(6,78,59,0.08) 100%)",
+      },
+      violet: {
+        accentColor: "#7c3aed",
+        bgGradient:
+          "linear-gradient(160deg, rgba(139,92,246,0.14) 0%, rgba(67,56,202,0.08) 100%)",
+      },
+      rose: {
+        accentColor: "#e11d48",
+        bgGradient:
+          "linear-gradient(160deg, rgba(244,63,94,0.14) 0%, rgba(159,18,57,0.08) 100%)",
+      },
+    };
+    const p = t?.preset && presetDefaults[t.preset] ? presetDefaults[t.preset] : null;
+    return {
+      accentColor:
+        t?.preset === "default" ? undefined : t?.accentColor || p?.accentColor,
+      bgGradient:
+        t?.preset === "default" ? undefined : t?.bgGradient || p?.bgGradient,
+      bgImageUrl: t?.bgImageUrl || undefined,
+      bgImagePublicId: t?.bgImagePublicId || undefined,
+      bgOpacity: typeof t?.bgOpacity === "number" ? t.bgOpacity : 0.45,
+      bgBlur: typeof t?.bgBlur === "number" ? t.bgBlur : 0,
+    };
+  })();
   const peer =
     selectedConversation && selectedConversation.type === "direct"
       ? selectedConversation.participants.find((p) => p.userId !== currentUser.id)
@@ -319,6 +367,7 @@ export function MiniMessengerWidget() {
       if (res.ok) {
         const data = (await res.json()) as { message?: CommMessageDTO };
         setDraft("");
+        setEmojiPickerOpen(false);
         emitTyping(selectedId, false);
         if (data.message) {
           setMessages((prev) =>
@@ -332,6 +381,25 @@ export function MiniMessengerWidget() {
     } finally {
       setSending(false);
     }
+  };
+
+  const handleInsertEmoji = (emoji: string) => {
+    const textarea = textareaRef.current;
+    if (!textarea) {
+      setDraft((prev) => prev + emoji);
+      return;
+    }
+    const start = textarea.selectionStart ?? draft.length;
+    const end = textarea.selectionEnd ?? draft.length;
+    setDraft((prev) => prev.slice(0, start) + emoji + prev.slice(end));
+    if (selectedId) emitTyping(selectedId, true);
+    window.requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      const nextPos = start + emoji.length;
+      el.focus();
+      el.setSelectionRange(nextPos, nextPos);
+    });
   };
 
   const handleUploadImageFile = async (file: File) => {
@@ -715,7 +783,42 @@ export function MiniMessengerWidget() {
             </div>
           ) : (
             <>
-              <div className="flex-1 space-y-2 overflow-y-auto px-3 py-2.5">
+              <div
+                style={
+                  miniTheme.bgGradient
+                    ? { backgroundImage: miniTheme.bgGradient }
+                    : undefined
+                }
+                className="relative flex-1 overflow-hidden"
+              >
+                {(miniTheme.bgImagePublicId || miniTheme.bgImageUrl) && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 overflow-hidden"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={buildAssetProxyUrl(
+                        miniTheme.bgImagePublicId,
+                        miniTheme.bgImageUrl,
+                        { resourceType: "image" }
+                      )}
+                      alt=""
+                      style={{
+                        opacity: miniTheme.bgOpacity,
+                        filter:
+                          miniTheme.bgBlur > 0
+                            ? `blur(${miniTheme.bgBlur}px)`
+                            : undefined,
+                        transform:
+                          miniTheme.bgBlur > 0 ? "scale(1.06)" : undefined,
+                      }}
+                      className="h-full w-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-surface/35" />
+                  </div>
+                )}
+                <div className="relative z-10 h-full space-y-2 overflow-y-auto px-3 py-2.5">
                 {loadingMsgs && messages.length === 0 ? (
                   <div className="flex h-full items-center justify-center">
                     <Loader2 className="h-5 w-5 animate-spin text-stitch-primary" />
@@ -742,9 +845,19 @@ export function MiniMessengerWidget() {
                           </span>
                         )}
                         <div
+                          style={
+                            isMine && miniTheme.accentColor
+                              ? {
+                                  backgroundColor: miniTheme.accentColor,
+                                  color: "#ffffff",
+                                }
+                              : undefined
+                          }
                           className={`max-w-[82%] rounded-2xl px-3 py-1.5 text-[14px] sm:text-xs shadow-xs ${
                             isMine
-                              ? "rounded-br-sm bg-stitch-primary text-on-primary"
+                              ? miniTheme.accentColor
+                                ? "rounded-br-sm"
+                                : "rounded-br-sm bg-stitch-primary text-on-primary"
                               : "rounded-bl-sm bg-surface-container-high text-on-surface"
                           }`}
                         >
@@ -793,6 +906,7 @@ export function MiniMessengerWidget() {
                   })
                 )}
                 <div ref={threadBottomRef} />
+                </div>
               </div>
 
               {/* Compact Polished Pill Composer */}
@@ -811,7 +925,28 @@ export function MiniMessengerWidget() {
                     if (file) void handleUploadImageFile(file);
                   }}
                 />
-                <div className="flex min-w-0 flex-1 items-end gap-1 rounded-[22px] border border-outline-variant/60 bg-surface-container-high px-2 py-1 focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20">
+                <div className="relative flex min-w-0 flex-1 items-end gap-1 rounded-[22px] border border-outline-variant/60 bg-surface-container-high px-2 py-1 focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20">
+                  {emojiPickerOpen && (
+                    <EmojiPickerPopover
+                      position="top"
+                      align="left"
+                      onSelect={handleInsertEmoji}
+                      onClose={() => setEmojiPickerOpen(false)}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setEmojiPickerOpen((v) => !v)}
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition ${
+                      emojiPickerOpen
+                        ? "bg-primary-container/70 text-stitch-primary"
+                        : "text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
+                    }`}
+                    title="Insert emoji"
+                    aria-label="Choose emoji"
+                  >
+                    <Smile className="h-3.5 w-3.5" />
+                  </button>
                   <button
                     type="button"
                     disabled={uploadingImage}

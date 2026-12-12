@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use crate::auth::AuthUser;
-use crate::bson_helpers::{bson_to_json, get_id_string, now_bson, parse_oid};
+use crate::bson_helpers::{bson_to_json, get_id_string, now_bson, oid_or_str_values, parse_oid};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::routes::notifications::send_push_to_users;
@@ -1198,7 +1198,23 @@ pub(crate) async fn serialize_messages(
 }
 
 async fn cleanup_conversation_attachments(state: &AppState, conv_oid: ObjectId) {
-    let Ok(cursor) = state
+    let mut items: Vec<(String, Option<String>)> = Vec::new();
+    if let Ok(Some(conv_doc)) = state
+        .db
+        .col("chatconversations")
+        .find_one(doc! { "_id": conv_oid })
+        .projection(doc! { "theme.bgImagePublicId": 1 })
+        .await
+    {
+        if let Ok(td) = conv_doc.get_document("theme") {
+            let pid = td.get_str("bgImagePublicId").unwrap_or("").trim().to_string();
+            if !pid.is_empty() {
+                items.push((pid, Some("image".to_string())));
+            }
+        }
+    }
+
+    if let Ok(cursor) = state
         .db
         .col("chatmessages")
         .find(doc! {
@@ -1207,19 +1223,17 @@ async fn cleanup_conversation_attachments(state: &AppState, conv_oid: ObjectId) 
         })
         .projection(doc! { "attachments": 1 })
         .await
-    else {
-        return;
-    };
-    let docs: Vec<Document> = cursor.try_collect().await.unwrap_or_default();
-    let mut items: Vec<(String, Option<String>)> = Vec::new();
-    for d in docs {
-        if let Ok(atts) = d.get_array("attachments") {
-            for a in atts {
-                if let Some(ad) = a.as_document() {
-                    let pid = ad.get_str("publicId").unwrap_or("").trim().to_string();
-                    if !pid.is_empty() {
-                        let rt = ad.get_str("resourceType").ok().map(|s| s.to_string());
-                        items.push((pid, rt));
+    {
+        let docs: Vec<Document> = cursor.try_collect().await.unwrap_or_default();
+        for d in docs {
+            if let Ok(atts) = d.get_array("attachments") {
+                for a in atts {
+                    if let Some(ad) = a.as_document() {
+                        let pid = ad.get_str("publicId").unwrap_or("").trim().to_string();
+                        if !pid.is_empty() {
+                            let rt = ad.get_str("resourceType").ok().map(|s| s.to_string());
+                            items.push((pid, rt));
+                        }
                     }
                 }
             }
@@ -1740,11 +1754,44 @@ struct ConversationThemeInput {
     accent_color: Option<String>,
     bg_gradient: Option<String>,
     bg_pattern: Option<String>,
+    bg_image_url: Option<String>,
+    bg_image_public_id: Option<String>,
+    bg_opacity: Option<f64>,
+    bg_blur: Option<f64>,
+    quick_emoji: Option<String>,
 }
 
 fn is_valid_hex_color(raw: &str) -> bool {
     let bytes = raw.as_bytes();
-    bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(|b| b.is_ascii_hexdigit())
+    (bytes.len() == 7 || bytes.len() == 9)
+        && bytes[0] == b'#'
+        && bytes[1..].iter().all(|b| b.is_ascii_hexdigit())
+}
+
+fn is_valid_theme_bg_gradient(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    if is_valid_hex_color(trimmed) {
+        return true;
+    }
+    if trimmed.len() > 280 {
+        return false;
+    }
+    let lower = trimmed.to_lowercase();
+    if !(lower.starts_with("linear-gradient(") || lower.starts_with("radial-gradient("))
+        || !lower.ends_with(')')
+    {
+        return false;
+    }
+    if lower.contains("url(") || lower.contains("expression") || lower.contains("javascript:") {
+        return false;
+    }
+    trimmed.bytes().all(|b| {
+        b.is_ascii_alphanumeric()
+            || matches!(b, b'#' | b'(' | b')' | b',' | b'.' | b'%' | b' ' | b'-' | b'+')
+    })
 }
 
 #[derive(Deserialize)]
@@ -1857,6 +1904,13 @@ async fn update_conversation(
         if !allowed_presets.contains(&preset) {
             return Err(AppError::bad_request("Invalid chat theme preset"));
         }
+        let old_bg_pid = conv
+            .get_document("theme")
+            .ok()
+            .and_then(|td| td.get_str("bgImagePublicId").ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
         let mut tdoc = doc! { "preset": preset };
         if let Some(ref ac) = theme_in.accent_color {
             let trimmed = ac.trim();
@@ -1870,8 +1924,10 @@ async fn update_conversation(
         if let Some(ref bg) = theme_in.bg_gradient {
             let trimmed = bg.trim();
             if !trimmed.is_empty() {
-                if !is_valid_hex_color(trimmed) {
-                    return Err(AppError::bad_request("Invalid theme bgGradient hex"));
+                if !is_valid_theme_bg_gradient(trimmed) {
+                    return Err(AppError::bad_request(
+                        "Invalid chat background gradient format",
+                    ));
                 }
                 tdoc.insert("bgGradient", trimmed);
             }
@@ -1882,6 +1938,55 @@ async fn update_conversation(
                 tdoc.insert("bgPattern", p);
             }
         }
+        let mut next_bg_pid: Option<String> = None;
+        if let Some(ref pid) = theme_in.bg_image_public_id {
+            let trimmed = pid.trim();
+            if !trimmed.is_empty() {
+                if trimmed.contains("..")
+                    || trimmed.len() > 200
+                    || (!trimmed.starts_with("manageo/chat/")
+                        && !trimmed.starts_with("manageo/chat-wallpapers/"))
+                {
+                    return Err(AppError::bad_request("Invalid wallpaper publicId"));
+                }
+                tdoc.insert("bgImagePublicId", trimmed);
+                next_bg_pid = Some(trimmed.to_string());
+            }
+        }
+        if let Some(ref img_url) = theme_in.bg_image_url {
+            let trimmed = img_url.trim();
+            if !trimmed.is_empty() {
+                if trimmed.len() > 500
+                    || (!trimmed.starts_with("https://") && !trimmed.starts_with("/api/assets/"))
+                {
+                    return Err(AppError::bad_request("Invalid wallpaper URL"));
+                }
+                tdoc.insert("bgImageUrl", trimmed);
+            }
+        }
+        if let Some(op) = theme_in.bg_opacity.filter(|v| v.is_finite()) {
+            tdoc.insert("bgOpacity", op.clamp(0.15, 1.0));
+        }
+        if let Some(bl) = theme_in.bg_blur.filter(|v| v.is_finite()) {
+            tdoc.insert("bgBlur", bl.clamp(0.0, 16.0));
+        }
+        if let Some(ref qe) = theme_in.quick_emoji {
+            let trimmed = qe.trim();
+            if !trimmed.is_empty()
+                && trimmed.len() <= 16
+                && !trimmed.chars().any(|c| matches!(c, '<' | '>' | '"' | '\''))
+            {
+                tdoc.insert("quickEmoji", trimmed);
+            }
+        }
+
+        if let Some(old_pid) =
+            old_bg_pid.filter(|p| next_bg_pid.as_deref() != Some(p.as_str()))
+        {
+            let _ =
+                destroy_cloudinary_asset(&state.http, &state.config, &old_pid, Some("image")).await;
+        }
+
         conv.insert("theme", tdoc);
         if system_note.is_none() {
             system_note = Some(format!("{} updated the chat theme ({preset})", user.name));
@@ -4049,6 +4154,19 @@ async fn upload_chat_file(
     )
     .await?;
 
+    let mut draft_doc = doc! {
+        "publicId": &uploaded.public_id,
+        "folder": "manageo/chat",
+        "resourceType": &uploaded.resource_type,
+        "createdAt": now_bson(),
+    };
+    if let Some(uoid) = parse_oid(&user.id) {
+        draft_doc.insert("userId", uoid);
+    } else {
+        draft_doc.insert("userId", &user.id);
+    }
+    let _ = state.db.col("assetuploads").insert_one(draft_doc).await;
+
     Ok((
         StatusCode::CREATED,
         Json(json!({
@@ -4069,7 +4187,7 @@ struct DeleteUploadQuery {
 
 async fn delete_draft_upload(
     State(state): State<AppState>,
-    _user: AuthUser,
+    user: AuthUser,
     Query(query): Query<DeleteUploadQuery>,
     body: axum::body::Bytes,
 ) -> AppResult<Json<Value>> {
@@ -4099,15 +4217,38 @@ async fn delete_draft_upload(
         return Err(AppError::bad_request("Invalid draft attachment publicId"));
     }
 
+    let user_vals = oid_or_str_values(&user.id);
+    let owned_draft = state
+        .db
+        .col("assetuploads")
+        .find_one(doc! {
+            "publicId": &public_id,
+            "userId": { "$in": &user_vals },
+        })
+        .projection(doc! { "_id": 1 })
+        .await?
+        .is_some();
+    if !owned_draft {
+        return Err(AppError::forbidden(
+            "Forbidden: You do not own this draft upload.",
+        ));
+    }
+
     let persisted = state
         .db
         .col("chatmessages")
         .find_one(doc! { "attachments.publicId": &public_id })
         .projection(doc! { "_id": 1 })
         .await?;
-    if persisted.is_some() {
+    let persisted_theme = state
+        .db
+        .col("chatconversations")
+        .find_one(doc! { "theme.bgImagePublicId": &public_id })
+        .projection(doc! { "_id": 1 })
+        .await?;
+    if persisted.is_some() || persisted_theme.is_some() {
         return Err(AppError::forbidden(
-            "Attachment belongs to a sent message; delete the message instead.",
+            "Attachment belongs to an active message or theme; remove it there instead.",
         ));
     }
 
@@ -4117,6 +4258,11 @@ async fn delete_draft_upload(
         Some(resource_type.as_str())
     };
     let _ = destroy_cloudinary_asset(&state.http, &state.config, &public_id, rt_opt).await;
+    let _ = state
+        .db
+        .col("assetuploads")
+        .delete_many(doc! { "publicId": &public_id })
+        .await;
 
     Ok(Json(json!({ "deleted": true, "publicId": public_id })))
 }
@@ -4321,5 +4467,20 @@ mod tests {
         assert_eq!(multi, 55);
         assert!(typo > 0 && typo < prefix);
         assert_eq!(miss, 0);
+    }
+
+    #[test]
+    fn theme_gradient_validator_accepts_safe_gradients_and_rejects_injection() {
+        assert!(is_valid_theme_bg_gradient("#0f172a"));
+        assert!(is_valid_theme_bg_gradient("#0f172a28"));
+        assert!(is_valid_theme_bg_gradient(
+            "linear-gradient(160deg, rgba(14,165,233,0.14) 0%, rgba(30,58,138,0.08) 100%)"
+        ));
+        assert!(is_valid_theme_bg_gradient(
+            "linear-gradient(160deg, #0f172a28 0%, #2563eb18 100%)"
+        ));
+        assert!(!is_valid_theme_bg_gradient("url(https://evil.com/x.png)"));
+        assert!(!is_valid_theme_bg_gradient("linear-gradient(red, blue); color: red"));
+        assert!(!is_valid_theme_bg_gradient("javascript:alert(1)"));
     }
 }

@@ -321,6 +321,21 @@ async fn authorize_asset_access(
         }
     }
 
+    // 4d. Conversation theme wallpaper (scoped strictly to conversation participants)
+    if state
+        .db
+        .col("chatconversations")
+        .find_one(doc! {
+            "theme.bgImagePublicId": public_id,
+            "participants.userId": { "$in": &user_vals },
+        })
+        .projection(doc! { "_id": 1 })
+        .await?
+        .is_some()
+    {
+        return Ok(());
+    }
+
     // 5. Strict uploader ownership check for pending unsaved drafts
     if state
         .db

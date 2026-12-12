@@ -46,7 +46,10 @@ import {
   ShieldCheck,
   ShieldOff,
   SlidersHorizontal,
+  Smile,
   SmilePlus,
+  Image as ImageIcon,
+  Plus,
   Timer,
   Trash2,
   Upload,
@@ -60,6 +63,7 @@ import {
 import { useComm } from "@/context/CommContext";
 import { CommAvatar } from "@/components/comm/CommAvatar";
 import { CommErrorBoundary } from "@/components/comm/CommErrorBoundary";
+import { EmojiPickerPopover } from "@/components/comm/EmojiPickerPopover";
 import { VoiceNotePlayer } from "@/components/comm/VoiceNotePlayer";
 import { commRingtone, RINGTONE_PRESETS } from "@/lib/comm/ringtone";
 import {
@@ -103,6 +107,7 @@ import {
 } from "@/lib/media-utils";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "🎉", "🙏"];
+const QUICK_EMOJI_OPTIONS = ["👍", "❤️", "😂", "🔥", "🎉", "😍", "🙏", "⚡"];
 
 const CHAT_THEME_PRESETS: Record<
   Exclude<CommConversationTheme["preset"], "custom">,
@@ -263,6 +268,7 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
   onJoinCall,
 }: MemoMessageBubbleProps) {
   const longPressTimerRef = useRef<number | null>(null);
+  const [showMoreReactions, setShowMoreReactions] = useState(false);
   const resolvedContent = decryptedText ??
     (msg.isEncrypted && isEncryptedPayload(msg.content)
       ? "End-to-end encrypted message (key unavailable on this device)"
@@ -902,12 +908,39 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                   <button
                     key={emoji}
                     type="button"
-                    onClick={() => onToggleReaction(msg.id, emoji)}
+                    onClick={() => {
+                      setShowMoreReactions(false);
+                      onToggleReaction(msg.id, emoji);
+                    }}
                     className="rounded-full p-1 text-base transition hover:scale-125"
                   >
                     {emoji}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => setShowMoreReactions((v) => !v)}
+                  className={`flex h-7 w-7 items-center justify-center rounded-full border border-outline-variant/50 transition ${
+                    showMoreReactions
+                      ? "bg-stitch-primary text-on-primary"
+                      : "bg-surface-container text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
+                  }`}
+                  title="More emojis"
+                  aria-label="More reaction emojis"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+                {showMoreReactions && (
+                  <EmojiPickerPopover
+                    position="bottom"
+                    align={isMine ? "right" : "left"}
+                    onSelect={(emoji) => {
+                      setShowMoreReactions(false);
+                      onToggleReaction(msg.id, emoji);
+                    }}
+                    onClose={() => setShowMoreReactions(false)}
+                  />
+                )}
               </div>
             )}
 
@@ -1023,6 +1056,16 @@ function MessengerWorkspaceInner({
   const [draftThemeUseTint, setDraftThemeUseTint] = useState(false);
   const [draftThemePattern, setDraftThemePattern] =
     useState<NonNullable<CommConversationTheme["bgPattern"]>>("dots");
+  const [draftThemeBgImageUrl, setDraftThemeBgImageUrl] = useState("");
+  const [draftThemeBgImagePublicId, setDraftThemeBgImagePublicId] = useState("");
+  const [draftThemeBgOpacity, setDraftThemeBgOpacity] = useState(0.45);
+  const [draftThemeBgBlur, setDraftThemeBgBlur] = useState(0);
+  const [draftThemeQuickEmoji, setDraftThemeQuickEmoji] = useState("👍");
+  const [uploadingThemeBg, setUploadingThemeBg] = useState(false);
+  const [themeNotice, setThemeNotice] = useState<string | null>(null);
+  const themeBgInputRef = useRef<HTMLInputElement | null>(null);
+  const draftUnsavedBgPublicIdRef = useRef<string | null>(null);
+  const [composerEmojiOpen, setComposerEmojiOpen] = useState(false);
   const [savingTheme, setSavingTheme] = useState(false);
   const [removingAvatar, setRemovingAvatar] = useState(false);
   const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
@@ -2320,6 +2363,88 @@ function MessengerWorkspaceInner({
     }
   };
 
+  const handleInsertEmojiIntoComposer = useCallback(
+    (emoji: string) => {
+      const textarea = composerTextareaRef.current;
+      if (!textarea) {
+        setDraft((prev) => prev + emoji);
+        return;
+      }
+      const start = textarea.selectionStart ?? draft.length;
+      const end = textarea.selectionEnd ?? draft.length;
+      setDraft((prev) => prev.slice(0, start) + emoji + prev.slice(end));
+      emitTypingStatus(true);
+      window.requestAnimationFrame(() => {
+        const el = composerTextareaRef.current;
+        if (!el) return;
+        const nextPos = start + emoji.length;
+        el.focus();
+        el.setSelectionRange(nextPos, nextPos);
+      });
+    },
+    [draft.length, emitTypingStatus]
+  );
+
+  const handleSendQuickEmoji = async (emoji: string) => {
+    if (!selectedId || sending || editingMessage) return;
+    setActionError(null);
+    setSending(true);
+    emitTypingStatus(false);
+    try {
+      let outboundContent = emoji;
+      let encryptionFields: { isEncrypted?: boolean; encryptionIv?: string } = {};
+      if (
+        selectedConversation?.isEncrypted &&
+        selectedConversation.type === "direct" &&
+        sharedAesKeyRef.current
+      ) {
+        const encrypted = await encryptE2eeText(sharedAesKeyRef.current, emoji);
+        outboundContent = encrypted.ciphertext;
+        encryptionFields = { isEncrypted: true, encryptionIv: encrypted.iv };
+      }
+
+      const res = await fetch(
+        `/api/comm/conversations/${encodeURIComponent(selectedId)}/messages`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content: outboundContent,
+            attachments: [],
+            ...(replyTarget ? { replyToMessageId: replyTarget.id } : {}),
+            ...encryptionFields,
+          }),
+        }
+      );
+
+      if (res.ok) {
+        const data = (await res.json()) as { message?: CommMessageDTO };
+        setReplyTarget(null);
+        setComposerEmojiOpen(false);
+        if (data.message) {
+          if (encryptionFields.isEncrypted) {
+            setDecryptedContentMap((prev) => ({
+              ...prev,
+              [data.message!.id]: emoji,
+            }));
+          }
+          setMessages((prev) =>
+            prev.some((m) => m.id === data.message!.id) ? prev : [...prev, data.message!]
+          );
+          window.requestAnimationFrame(() => {
+            threadEndRef.current?.scrollIntoView({ behavior: "smooth" });
+          });
+        }
+        await reloadConversations();
+      } else {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(errData.error || "Unable to send emoji.");
+      }
+    } finally {
+      setSending(false);
+    }
+  };
+
   const discardUploadFromCloudinary = useCallback((att: Attachment) => {
     if (!att.publicId) return;
     void fetch(
@@ -2777,8 +2902,27 @@ function MessengerWorkspaceInner({
     }
   };
 
+  const discardDraftWallpaper = useCallback((publicId: string | null) => {
+    if (!publicId) return;
+    void fetch(
+      `/api/comm/upload?publicId=${encodeURIComponent(publicId)}&resourceType=image`,
+      { method: "DELETE" }
+    ).catch(() => {});
+  }, []);
+
+  const closeThemeModal = useCallback(() => {
+    if (draftUnsavedBgPublicIdRef.current) {
+      discardDraftWallpaper(draftUnsavedBgPublicIdRef.current);
+      draftUnsavedBgPublicIdRef.current = null;
+    }
+    setThemeNotice(null);
+    setThemeModalOpen(false);
+  }, [discardDraftWallpaper]);
+
   const openThemeCustomizer = (conv: CommConversationDTO) => {
     const current = conv.theme || { preset: "default", bgPattern: "dots" };
+    draftUnsavedBgPublicIdRef.current = null;
+    setThemeNotice(null);
     setDraftThemePreset(current.preset || "default");
     setDraftThemeAccent(
       current.accentColor ||
@@ -2787,15 +2931,64 @@ function MessengerWorkspaceInner({
           : "") ||
         "#2563eb"
     );
-    setDraftThemeBgTint("#0f172a");
+    const hexMatch = current.bgGradient?.match(/#[0-9a-fA-F]{6}/);
+    setDraftThemeBgTint(hexMatch ? hexMatch[0] : "#0f172a");
     setDraftThemeUseTint(Boolean(current.bgGradient));
     setDraftThemePattern(current.bgPattern || "dots");
+    setDraftThemeBgImageUrl(current.bgImageUrl || "");
+    setDraftThemeBgImagePublicId(current.bgImagePublicId || "");
+    setDraftThemeBgOpacity(
+      typeof current.bgOpacity === "number" ? current.bgOpacity : 0.45
+    );
+    setDraftThemeBgBlur(typeof current.bgBlur === "number" ? current.bgBlur : 0);
+    setDraftThemeQuickEmoji(current.quickEmoji || "👍");
     setThemeModalOpen(true);
+  };
+
+  const handleUploadThemeBackground = async (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      setThemeNotice("Please choose an image file (JPG, PNG, WebP).");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setThemeNotice("Background photo must be under 10 MB.");
+      return;
+    }
+    setUploadingThemeBg(true);
+    setThemeNotice(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file, file.name || `wallpaper-${Date.now()}.png`);
+      const res = await fetch("/api/comm/upload", { method: "POST", body: fd });
+      const data = (await res.json().catch(() => ({}))) as {
+        url?: string;
+        publicId?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.url || !data.publicId) {
+        setThemeNotice(data.error || "Failed to upload background photo.");
+        return;
+      }
+      if (
+        draftUnsavedBgPublicIdRef.current &&
+        draftUnsavedBgPublicIdRef.current !== data.publicId
+      ) {
+        discardDraftWallpaper(draftUnsavedBgPublicIdRef.current);
+      }
+      draftUnsavedBgPublicIdRef.current = data.publicId;
+      setDraftThemeBgImageUrl(data.url);
+      setDraftThemeBgImagePublicId(data.publicId);
+    } catch {
+      setThemeNotice("Network error while uploading background photo.");
+    } finally {
+      setUploadingThemeBg(false);
+    }
   };
 
   const handleSaveTheme = async (themePayload: CommConversationTheme) => {
     if (!selectedConversation || savingTheme) return;
     setSavingTheme(true);
+    setThemeNotice(null);
     try {
       const res = await fetch(
         `/api/comm/conversations/${encodeURIComponent(selectedConversation.id)}`,
@@ -2806,6 +2999,7 @@ function MessengerWorkspaceInner({
         }
       );
       if (res.ok) {
+        draftUnsavedBgPublicIdRef.current = null;
         setConversations((prev) =>
           prev.map((c) =>
             c.id === selectedConversation.id ? { ...c, theme: themePayload } : c
@@ -2815,7 +3009,9 @@ function MessengerWorkspaceInner({
         await reloadConversations();
       } else {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        setActionError(err.error || "Failed to save chat theme.");
+        const msg = err.error || "Failed to save chat theme.";
+        setThemeNotice(msg);
+        setActionError(msg);
       }
     } finally {
       setSavingTheme(false);
@@ -3030,25 +3226,28 @@ function MessengerWorkspaceInner({
 
   const activeThemeSpec = useMemo(() => {
     const t = selectedConversation?.theme;
-    if (!t || t.preset === "default") {
-      return {
-        accentColor: undefined as string | undefined,
-        bgGradient: undefined as string | undefined,
-        bgPattern: (t?.bgPattern || "dots") as "dots" | "grid" | "none",
-      };
-    }
-    if (t.preset !== "custom" && CHAT_THEME_PRESETS[t.preset]) {
-      const p = CHAT_THEME_PRESETS[t.preset];
-      return {
-        accentColor: t.accentColor || p.accentColor || undefined,
-        bgGradient: t.bgGradient || p.bgGradient || undefined,
-        bgPattern: t.bgPattern || p.bgPattern,
-      };
-    }
+    const presetSpec =
+      t?.preset && t.preset !== "custom" && CHAT_THEME_PRESETS[t.preset]
+        ? CHAT_THEME_PRESETS[t.preset]
+        : null;
     return {
-      accentColor: t.accentColor || undefined,
-      bgGradient: t.bgGradient || undefined,
-      bgPattern: (t.bgPattern || "dots") as "dots" | "grid" | "none",
+      accentColor:
+        t?.preset === "default"
+          ? undefined
+          : t?.accentColor || presetSpec?.accentColor || undefined,
+      bgGradient:
+        t?.preset === "default"
+          ? undefined
+          : t?.bgGradient || presetSpec?.bgGradient || undefined,
+      bgPattern: (t?.bgPattern || presetSpec?.bgPattern || "dots") as
+        | "dots"
+        | "grid"
+        | "none",
+      bgImageUrl: t?.bgImageUrl || undefined,
+      bgImagePublicId: t?.bgImagePublicId || undefined,
+      bgOpacity: typeof t?.bgOpacity === "number" ? t.bgOpacity : 0.45,
+      bgBlur: typeof t?.bgBlur === "number" ? t.bgBlur : 0,
+      quickEmoji: t?.quickEmoji || "👍",
     };
   }, [selectedConversation?.theme]);
 
@@ -4912,6 +5111,33 @@ function MessengerWorkspaceInner({
               }
               className="relative flex min-h-0 flex-1 overflow-hidden"
             >
+              {(activeThemeSpec.bgImagePublicId || activeThemeSpec.bgImageUrl) && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 overflow-hidden"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={buildAssetProxyUrl(
+                      activeThemeSpec.bgImagePublicId,
+                      activeThemeSpec.bgImageUrl,
+                      { resourceType: "image" }
+                    )}
+                    alt=""
+                    style={{
+                      opacity: activeThemeSpec.bgOpacity,
+                      filter:
+                        activeThemeSpec.bgBlur > 0
+                          ? `blur(${activeThemeSpec.bgBlur}px)`
+                          : undefined,
+                      transform:
+                        activeThemeSpec.bgBlur > 0 ? "scale(1.06)" : undefined,
+                    }}
+                    className="h-full w-full object-cover transition-[opacity,filter] duration-200"
+                  />
+                  <div className="absolute inset-0 bg-surface/35" />
+                </div>
+              )}
               {activeThemeSpec.bgPattern !== "none" && (
                 <svg
                   aria-hidden="true"
@@ -5500,7 +5726,28 @@ function MessengerWorkspaceInner({
                 onSubmit={handleSubmitComposer}
                 className="flex shrink-0 items-end gap-2 border-t border-outline-variant/40 bg-surface-container-low px-3 py-2.5 sm:px-4 sm:py-3"
               >
-                <div className="flex min-w-0 flex-1 items-end gap-1 rounded-[24px] border border-outline-variant/60 bg-surface-container px-2 py-1 focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20 transition">
+                <div className="relative flex min-w-0 flex-1 items-end gap-1 rounded-[24px] border border-outline-variant/60 bg-surface-container px-2 py-1 focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20 transition">
+                  {composerEmojiOpen && (
+                    <EmojiPickerPopover
+                      position="top"
+                      align="left"
+                      onSelect={handleInsertEmojiIntoComposer}
+                      onClose={() => setComposerEmojiOpen(false)}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setComposerEmojiOpen((v) => !v)}
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+                      composerEmojiOpen
+                        ? "bg-primary-container/70 text-stitch-primary"
+                        : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                    }`}
+                    title="Insert emoji"
+                    aria-label="Choose emoji"
+                  >
+                    <Smile className="h-4 w-4" />
+                  </button>
                   {!editingMessage && (
                     <button
                       type="button"
@@ -5574,20 +5821,34 @@ function MessengerWorkspaceInner({
                 </div>
 
                 {!editingMessage && !draft.trim() && attachments.length === 0 ? (
-                  <button
-                    type="button"
-                    disabled={sending || uploadingVoiceNote}
-                    onClick={() => void handleStartVoiceRecording()}
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high disabled:opacity-40"
-                    title="Record Voice Note"
-                    aria-label="Record Voice Note"
-                  >
-                    {uploadingVoiceNote ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Mic className="h-4 w-4" />
-                    )}
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={sending || uploadingVoiceNote}
+                      onClick={() => void handleStartVoiceRecording()}
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high disabled:opacity-40"
+                      title="Record Voice Note"
+                      aria-label="Record Voice Note"
+                    >
+                      {uploadingVoiceNote ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Mic className="h-4 w-4" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sending || uploadingVoiceNote}
+                      onClick={() =>
+                        void handleSendQuickEmoji(activeThemeSpec.quickEmoji)
+                      }
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container text-lg leading-none transition hover:scale-105 hover:bg-surface-container-high disabled:opacity-40"
+                      title={`Send quick ${activeThemeSpec.quickEmoji}`}
+                      aria-label={`Send quick ${activeThemeSpec.quickEmoji}`}
+                    >
+                      {activeThemeSpec.quickEmoji}
+                    </button>
+                  </div>
                 ) : (
                   <button
                     type="submit"
@@ -6981,194 +7242,468 @@ function MessengerWorkspaceInner({
         aria-label="Chat Theme and Wallpaper"
         onCancel={(e) => {
           e.preventDefault();
-          setThemeModalOpen(false);
+          closeThemeModal();
         }}
-        className="m-auto w-[min(92vw,440px)] rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
+        className="m-auto w-[min(94vw,490px)] max-h-[90dvh] overflow-y-auto rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
       >
-        <div className="space-y-4 p-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Palette className="h-4 w-4 text-stitch-primary" />
-              <h3 className="text-base font-bold text-on-surface">
-                Chat Theme & Wallpaper
-              </h3>
-            </div>
-            <button
-              type="button"
-              onClick={() => setThemeModalOpen(false)}
-              className="rounded-full p-1.5 text-on-surface-variant hover:bg-surface-container-highest"
-              aria-label="Close theme customizer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+        {(() => {
+          const presetSpec =
+            draftThemePreset !== "custom"
+              ? CHAT_THEME_PRESETS[draftThemePreset]
+              : null;
+          const previewAccent =
+            draftThemePreset === "default"
+              ? undefined
+              : draftThemeAccent || presetSpec?.accentColor || undefined;
+          const customGrad = draftThemeUseTint
+            ? `linear-gradient(160deg, ${draftThemeBgTint}28 0%, ${draftThemeAccent}18 100%)`
+            : "";
+          const previewGradient =
+            draftThemePreset === "default"
+              ? undefined
+              : draftThemePreset === "custom"
+                ? customGrad || undefined
+                : draftThemeUseTint
+                  ? presetSpec?.bgGradient || customGrad || undefined
+                  : undefined;
+          const previewBgSrc =
+            draftThemeBgImagePublicId || draftThemeBgImageUrl
+              ? buildAssetProxyUrl(draftThemeBgImagePublicId, draftThemeBgImageUrl, {
+                  resourceType: "image",
+                })
+              : "";
 
-          <div>
-            <p className="mb-2 text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-              Curated Presets
-            </p>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              {(
-                Object.entries(CHAT_THEME_PRESETS) as Array<
-                  [
-                    Exclude<CommConversationTheme["preset"], "custom">,
-                    (typeof CHAT_THEME_PRESETS)["default"],
-                  ]
+          return (
+            <div className="space-y-4 p-5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Palette className="h-4 w-4 text-stitch-primary" />
+                  <h3 className="text-base font-bold text-on-surface">
+                    Chat Theme & Wallpaper
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeThemeModal}
+                  className="rounded-full p-1.5 text-on-surface-variant hover:bg-surface-container-highest"
+                  aria-label="Close theme customizer"
                 >
-              ).map(([presetId, preset]) => {
-                const selected = draftThemePreset === presetId;
-                return (
-                  <button
-                    key={presetId}
-                    type="button"
-                    onClick={() => {
-                      setDraftThemePreset(presetId);
-                      setDraftThemeAccent(preset.accentColor || "#2563eb");
-                      setDraftThemeUseTint(Boolean(preset.bgGradient));
-                      setDraftThemePattern(preset.bgPattern);
-                    }}
-                    className={`flex items-center gap-2.5 rounded-2xl border px-3 py-2 text-left transition ${
-                      selected
-                        ? "border-stitch-primary bg-primary-container/50"
-                        : "border-outline-variant/40 bg-surface-container hover:bg-surface-container-highest"
-                    }`}
-                  >
-                    <span
-                      className="h-5 w-5 shrink-0 rounded-full border border-outline-variant/60"
-                      style={{
-                        backgroundColor: preset.accentColor || "var(--color-primary, #38bdf8)",
-                      }}
-                    />
-                    <span className="truncate font-semibold text-on-surface">
-                      {preset.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-3 rounded-2xl border border-outline-variant/40 bg-surface-container p-3 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-on-surface">Custom Bubble Accent</span>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  aria-label="Pick custom accent color"
-                  value={draftThemeAccent}
-                  onChange={(e) => {
-                    setDraftThemePreset("custom");
-                    setDraftThemeAccent(e.target.value);
-                  }}
-                  className="h-7 w-10 cursor-pointer rounded border border-outline-variant/60 bg-transparent"
-                />
-                <span className="font-mono text-[11px] text-on-surface-variant">
-                  {draftThemeAccent}
-                </span>
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-            </div>
 
-            <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 font-semibold text-on-surface">
-                <input
-                  type="checkbox"
-                  checked={draftThemeUseTint}
-                  onChange={(e) => {
-                    setDraftThemePreset("custom");
-                    setDraftThemeUseTint(e.target.checked);
-                  }}
-                  className="h-4 w-4 accent-stitch-primary"
-                />
-                <span>Soft Backdrop Tint</span>
-              </label>
-              {draftThemeUseTint && (
-                <input
-                  type="color"
-                  aria-label="Pick custom backdrop tint"
-                  value={draftThemeBgTint}
-                  onChange={(e) => {
-                    setDraftThemePreset("custom");
-                    setDraftThemeBgTint(e.target.value);
-                  }}
-                  className="h-7 w-10 cursor-pointer rounded border border-outline-variant/60 bg-transparent"
-                />
+              {themeNotice && (
+                <div
+                  role="alert"
+                  className="rounded-2xl border border-error/40 bg-error-container/60 px-3 py-2 text-xs font-medium text-on-error-container"
+                >
+                  {themeNotice}
+                </div>
               )}
-            </div>
 
-            <div>
-              <p className="mb-1.5 font-semibold text-on-surface">Wallpaper Pattern</p>
-              <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-container-low p-1 text-[11px] font-semibold">
-                {(["dots", "grid", "none"] as const).map((pat) => (
-                  <button
-                    key={pat}
-                    type="button"
-                    onClick={() => setDraftThemePattern(pat)}
-                    className={`rounded-lg py-1 capitalize transition ${
-                      draftThemePattern === pat
-                        ? "bg-stitch-primary text-on-primary"
-                        : "text-on-surface-variant hover:text-on-surface"
+              {/* Live Chat Preview */}
+              <div className="overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-low">
+                <div className="flex items-center justify-between border-b border-outline-variant/40 bg-surface-container px-3 py-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+                    Live Preview
+                  </span>
+                  <span className="text-[11px] font-semibold text-on-surface-variant">
+                    Quick: {draftThemeQuickEmoji}
+                  </span>
+                </div>
+                <div
+                  style={
+                    previewGradient ? { backgroundImage: previewGradient } : undefined
+                  }
+                  className="relative flex flex-col gap-2 overflow-hidden p-3.5"
+                >
+                  {previewBgSrc && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 overflow-hidden"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={previewBgSrc}
+                        alt="Theme wallpaper preview"
+                        style={{
+                          opacity: draftThemeBgOpacity,
+                          filter:
+                            draftThemeBgBlur > 0
+                              ? `blur(${draftThemeBgBlur}px)`
+                              : undefined,
+                          transform:
+                            draftThemeBgBlur > 0 ? "scale(1.06)" : undefined,
+                        }}
+                        className="h-full w-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-surface/35" />
+                    </div>
+                  )}
+                  {draftThemePattern !== "none" && (
+                    <svg
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 h-full w-full text-on-surface opacity-[0.06]"
+                    >
+                      <defs>
+                        {draftThemePattern === "grid" ? (
+                          <pattern
+                            id="theme-preview-grid"
+                            width="24"
+                            height="24"
+                            patternUnits="userSpaceOnUse"
+                          >
+                            <path
+                              d="M 24 0 L 0 0 0 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1"
+                            />
+                          </pattern>
+                        ) : (
+                          <pattern
+                            id="theme-preview-dots"
+                            width="24"
+                            height="24"
+                            patternUnits="userSpaceOnUse"
+                          >
+                            <circle cx="6" cy="6" r="1.4" fill="currentColor" />
+                            <circle cx="18" cy="18" r="1.4" fill="currentColor" />
+                          </pattern>
+                        )}
+                      </defs>
+                      <rect
+                        width="100%"
+                        height="100%"
+                        fill={
+                          draftThemePattern === "grid"
+                            ? "url(#theme-preview-grid)"
+                            : "url(#theme-preview-dots)"
+                        }
+                      />
+                    </svg>
+                  )}
+
+                  <div className="relative z-10 max-w-[78%] self-start rounded-2xl rounded-bl-sm border border-outline-variant/40 bg-surface-container-high px-3 py-2 text-xs text-on-surface shadow-xs">
+                    Hey! How does this wallpaper look?
+                  </div>
+                  <div
+                    style={
+                      previewAccent
+                        ? { backgroundColor: previewAccent, color: "#ffffff" }
+                        : undefined
+                    }
+                    className={`relative z-10 max-w-[78%] self-end rounded-2xl rounded-br-sm px-3 py-2 text-xs shadow-xs ${
+                      previewAccent ? "" : "bg-stitch-primary text-on-primary"
                     }`}
                   >
-                    {pat}
+                    Clean, crisp &amp; easy to read! {draftThemeQuickEmoji}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-2 text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+                  Curated Presets
+                </p>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  {(
+                    Object.entries(CHAT_THEME_PRESETS) as Array<
+                      [
+                        Exclude<CommConversationTheme["preset"], "custom">,
+                        (typeof CHAT_THEME_PRESETS)["default"],
+                      ]
+                    >
+                  ).map(([presetId, preset]) => {
+                    const selected = draftThemePreset === presetId;
+                    return (
+                      <button
+                        key={presetId}
+                        type="button"
+                        onClick={() => {
+                          setDraftThemePreset(presetId);
+                          setDraftThemeAccent(preset.accentColor || "#2563eb");
+                          setDraftThemeUseTint(Boolean(preset.bgGradient));
+                          setDraftThemePattern(preset.bgPattern);
+                        }}
+                        className={`flex items-center gap-2.5 rounded-2xl border px-3 py-2 text-left transition ${
+                          selected
+                            ? "border-stitch-primary bg-primary-container/50"
+                            : "border-outline-variant/40 bg-surface-container hover:bg-surface-container-highest"
+                        }`}
+                      >
+                        <span
+                          className="h-5 w-5 shrink-0 rounded-full border border-outline-variant/60"
+                          style={{
+                            backgroundColor:
+                              preset.accentColor || "var(--color-primary, #38bdf8)",
+                          }}
+                        />
+                        <span className="truncate font-semibold text-on-surface">
+                          {preset.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Custom Wallpaper Photo */}
+              <div className="space-y-3 rounded-2xl border border-outline-variant/40 bg-surface-container p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-on-surface">
+                      Custom Background Photo
+                    </p>
+                    <p className="text-[11px] text-on-surface-variant">
+                      Upload a wallpaper image visible to participants in this chat
+                    </p>
+                  </div>
+                  <input
+                    ref={themeBgInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(ev) => {
+                      const file = ev.target.files?.[0];
+                      ev.target.value = "";
+                      if (file) void handleUploadThemeBackground(file);
+                    }}
+                  />
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {previewBgSrc && (
+                      <button
+                        type="button"
+                        disabled={uploadingThemeBg || savingTheme}
+                        onClick={() => {
+                          if (
+                            draftUnsavedBgPublicIdRef.current &&
+                            draftUnsavedBgPublicIdRef.current ===
+                              draftThemeBgImagePublicId
+                          ) {
+                            discardDraftWallpaper(draftUnsavedBgPublicIdRef.current);
+                            draftUnsavedBgPublicIdRef.current = null;
+                          }
+                          setDraftThemeBgImageUrl("");
+                          setDraftThemeBgImagePublicId("");
+                        }}
+                        className="rounded-xl border border-error/40 px-2.5 py-1.5 text-[11px] font-semibold text-error hover:bg-error-container/40 disabled:opacity-50"
+                      >
+                        Remove
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={uploadingThemeBg || savingTheme}
+                      onClick={() => themeBgInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-outline-variant/60 bg-surface-container-high px-3 py-1.5 font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-50"
+                    >
+                      {uploadingThemeBg ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <ImageIcon className="h-3.5 w-3.5 text-stitch-primary" />
+                      )}
+                      <span>{previewBgSrc ? "Change Photo" : "Upload Photo"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {previewBgSrc && (
+                  <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+                    <label className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-on-surface">
+                        <span>Photo Visibility</span>
+                        <span>{Math.round(draftThemeBgOpacity * 100)}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={15}
+                        max={100}
+                        value={Math.round(draftThemeBgOpacity * 100)}
+                        onChange={(e) =>
+                          setDraftThemeBgOpacity(Number(e.target.value) / 100)
+                        }
+                        className="w-full accent-stitch-primary"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-on-surface">
+                        <span>Background Blur</span>
+                        <span>{draftThemeBgBlur}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={16}
+                        value={draftThemeBgBlur}
+                        onChange={(e) => setDraftThemeBgBlur(Number(e.target.value))}
+                        className="w-full accent-stitch-primary"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-3 rounded-2xl border border-outline-variant/40 bg-surface-container p-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-on-surface">
+                    Custom Bubble Accent
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label="Pick custom accent color"
+                      value={draftThemeAccent}
+                      onChange={(e) => {
+                        setDraftThemePreset("custom");
+                        setDraftThemeAccent(e.target.value);
+                      }}
+                      className="h-7 w-10 cursor-pointer rounded border border-outline-variant/60 bg-transparent"
+                    />
+                    <span className="font-mono text-[11px] text-on-surface-variant">
+                      {draftThemeAccent}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-2 font-semibold text-on-surface">
+                    <input
+                      type="checkbox"
+                      checked={draftThemeUseTint}
+                      onChange={(e) => {
+                        setDraftThemePreset("custom");
+                        setDraftThemeUseTint(e.target.checked);
+                      }}
+                      className="h-4 w-4 accent-stitch-primary"
+                    />
+                    <span>Soft Backdrop Tint</span>
+                  </label>
+                  {draftThemeUseTint && (
+                    <input
+                      type="color"
+                      aria-label="Pick custom backdrop tint"
+                      value={draftThemeBgTint}
+                      onChange={(e) => {
+                        setDraftThemePreset("custom");
+                        setDraftThemeBgTint(e.target.value);
+                      }}
+                      className="h-7 w-10 cursor-pointer rounded border border-outline-variant/60 bg-transparent"
+                    />
+                  )}
+                </div>
+
+                <div>
+                  <p className="mb-1.5 font-semibold text-on-surface">
+                    Wallpaper Pattern
+                  </p>
+                  <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-container-low p-1 text-[11px] font-semibold">
+                    {(["dots", "grid", "none"] as const).map((pat) => (
+                      <button
+                        key={pat}
+                        type="button"
+                        onClick={() => setDraftThemePattern(pat)}
+                        className={`rounded-lg py-1 capitalize transition ${
+                          draftThemePattern === pat
+                            ? "bg-stitch-primary text-on-primary"
+                            : "text-on-surface-variant hover:text-on-surface"
+                        }`}
+                      >
+                        {pat}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-1.5 font-semibold text-on-surface">
+                    Quick Chat Emoji
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_EMOJI_OPTIONS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => setDraftThemeQuickEmoji(emoji)}
+                        className={`flex h-8 w-8 items-center justify-center rounded-xl border text-base transition ${
+                          draftThemeQuickEmoji === emoji
+                            ? "border-stitch-primary bg-primary-container/60 scale-105"
+                            : "border-outline-variant/50 bg-surface-container-low hover:bg-surface-container-highest"
+                        }`}
+                        aria-label={`Set quick emoji ${emoji}`}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={savingTheme || uploadingThemeBg}
+                  onClick={() =>
+                    void handleSaveTheme({
+                      preset: "default",
+                      accentColor: "",
+                      bgGradient: "",
+                      bgPattern: "dots",
+                      bgImageUrl: "",
+                      bgImagePublicId: "",
+                      bgOpacity: 0.45,
+                      bgBlur: 0,
+                      quickEmoji: "👍",
+                    })
+                  }
+                  className="rounded-xl border border-outline-variant/60 px-3 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container disabled:opacity-50"
+                >
+                  Reset Default
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={closeThemeModal}
+                    className="rounded-xl border border-outline-variant/60 px-3 py-2 text-xs font-semibold text-on-surface"
+                  >
+                    Cancel
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    disabled={savingTheme || uploadingThemeBg}
+                    onClick={() => {
+                      void handleSaveTheme({
+                        preset: draftThemePreset,
+                        accentColor:
+                          draftThemePreset === "default"
+                            ? ""
+                            : draftThemeAccent || presetSpec?.accentColor || "",
+                        bgGradient:
+                          draftThemePreset === "default"
+                            ? ""
+                            : draftThemePreset === "custom"
+                              ? customGrad
+                              : draftThemeUseTint
+                                ? presetSpec?.bgGradient || customGrad
+                                : "",
+                        bgPattern: draftThemePattern,
+                        bgImageUrl: draftThemeBgImageUrl,
+                        bgImagePublicId: draftThemeBgImagePublicId,
+                        bgOpacity: draftThemeBgOpacity,
+                        bgBlur: draftThemeBgBlur,
+                        quickEmoji: draftThemeQuickEmoji || "👍",
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-stitch-primary px-4 py-2 text-xs font-semibold text-on-primary disabled:opacity-50"
+                  >
+                    {savingTheme && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    <span>Apply Theme</span>
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <button
-              type="button"
-              disabled={savingTheme}
-              onClick={() =>
-                void handleSaveTheme({ preset: "default", bgPattern: "dots" })
-              }
-              className="rounded-xl border border-outline-variant/60 px-3 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container"
-            >
-              Reset Default
-            </button>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setThemeModalOpen(false)}
-                className="rounded-xl border border-outline-variant/60 px-3 py-2 text-xs font-semibold text-on-surface"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={savingTheme}
-                onClick={() => {
-                  const presetSpec =
-                    draftThemePreset !== "custom"
-                      ? CHAT_THEME_PRESETS[draftThemePreset]
-                      : null;
-                  const customGrad = draftThemeUseTint
-                    ? `linear-gradient(160deg, ${draftThemeBgTint}28 0%, ${draftThemeAccent}18 100%)`
-                    : "";
-                  void handleSaveTheme({
-                    preset: draftThemePreset,
-                    accentColor:
-                      draftThemePreset === "default"
-                        ? ""
-                        : draftThemeAccent || presetSpec?.accentColor || "",
-                    bgGradient:
-                      draftThemePreset === "custom"
-                        ? customGrad
-                        : draftThemeUseTint
-                          ? presetSpec?.bgGradient || customGrad
-                          : "",
-                    bgPattern: draftThemePattern,
-                  });
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-stitch-primary px-4 py-2 text-xs font-semibold text-on-primary disabled:opacity-50"
-              >
-                {savingTheme && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                <span>Apply Theme</span>
-              </button>
-            </div>
-          </div>
-        </div>
+          );
+        })()}
       </dialog>
 
       {/* File Preview Modal */}

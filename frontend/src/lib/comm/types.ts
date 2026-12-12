@@ -54,6 +54,11 @@ export interface CommConversationTheme {
   accentColor?: string;
   bgGradient?: string;
   bgPattern?: "dots" | "grid" | "none";
+  bgImageUrl?: string;
+  bgImagePublicId?: string;
+  bgOpacity?: number;
+  bgBlur?: number;
+  quickEmoji?: string;
 }
 
 export interface CommConversationParticipant {

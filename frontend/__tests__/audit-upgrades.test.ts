@@ -2,6 +2,7 @@ import { webcrypto } from "crypto";
 import { TextDecoder as NodeTextDecoder, TextEncoder as NodeTextEncoder } from "util";
 import { selectBestSpeechVoice } from "@/lib/ai/voice-utils";
 import { commRingtone } from "@/lib/comm/ringtone";
+import { EMOJI_CATEGORIES, searchEmojiCatalog } from "@/components/comm/EmojiPickerPopover";
 import {
   computeSafetyFingerprint,
   decryptE2eeText,
@@ -96,5 +97,13 @@ describe("AI Voice Gender Priority, Ringtone Boost & Client E2EE", () => {
     const fpB = await computeSafetyFingerprint(bob!.publicJwk, alice!.publicJwk);
     expect(fpA).toBe(fpB);
     expect(fpA.split(" ")).toHaveLength(6);
+  });
+
+  it("provides categorized emojis and keyword search for chat & reactions", () => {
+    expect(EMOJI_CATEGORIES.length).toBeGreaterThanOrEqual(7);
+    const loveMatches = searchEmojiCatalog("love").map((entry) => entry.emoji);
+    expect(loveMatches).toContain("❤️");
+    const fireMatches = searchEmojiCatalog("fire").map((entry) => entry.emoji);
+    expect(fireMatches).toContain("🔥");
   });
 });
