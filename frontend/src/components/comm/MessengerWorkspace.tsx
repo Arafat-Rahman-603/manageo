@@ -992,7 +992,6 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                     userId={peer.userId}
                     avatarUrl={peer.avatarUrl}
                     size="2xs"
-                    className="ring-1 ring-stitch-surface"
                   />
                 ))}
                 {seenByPeers.length > 4 && (

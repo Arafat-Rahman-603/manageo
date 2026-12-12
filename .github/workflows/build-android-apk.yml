@@ -35,7 +35,7 @@ jobs:
       - name: Setup Android SDK & accept licenses
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.1.12297006 cmake;3.22.1"
 
       - name: Install Expo app dependencies & run checks
         working-directory: app
@@ -69,6 +69,23 @@ jobs:
           set -o pipefail
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee ../../gradle-build.log
+
+      - name: Report Gradle failure annotations
+        if: failure()
+        shell: bash
+        run: |
+          if [ -f gradle-build.log ]; then
+            MATCHES=$(grep -E "FAILURE:|What went wrong:|^\* What went wrong|^> |Exception:|Error:|ERROR:|Caused by:" gradle-build.log | tail -n 30 || true)
+            if [ -n "$MATCHES" ]; then
+              printf '%s\n' "$MATCHES" | while IFS= read -r line; do
+                echo "::error::${line}"
+              done
+            else
+              tail -n 30 gradle-build.log | while IFS= read -r line; do
+                echo "::error::${line}"
+              done
+            fi
+          fi
 
       - name: Upload Gradle failure log
         if: failure()

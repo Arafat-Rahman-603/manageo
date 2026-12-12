@@ -183,7 +183,9 @@ export function CommAvatar({
   return (
     <div className={`relative inline-flex shrink-0 ${className}`}>
       <div
-        className={`relative flex aspect-square shrink-0 items-center justify-center overflow-hidden font-bold shadow-sm ring-1 ring-outline-variant/40 ${sizeClass} ${radiusClass}`}
+        className={`relative flex aspect-square shrink-0 items-center justify-center overflow-hidden font-bold ${
+          size === "2xs" ? "" : "shadow-sm ring-1 ring-outline-variant/40"
+        } ${sizeClass} ${radiusClass}`}
       >
         {isGroup && !avatarUrl ? (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-stitch-primary/20 via-primary-container/50 to-stitch-secondary/20 text-stitch-primary">
