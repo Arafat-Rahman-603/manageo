@@ -89,7 +89,10 @@ export function IncomingMessageToast() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate text-xs font-bold text-on-surface">
+                    <span
+                      translate="no"
+                      className="notranslate truncate text-xs font-bold text-on-surface"
+                    >
                       {toast.senderName}
                     </span>
                     <span className="shrink-0 rounded-full bg-primary-container/70 px-1.5 py-0.5 text-[10px] font-semibold text-on-primary-container">
@@ -110,7 +113,10 @@ export function IncomingMessageToast() {
                   </button>
                 </div>
 
-                <p className="mt-0.5 line-clamp-2 text-xs text-on-surface-variant">
+                <p
+                  translate="no"
+                  className="notranslate mt-0.5 line-clamp-2 text-xs text-on-surface-variant"
+                >
                   {toast.preview}
                 </p>
 
@@ -175,11 +181,12 @@ export function IncomingMessageToast() {
               >
                 <input
                   type="text"
+                  translate="no"
                   autoFocus
                   value={replyDraft}
                   onChange={(ev) => setReplyDraft(ev.target.value)}
                   placeholder={`Reply to ${toast.senderName}...`}
-                  className="min-w-0 flex-1 rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-1.5 text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
+                  className="notranslate min-w-0 flex-1 rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-1.5 text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
                 />
                 <button
                   type="submit"

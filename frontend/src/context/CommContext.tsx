@@ -19,6 +19,10 @@ import type {
 import { WebRTCMeshManager } from "@/lib/comm/webrtc-engine";
 import { commRingtone } from "@/lib/comm/ringtone";
 import {
+  normalizeActiveCall,
+  normalizeCallParticipantMedia,
+} from "@/lib/comm/call-normalize";
+import {
   broadcastCrossTabCallControl,
   subscribeToCommEvents,
 } from "@/lib/notifications/notification-events";
@@ -497,7 +501,7 @@ export function CommProvider({
                 .then((res) => (res.ok ? res.json() : null))
                 .then((data: { call?: ActiveCallDTO; connectedAt?: number } | null) => {
                   if (data?.call && activeCallRef.current?.callId === callId) {
-                    setActiveCall(data.call);
+                    setActiveCall(normalizeActiveCall(data.call));
                     if (typeof data.call.connectedAt === "number") {
                       setCallConnectedAt(data.call.connectedAt);
                     }
@@ -592,7 +596,7 @@ export function CommProvider({
                     c.invitedUserIds.includes(currentUser.id)
                 );
                 if (ringing) {
-                  setIncomingCall(ringing);
+                  setIncomingCall(normalizeActiveCall(ringing));
                   commRingtone.startIncomingRingtone();
                 }
               })
@@ -678,7 +682,7 @@ export function CommProvider({
           if (ev.call.hostId === currentUser.id) break;
           // Ignore incoming ring if already in another active call
           if (curActive) break;
-          setIncomingCall(ev.call);
+          setIncomingCall(normalizeActiveCall(ev.call));
           commRingtone.startIncomingRingtone();
           if (
             typeof document !== "undefined" &&
@@ -709,18 +713,20 @@ export function CommProvider({
           }
           if (activeCallRef.current?.callId === ev.callId) {
             commRingtone.stopAllTones();
-            setActiveCall(ev.call);
+            setActiveCall(normalizeActiveCall(ev.call));
             if (typeof ev.call.connectedAt === "number") {
               setCallConnectedAt((prev) => prev ?? ev.call.connectedAt!);
             }
-            rtcRef.current?.syncPeers(ev.call.participants.map((p) => p.userId));
+            rtcRef.current?.syncPeers(
+              (ev.call.participants || []).map((p) => p.userId)
+            );
           }
           break;
         }
         case "call:connected": {
           if (activeCallRef.current?.callId === ev.callId) {
             commRingtone.stopAllTones();
-            setActiveCall(ev.call);
+            setActiveCall(normalizeActiveCall(ev.call));
             setCallConnectedAt((prev) => prev ?? ev.connectedAt);
           }
           break;
@@ -741,18 +747,20 @@ export function CommProvider({
         case "call:participant_joined": {
           if (activeCallRef.current?.callId === ev.callId) {
             commRingtone.stopAllTones();
-            setActiveCall(ev.call);
-            if (typeof ev.call.connectedAt === "number") {
-              setCallConnectedAt((prev) => prev ?? ev.call.connectedAt!);
+            const safeCall = normalizeActiveCall(ev.call);
+            setActiveCall(safeCall);
+            if (typeof safeCall.connectedAt === "number") {
+              setCallConnectedAt((prev) => prev ?? safeCall.connectedAt!);
             }
-            rtcRef.current?.syncPeers(ev.call.participants.map((p) => p.userId));
+            rtcRef.current?.syncPeers(safeCall.participants.map((p) => p.userId));
           }
           break;
         }
         case "call:participant_left": {
           if (activeCallRef.current?.callId === ev.callId) {
-            setActiveCall(ev.call);
-            rtcRef.current?.syncPeers(ev.call.participants.map((p) => p.userId));
+            const safeCall = normalizeActiveCall(ev.call);
+            setActiveCall(safeCall);
+            rtcRef.current?.syncPeers(safeCall.participants.map((p) => p.userId));
           }
           break;
         }
@@ -762,8 +770,16 @@ export function CommProvider({
               prev && prev.callId === ev.callId
                 ? {
                     ...prev,
-                    participants: prev.participants.map((p) =>
-                      p.userId === ev.userId ? { ...p, media: ev.media } : p
+                    participants: (prev.participants || []).map((p) =>
+                      p.userId === ev.userId
+                        ? {
+                            ...p,
+                            media: {
+                              ...normalizeCallParticipantMedia(p),
+                              ...(ev.media || {}),
+                            },
+                          }
+                        : p
                     ),
                   }
                 : prev
@@ -931,9 +947,10 @@ export function CommProvider({
       incomingCallRef.current = null;
       setIncomingCall(null);
       setIsMinimized(false);
-      setCallConnectedAt(call.connectedAt ?? null);
-      activeCallRef.current = call;
-      setActiveCall(call);
+      const safeCall = normalizeActiveCall(call);
+      setCallConnectedAt(safeCall.connectedAt ?? null);
+      activeCallRef.current = safeCall;
+      setActiveCall(safeCall);
 
       const manager = createRtcManager(call.callId);
       const wantAudio = options?.audioEnabled ?? true;
@@ -1171,8 +1188,9 @@ export function CommProvider({
         if (res.ok) {
           const data = (await res.json()) as { call?: ActiveCallDTO | null };
           if (data.call) {
-            setActiveCall(data.call);
-            rtcRef.current?.syncPeers(data.call.participants.map((p) => p.userId));
+            const safeCall = normalizeActiveCall(data.call);
+            setActiveCall(safeCall);
+            rtcRef.current?.syncPeers(safeCall.participants.map((p) => p.userId));
           }
         }
       } catch {
@@ -1194,7 +1212,7 @@ export function CommProvider({
       if (res.ok) {
         const data = (await res.json()) as { call?: ActiveCallDTO | null };
         if (data.call) {
-          setActiveCall(data.call);
+          setActiveCall(normalizeActiveCall(data.call));
         }
       }
     } catch {
@@ -1346,9 +1364,10 @@ export function CommProvider({
 
       // Open stage and start hardware acquisition in parallel with POST /accept so WebRTC connects fast
       setIsMinimized(false);
-      setCallConnectedAt(incoming.connectedAt ?? null);
-      activeCallRef.current = incoming;
-      setActiveCall(incoming);
+      const safeIncoming = normalizeActiveCall(incoming);
+      setCallConnectedAt(safeIncoming.connectedAt ?? null);
+      activeCallRef.current = safeIncoming;
+      setActiveCall(safeIncoming);
       localMediaRef.current = initialMedia;
       setLocalMedia(initialMedia);
       const manager = createRtcManager(incoming.callId);
@@ -1387,7 +1406,7 @@ export function CommProvider({
           return;
         }
 
-        const confirmedCall = acceptOutcome.data.call;
+        const confirmedCall = normalizeActiveCall(acceptOutcome.data.call);
         activeCallRef.current = confirmedCall;
         setActiveCall(confirmedCall);
         if (typeof confirmedCall.connectedAt === "number") {

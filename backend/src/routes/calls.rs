@@ -507,7 +507,7 @@ async fn create_call(
                 json!({
                     "type": "call:participant_joined",
                     "callId": ex_cid,
-                    "participant": participant,
+                    "participant": participant.to_dto(),
                     "call": call_dto,
                 }),
                 Some(&user_id),
@@ -1138,7 +1138,7 @@ async fn call_action(
             json!({
                 "type": "call:participant_joined",
                 "callId": resolved_call_id,
-                "participant": participant,
+                "participant": participant.to_dto(),
                 "call": call_dto,
             }),
             Some(&user_id),

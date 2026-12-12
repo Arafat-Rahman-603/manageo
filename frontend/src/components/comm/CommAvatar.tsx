@@ -13,7 +13,7 @@ interface CommAvatarProps {
   name: string;
   userId?: string;
   avatarUrl?: string | null;
-  size?: "xs" | "sm" | "md" | "lg" | "xl";
+  size?: "2xs" | "xs" | "sm" | "md" | "lg" | "xl";
   shape?: "circle" | "squircle";
   online?: boolean;
   isGroup?: boolean;
@@ -21,6 +21,7 @@ interface CommAvatarProps {
 }
 
 const SIZE_CLASSES: Record<NonNullable<CommAvatarProps["size"]>, string> = {
+  "2xs": "h-4 w-4 text-[8px]",
   xs: "h-7 w-7 text-[10px]",
   sm: "h-9 w-9 text-xs",
   md: "h-11 w-11 text-sm",
@@ -29,6 +30,7 @@ const SIZE_CLASSES: Record<NonNullable<CommAvatarProps["size"]>, string> = {
 };
 
 const DOT_CLASSES: Record<NonNullable<CommAvatarProps["size"]>, string> = {
+  "2xs": "h-1.5 w-1.5 border",
   xs: "h-2 w-2 border",
   sm: "h-2.5 w-2.5 border-2",
   md: "h-3 w-3 border-2",
@@ -181,7 +183,7 @@ export function CommAvatar({
   return (
     <div className={`relative inline-flex shrink-0 ${className}`}>
       <div
-        className={`relative flex items-center justify-center overflow-hidden font-bold shadow-sm ring-1 ring-outline-variant/40 ${sizeClass} ${radiusClass}`}
+        className={`relative flex aspect-square shrink-0 items-center justify-center overflow-hidden font-bold shadow-sm ring-1 ring-outline-variant/40 ${sizeClass} ${radiusClass}`}
       >
         {isGroup && !avatarUrl ? (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-stitch-primary/20 via-primary-container/50 to-stitch-secondary/20 text-stitch-primary">

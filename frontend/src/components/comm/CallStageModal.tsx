@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { useComm } from "@/context/CommContext";
 import { CommAvatar } from "@/components/comm/CommAvatar";
+import { normalizeCallParticipantMedia } from "@/lib/comm/call-normalize";
 import { deriveCallStatusInfo, formatCallDuration } from "@/lib/comm/call-status";
 import type {
   ActiveCallDTO,
@@ -82,6 +83,7 @@ function VideoTile({
   fullBleed = false,
 }: VideoTileProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const media = normalizeCallParticipantMedia(participant);
 
   useEffect(() => {
     const el = videoRef.current;
@@ -99,12 +101,12 @@ function VideoTile({
   const hasLiveVideo = Boolean(
     stream &&
       stream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled) &&
-      (participant.media.videoEnabled || participant.media.screenSharing || isScreenSpotlight)
+      (media.videoEnabled || media.screenSharing || isScreenSpotlight)
   );
 
   return (
     <div
-      className={`relative flex items-center justify-center overflow-hidden rounded-2xl border border-outline-variant/50 bg-surface-container-low shadow-sm ${
+      className={`relative flex items-center justify-center overflow-hidden rounded-3xl border border-outline-variant/60 bg-surface-container-low shadow-md ${
         fullBleed
           ? "h-full min-h-[280px] w-full"
           : isScreenSpotlight
@@ -122,8 +124,8 @@ function VideoTile({
         className={
           hasLiveVideo
             ? `h-full w-full ${
-                isScreenSpotlight ? "bg-surface-container-lowest object-contain" : "object-cover"
-              } ${isLocal && !participant.media.screenSharing && !isScreenSpotlight ? "scale-x-[-1]" : ""}`
+                isScreenSpotlight ? "bg-black object-contain" : "object-cover"
+              } ${isLocal && !media.screenSharing && !isScreenSpotlight ? "scale-x-[-1]" : ""}`
             : "pointer-events-none absolute h-px w-px opacity-0"
         }
       />
@@ -144,14 +146,14 @@ function VideoTile({
       )}
 
       {/* Top status badges */}
-      <div className="absolute left-2.5 top-2.5 flex items-center gap-1.5">
-        {(participant.media.screenSharing || isScreenSpotlight) && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-stitch-primary px-2.5 py-0.5 text-[11px] font-medium text-on-primary shadow">
+      <div className="absolute left-3 top-3 flex items-center gap-1.5">
+        {(media.screenSharing || isScreenSpotlight) && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-stitch-primary px-2.5 py-0.5 text-[11px] font-semibold text-on-primary shadow">
             <MonitorUp className="h-3 w-3" />
             <span>Presenting</span>
           </span>
         )}
-        {participant.media.handRaised && (
+        {media.handRaised && (
           <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-semibold text-slate-950 shadow">
             <Hand className="h-3 w-3" />
             <span>Hand raised</span>
@@ -161,18 +163,27 @@ function VideoTile({
 
       {/* Bottom name & mic pill */}
       <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
-        <span className="truncate rounded-lg bg-surface-container-highest/90 px-2.5 py-1 text-xs font-medium text-on-surface backdrop-blur-sm">
+        <span
+          translate="no"
+          className={`notranslate truncate rounded-full px-2.5 py-1 text-xs font-medium backdrop-blur-md ${
+            hasLiveVideo
+              ? "bg-black/65 text-white"
+              : "bg-surface-container-highest/90 text-on-surface"
+          }`}
+        >
           {isLocal ? `${participant.name} (You)` : participant.name}
         </span>
         <span
-          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full backdrop-blur-sm ${
-            participant.media.audioEnabled
-              ? "bg-surface-container-highest/90 text-emerald-500"
-              : "bg-error/90 text-on-error"
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full backdrop-blur-md ${
+            media.audioEnabled
+              ? hasLiveVideo
+                ? "bg-black/65 text-emerald-400"
+                : "bg-surface-container-highest/90 text-emerald-500"
+              : "bg-error/95 text-on-error"
           }`}
-          title={participant.media.audioEnabled ? "Mic active" : "Mic muted"}
+          title={media.audioEnabled ? "Mic active" : "Mic muted"}
         >
-          {participant.media.audioEnabled ? (
+          {media.audioEnabled ? (
             <Mic className="h-3.5 w-3.5" />
           ) : (
             <MicOff className="h-3.5 w-3.5" />
@@ -191,6 +202,7 @@ function SelfPreviewPip({
   stream: MediaStream | null;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const media = normalizeCallParticipantMedia(participant);
 
   useEffect(() => {
     const el = videoRef.current;
@@ -208,11 +220,11 @@ function SelfPreviewPip({
   const hasLiveVideo = Boolean(
     stream &&
       stream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled) &&
-      participant.media.videoEnabled
+      media.videoEnabled
   );
 
   return (
-    <div className="absolute bottom-4 right-4 z-20 aspect-video w-32 overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-high shadow-2xl sm:w-44">
+    <div className="absolute bottom-4 right-4 z-20 aspect-video w-32 overflow-hidden rounded-2xl border border-outline-variant/70 bg-surface-container-high shadow-2xl sm:w-44">
       <video
         ref={videoRef}
         autoPlay
@@ -236,10 +248,16 @@ function SelfPreviewPip({
         </div>
       )}
       <div className="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1">
-        <span className="truncate rounded-md bg-surface-container-highest/90 px-1.5 py-0.5 text-[10px] font-medium text-on-surface backdrop-blur-sm">
+        <span
+          className={`truncate rounded-full px-2 py-0.5 text-[10px] font-medium backdrop-blur-md ${
+            hasLiveVideo
+              ? "bg-black/65 text-white"
+              : "bg-surface-container-highest/90 text-on-surface"
+          }`}
+        >
           You
         </span>
-        {!participant.media.audioEnabled && (
+        {!media.audioEnabled && (
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-error text-on-error">
             <MicOff className="h-2.5 w-2.5" />
           </span>
@@ -275,7 +293,7 @@ function FloatingHeadVideo({ stream }: { stream: MediaStream }) {
   return <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-cover" />;
 }
 
-const CALL_REACTIONS = ["👍", "❤️", "😂", "👏", "🔥", "🎉"];
+const CALL_REACTIONS = ["👍", "❤️", "😂", "👏", "🔥", "🎉", "😮", "🙌"];
 
 function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
   const {
@@ -459,10 +477,15 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
   }, [activeCall.conversationId, drawerTab]);
 
   const participantsList = useMemo<CallParticipantDTO[]>(() => {
-    const hasMe = activeCall.participants.some((p) => p.userId === currentUser.id);
-    const list = activeCall.participants.map((p) =>
-      p.userId === currentUser.id ? { ...p, media: localMedia } : p
-    );
+    const rawList = Array.isArray(activeCall.participants) ? activeCall.participants : [];
+    const hasMe = rawList.some((p) => p.userId === currentUser.id);
+    const list: CallParticipantDTO[] = rawList.map((p) => ({
+      ...p,
+      media:
+        p.userId === currentUser.id
+          ? localMedia
+          : normalizeCallParticipantMedia(p),
+    }));
     if (!hasMe) {
       list.unshift({
         userId: currentUser.id,
@@ -663,7 +686,8 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
     const remoteHeadStream = remotePeer ? remoteStreams[remotePeer.userId] || null : null;
     const remoteHeadHasVideo = Boolean(
       remoteHeadStream &&
-        remotePeer?.media.videoEnabled &&
+        remotePeer &&
+        normalizeCallParticipantMedia(remotePeer).videoEnabled &&
         remoteHeadStream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled)
     );
     const defaultPos =
@@ -880,7 +904,10 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
               </span>
             </span>
 
-            <h2 className="truncate text-sm font-semibold text-on-surface md:text-base">
+            <h2
+              translate="no"
+              className="notranslate truncate text-sm font-semibold text-on-surface md:text-base"
+            >
               {directPeerName}
             </h2>
 
@@ -922,7 +949,10 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
 
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-sm font-bold text-on-surface md:text-base">
+                <h2
+                  translate="no"
+                  className="notranslate truncate text-sm font-bold text-on-surface md:text-base"
+                >
                   {activeCall.title}
                 </h2>
                 <button
@@ -936,7 +966,9 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
                   ) : (
                     <Copy className="h-3 w-3 text-on-surface-variant" />
                   )}
-                  <span>{activeCall.roomCode}</span>
+                  <span translate="no" className="notranslate">
+                    {activeCall.roomCode}
+                  </span>
                 </button>
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium tabular-nums text-emerald-600 dark:text-emerald-400">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
@@ -1353,10 +1385,16 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
             ) : activeCall.mode === "audio" && !anyVideoActive ? (
               /* Personal Voice-Call Hero Card */
               <div className="flex h-full w-full items-center justify-center p-4">
-                <div className="flex w-full max-w-md flex-col items-center rounded-3xl border border-outline-variant/50 bg-surface-container-low/90 px-8 py-10 text-center shadow-xl backdrop-blur-md">
+                <div className="flex w-full max-w-md flex-col items-center rounded-[32px] border border-outline-variant/50 bg-gradient-to-b from-stitch-primary/10 via-surface-container-low/95 to-surface-container-low/95 px-8 py-10 text-center shadow-2xl backdrop-blur-xl">
                   <div className="relative mb-6 flex h-32 w-32 items-center justify-center">
-                    <span className="absolute inset-0 animate-ping rounded-full bg-stitch-primary/15" />
-                    <span className="absolute inset-2 animate-pulse rounded-full bg-emerald-500/15" />
+                    <span
+                      className={`absolute inset-0 rounded-full ${
+                        callStatus.showTimer
+                          ? "animate-pulse bg-emerald-500/15 ring-2 ring-emerald-500/30"
+                          : "animate-ping bg-stitch-primary/15"
+                      }`}
+                    />
+                    <span className="absolute inset-2 animate-pulse rounded-full bg-stitch-primary/10" />
                     <CommAvatar
                       name={directPeerName}
                       userId={remotePeer?.userId || invitedPeer?.userId || activeCall.hostId}
@@ -1367,16 +1405,36 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
                     />
                   </div>
 
-                  <h3 className="text-xl font-bold text-on-surface">{directPeerName}</h3>
-                  <p className="mt-1.5 text-sm font-medium text-on-surface-variant tabular-nums">
-                    {callStatus.showTimer
-                      ? `Connected · ${formatCallDuration(displayElapsed)}`
-                      : callStatus.label}
-                  </p>
-
-                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                  <h3
+                    translate="no"
+                    className="notranslate text-xl font-bold tracking-tight text-on-surface"
+                  >
+                    {directPeerName}
+                  </h3>
+                  <span
+                    className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold tabular-nums ${
+                      callStatus.showTimer
+                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                        : "bg-primary-container/60 text-on-primary-container"
+                    }`}
+                  >
                     <span
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
+                      className={`h-2 w-2 rounded-full ${
+                        callStatus.showTimer
+                          ? "bg-emerald-500"
+                          : "animate-pulse bg-stitch-primary"
+                      }`}
+                    />
+                    <span>
+                      {callStatus.showTimer
+                        ? `Connected · ${formatCallDuration(displayElapsed)}`
+                        : callStatus.label}
+                    </span>
+                  </span>
+
+                  <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border border-outline-variant/40 px-3 py-1 text-xs font-medium ${
                         localMedia.audioEnabled
                           ? "bg-surface-container text-emerald-600 dark:text-emerald-400"
                           : "bg-error-container text-on-error-container"
@@ -1391,14 +1449,16 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
                     </span>
 
                     {remotePeer && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-container px-3 py-1 text-xs font-medium text-on-surface-variant">
-                        {remotePeer.media.audioEnabled ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant/40 bg-surface-container px-3 py-1 text-xs font-medium text-on-surface-variant">
+                        {normalizeCallParticipantMedia(remotePeer).audioEnabled ? (
                           <Mic className="h-3.5 w-3.5 text-emerald-500" />
                         ) : (
                           <MicOff className="h-3.5 w-3.5 text-error" />
                         )}
                         <span>
-                          {remotePeer.media.audioEnabled ? "Peer mic on" : "Peer muted"}
+                          {normalizeCallParticipantMedia(remotePeer).audioEnabled
+                            ? "Peer mic on"
+                            : "Peer muted"}
                         </span>
                       </span>
                     )}
@@ -1628,10 +1688,11 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
                   </label>
                   <textarea
                     id="meeting-notes-textarea"
+                    translate="no"
                     value={meetingNotes}
                     onChange={(e) => setMeetingNotes(e.target.value)}
                     placeholder={"Capture key decisions, notes, and action items...\nEach line turns into a bullet when posted."}
-                    className="min-h-[200px] flex-1 resize-none rounded-2xl border border-outline-variant/60 bg-surface-container p-3 text-xs leading-relaxed text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
+                    className="notranslate min-h-[200px] flex-1 resize-none rounded-2xl border border-outline-variant/60 bg-surface-container p-3 text-xs leading-relaxed text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
                   />
                 </div>
 
@@ -1677,7 +1738,10 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
               </div>
             ) : (
               <div className="flex min-h-0 flex-1 flex-col">
-                <div className="flex-1 space-y-2 overflow-y-auto p-3">
+                <div
+                  translate="no"
+                  className="notranslate flex-1 space-y-2 overflow-y-auto p-3"
+                >
                   {inCallMessages.length === 0 ? (
                     <p className="py-6 text-center text-xs text-on-surface-variant">
                       No messages yet.
@@ -1709,10 +1773,11 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
                 >
                   <input
                     type="text"
+                    translate="no"
                     value={chatDraft}
                     onChange={(e) => setChatDraft(e.target.value)}
                     placeholder="Send message to call..."
-                    className="min-w-0 flex-1 rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-2 text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
+                    className="notranslate min-w-0 flex-1 rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-2 text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
                   />
                   <button
                     type="submit"
@@ -1729,11 +1794,11 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
         )}
       </div>
 
-      {/* Bottom Controls Dock */}
-      <footer className="relative flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-outline-variant/40 bg-surface-container-low/95 px-3 py-3 backdrop-blur-md md:gap-3">
+      {/* Bottom Floating Pill Controls Dock */}
+      <footer className="relative flex shrink-0 justify-center px-3 pb-4 pt-2">
         {/* Device Settings Popover */}
         {showDeviceMenu && (
-          <div className="absolute bottom-20 left-1/2 z-30 w-[min(92vw,320px)] -translate-x-1/2 rounded-2xl border border-outline-variant/60 bg-surface-container-high p-4 shadow-2xl">
+          <div className="absolute bottom-24 left-1/2 z-40 w-[min(92vw,320px)] -translate-x-1/2 rounded-2xl border border-outline-variant/60 bg-surface-container-high p-4 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-semibold text-on-surface">Audio & Video Devices</span>
               <button
@@ -1787,7 +1852,7 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
 
         {/* Reaction Picker Popover */}
         {showEmojiPicker && (
-          <div className="absolute bottom-20 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-outline-variant/60 bg-surface-container-high px-3 py-2 shadow-2xl">
+          <div className="absolute bottom-24 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-outline-variant/60 bg-surface-container-high px-3 py-1.5 shadow-2xl">
             {CALL_REACTIONS.map((emoji) => (
               <button
                 key={emoji}
@@ -1804,163 +1869,182 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={() => void toggleAudio()}
-          className={`flex h-11 items-center gap-2 rounded-2xl px-3.5 text-xs font-semibold transition ${
-            localMedia.audioEnabled
-              ? "bg-surface-container text-on-surface hover:bg-surface-container-high"
-              : "bg-error text-on-error"
-          }`}
-          title={localMedia.audioEnabled ? "Mute microphone" : "Unmute microphone"}
-        >
-          {localMedia.audioEnabled ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
-          <span className="hidden sm:inline">{localMedia.audioEnabled ? "Mute" : "Unmute"}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => void toggleVideo()}
-          className={`flex h-11 items-center gap-2 rounded-2xl px-3.5 text-xs font-semibold transition ${
-            localMedia.videoEnabled
-              ? "bg-surface-container text-on-surface hover:bg-surface-container-high"
-              : "bg-error text-on-error"
-          }`}
-          title={localMedia.videoEnabled ? "Turn camera off" : "Turn camera on"}
-        >
-          {localMedia.videoEnabled ? (
-            <Video className="h-4 w-4" />
-          ) : (
-            <VideoOff className="h-4 w-4" />
-          )}
-          <span className="hidden sm:inline">
-            {localMedia.videoEnabled ? "Stop Video" : "Start Video"}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => void toggleScreenShare()}
-          className={`flex h-11 items-center gap-2 rounded-2xl px-3.5 text-xs font-semibold transition ${
-            localMedia.screenSharing
-              ? "bg-stitch-primary text-on-primary"
-              : "bg-surface-container text-on-surface hover:bg-surface-container-high"
-          }`}
-          title={localMedia.screenSharing ? "Stop sharing screen" : "Share your screen"}
-        >
-          <MonitorUp className="h-4 w-4" />
-          <span className="hidden sm:inline">
-            {localMedia.screenSharing ? "Stop Share" : "Share Screen"}
-          </span>
-        </button>
-
-        {isProfessionalMode && (
+        <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-3xl border border-outline-variant/60 bg-surface-container-high/95 px-2.5 py-2 shadow-2xl backdrop-blur-xl sm:gap-2 sm:rounded-full sm:px-3">
           <button
             type="button"
-            onClick={() => void toggleHandRaise()}
-            className={`flex h-11 items-center justify-center rounded-2xl px-3.5 text-xs font-semibold transition ${
-              localMedia.handRaised
-                ? "bg-amber-500 text-slate-950"
-                : "bg-surface-container text-on-surface hover:bg-surface-container-high"
+            onClick={() => void toggleAudio()}
+            className={`flex h-11 items-center justify-center gap-2 rounded-full px-3.5 text-xs font-semibold transition ${
+              localMedia.audioEnabled
+                ? "bg-surface-container text-on-surface hover:bg-surface-container-highest"
+                : "bg-error text-on-error"
             }`}
-            title="Raise or lower hand"
+            title={localMedia.audioEnabled ? "Mute microphone" : "Unmute microphone"}
+            aria-label={localMedia.audioEnabled ? "Mute microphone" : "Unmute microphone"}
           >
-            <Hand className="h-4 w-4" />
+            {localMedia.audioEnabled ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
+            <span className="hidden md:inline">{localMedia.audioEnabled ? "Mute" : "Unmute"}</span>
           </button>
-        )}
 
-        <button
-          type="button"
-          onClick={() => {
-            setShowEmojiPicker((v) => !v);
-            setShowDeviceMenu(false);
-          }}
-          className="flex h-11 items-center justify-center rounded-2xl bg-surface-container px-3.5 text-on-surface transition hover:bg-surface-container-high"
-          title="Send reaction"
-        >
-          <Smile className="h-4 w-4" />
-        </button>
+          <button
+            type="button"
+            onClick={() => void toggleVideo()}
+            className={`flex h-11 items-center justify-center gap-2 rounded-full px-3.5 text-xs font-semibold transition ${
+              localMedia.videoEnabled
+                ? "bg-surface-container text-on-surface hover:bg-surface-container-highest"
+                : "bg-error text-on-error"
+            }`}
+            title={localMedia.videoEnabled ? "Turn camera off" : "Turn camera on"}
+            aria-label={localMedia.videoEnabled ? "Turn camera off" : "Turn camera on"}
+          >
+            {localMedia.videoEnabled ? (
+              <Video className="h-4 w-4" />
+            ) : (
+              <VideoOff className="h-4 w-4" />
+            )}
+            <span className="hidden md:inline">
+              {localMedia.videoEnabled ? "Video On" : "Video Off"}
+            </span>
+          </button>
 
-        {isProfessionalMode && (
-          <>
+          <button
+            type="button"
+            onClick={() => void toggleScreenShare()}
+            className={`flex h-11 items-center justify-center gap-2 rounded-full px-3.5 text-xs font-semibold transition ${
+              localMedia.screenSharing
+                ? "bg-stitch-primary text-on-primary"
+                : "bg-surface-container text-on-surface hover:bg-surface-container-highest"
+            }`}
+            title={localMedia.screenSharing ? "Stop sharing screen" : "Share your screen"}
+            aria-label={localMedia.screenSharing ? "Stop sharing screen" : "Share your screen"}
+          >
+            <MonitorUp className="h-4 w-4" />
+            <span className="hidden md:inline">
+              {localMedia.screenSharing ? "Stop Share" : "Share"}
+            </span>
+          </button>
+
+          {isProfessionalMode && (
             <button
               type="button"
-              onClick={() =>
-                setDrawerTab((t) => (t === "participants" ? "closed" : "participants"))
-              }
-              className={`flex h-11 items-center gap-1.5 rounded-2xl px-3.5 text-xs font-semibold transition ${
-                drawerTab === "participants"
-                  ? "bg-stitch-primary text-on-primary"
-                  : "bg-surface-container text-on-surface hover:bg-surface-container-high"
+              onClick={() => void toggleHandRaise()}
+              className={`flex h-11 w-11 items-center justify-center rounded-full text-xs font-semibold transition ${
+                localMedia.handRaised
+                  ? "bg-amber-500 text-slate-950"
+                  : "bg-surface-container text-on-surface hover:bg-surface-container-highest"
               }`}
-              title="Participants"
+              title="Raise or lower hand"
+              aria-label="Raise or lower hand"
             >
-              <Users className="h-4 w-4" />
-              <span>{participantsList.length}</span>
+              <Hand className="h-4 w-4" />
             </button>
+          )}
 
-            <button
-              type="button"
-              onClick={() => setDrawerTab((t) => (t === "notes" ? "closed" : "notes"))}
-              className={`flex h-11 items-center justify-center rounded-2xl px-3.5 transition ${
-                drawerTab === "notes"
-                  ? "bg-stitch-primary text-on-primary"
-                  : "bg-surface-container text-on-surface hover:bg-surface-container-high"
-              }`}
-              title="Meeting Notes & Agenda"
-            >
-              <FileText className="h-4 w-4" />
-            </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowEmojiPicker((v) => !v);
+              setShowDeviceMenu(false);
+            }}
+            className={`flex h-11 w-11 items-center justify-center rounded-full transition ${
+              showEmojiPicker
+                ? "bg-stitch-primary text-on-primary"
+                : "bg-surface-container text-on-surface hover:bg-surface-container-highest"
+            }`}
+            title="Send reaction"
+            aria-label="Send call reaction"
+          >
+            <Smile className="h-4 w-4" />
+          </button>
 
-            {activeCall.conversationId && (
+          {isProfessionalMode && (
+            <>
               <button
                 type="button"
-                onClick={() => setDrawerTab((t) => (t === "chat" ? "closed" : "chat"))}
-                className={`flex h-11 items-center justify-center rounded-2xl px-3.5 transition ${
-                  drawerTab === "chat"
+                onClick={() =>
+                  setDrawerTab((t) => (t === "participants" ? "closed" : "participants"))
+                }
+                className={`flex h-11 items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition ${
+                  drawerTab === "participants"
                     ? "bg-stitch-primary text-on-primary"
-                    : "bg-surface-container text-on-surface hover:bg-surface-container-high"
+                    : "bg-surface-container text-on-surface hover:bg-surface-container-highest"
                 }`}
-                title="In-call chat"
+                title="Participants"
+                aria-label="Toggle participants"
               >
-                <MessageSquare className="h-4 w-4" />
+                <Users className="h-4 w-4" />
+                <span>{participantsList.length}</span>
               </button>
-            )}
-          </>
-        )}
 
-        <button
-          type="button"
-          onClick={() => {
-            setShowDeviceMenu((v) => !v);
-            setShowEmojiPicker(false);
-          }}
-          className="flex h-11 items-center justify-center rounded-2xl bg-surface-container px-3.5 text-on-surface transition hover:bg-surface-container-high"
-          title="Microphone & camera settings"
-        >
-          <Settings2 className="h-4 w-4" />
-        </button>
+              <button
+                type="button"
+                onClick={() => setDrawerTab((t) => (t === "notes" ? "closed" : "notes"))}
+                className={`flex h-11 w-11 items-center justify-center rounded-full transition ${
+                  drawerTab === "notes"
+                    ? "bg-stitch-primary text-on-primary"
+                    : "bg-surface-container text-on-surface hover:bg-surface-container-highest"
+                }`}
+                title="Meeting Notes & Agenda"
+                aria-label="Meeting Notes"
+              >
+                <FileText className="h-4 w-4" />
+              </button>
 
-        <button
-          type="button"
-          onClick={() => void leaveActiveCall()}
-          className="flex h-11 items-center gap-2 rounded-2xl bg-error px-4 text-xs font-semibold text-on-error transition hover:opacity-90"
-          title={activeCall.isGroup ? "Leave this group call" : "End call"}
-        >
-          <PhoneOff className="h-4 w-4" />
-          <span>{activeCall.isGroup ? "Leave" : "End Call"}</span>
-        </button>
+              {activeCall.conversationId && (
+                <button
+                  type="button"
+                  onClick={() => setDrawerTab((t) => (t === "chat" ? "closed" : "chat"))}
+                  className={`flex h-11 w-11 items-center justify-center rounded-full transition ${
+                    drawerTab === "chat"
+                      ? "bg-stitch-primary text-on-primary"
+                      : "bg-surface-container text-on-surface hover:bg-surface-container-highest"
+                  }`}
+                  title="In-call chat"
+                  aria-label="In-call chat"
+                >
+                  <MessageSquare className="h-4 w-4" />
+                </button>
+              )}
+            </>
+          )}
 
-        {isProfessionalMode && isHost && activeCall.isGroup && participantsList.length > 1 && (
           <button
             type="button"
-            onClick={() => void endActiveCallForEveryone()}
-            className="inline-flex h-11 items-center rounded-2xl border border-error/50 bg-error-container px-3 text-xs font-semibold text-on-error-container transition hover:opacity-90"
-            title="End call for everyone"
+            onClick={() => {
+              setShowDeviceMenu((v) => !v);
+              setShowEmojiPicker(false);
+            }}
+            className={`flex h-11 w-11 items-center justify-center rounded-full transition ${
+              showDeviceMenu
+                ? "bg-stitch-primary text-on-primary"
+                : "bg-surface-container text-on-surface hover:bg-surface-container-highest"
+            }`}
+            title="Microphone & camera settings"
+            aria-label="Device settings"
           >
-            End for All
+            <Settings2 className="h-4 w-4" />
           </button>
-        )}
+
+          <button
+            type="button"
+            onClick={() => void leaveActiveCall()}
+            className="flex h-11 items-center justify-center gap-2 rounded-full bg-error px-5 text-xs font-semibold text-on-error shadow-sm transition hover:opacity-90"
+            title={activeCall.isGroup ? "Leave this group call" : "End call"}
+          >
+            <PhoneOff className="h-4 w-4" />
+            <span>{activeCall.isGroup ? "Leave" : "End Call"}</span>
+          </button>
+
+          {isProfessionalMode && isHost && activeCall.isGroup && participantsList.length > 1 && (
+            <button
+              type="button"
+              onClick={() => void endActiveCallForEveryone()}
+              className="inline-flex h-11 items-center rounded-full border border-error/50 bg-error-container px-3.5 text-xs font-semibold text-on-error-container transition hover:opacity-90"
+              title="End call for everyone"
+            >
+              End for All
+            </button>
+          )}
+        </div>
       </footer>
     </div>
   );

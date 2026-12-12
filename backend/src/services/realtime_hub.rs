@@ -48,6 +48,27 @@ pub struct CallParticipant {
     pub hand_raised: bool,
 }
 
+impl CallParticipant {
+    pub fn to_dto(&self) -> Value {
+        json!({
+            "userId": self.user_id,
+            "name": self.name,
+            "avatarUrl": self.avatar_url,
+            "joinedAt": self.joined_at,
+            "media": {
+                "audioEnabled": self.audio_enabled,
+                "videoEnabled": self.video_enabled,
+                "screenSharing": self.screen_sharing,
+                "handRaised": self.hand_raised,
+            },
+            "audioEnabled": self.audio_enabled,
+            "videoEnabled": self.video_enabled,
+            "screenSharing": self.screen_sharing,
+            "handRaised": self.hand_raised,
+        })
+    }
+}
+
 fn default_true() -> bool {
     true
 }
@@ -259,7 +280,11 @@ impl RealtimeHub {
             .cloned()
             .collect();
         let callee_online = !invited_online.is_empty();
-        let participants: Vec<&CallParticipant> = room.participants.values().collect();
+        let participants: Vec<Value> = room
+            .participants
+            .values()
+            .map(|p| p.to_dto())
+            .collect();
         json!({
             "callId": room.call_id,
             "roomCode": room.room_code,
@@ -477,5 +502,54 @@ mod tests {
 
         let fallback = doc! { "_id": oid };
         assert!(resolve_user_avatar_url(&fallback).starts_with("preset:"));
+    }
+
+    #[test]
+    fn to_public_call_includes_nested_participant_media_state() {
+        let hub = RealtimeHub::new();
+        let mut participants = HashMap::new();
+        participants.insert(
+            "u1".to_string(),
+            CallParticipant {
+                user_id: "u1".to_string(),
+                name: "Alice".to_string(),
+                avatar_url: Some("preset:aurora".to_string()),
+                joined_at: 1000,
+                audio_enabled: true,
+                video_enabled: false,
+                screen_sharing: false,
+                hand_raised: false,
+            },
+        );
+        let room = CallRoom {
+            call_id: "call_1".to_string(),
+            room_code: "mgo-1234-5678".to_string(),
+            conversation_id: Some("conv_1".to_string()),
+            workspace_id: None,
+            title: "Direct Call".to_string(),
+            call_category: "direct".to_string(),
+            agenda: None,
+            mode: "audio".to_string(),
+            is_group: false,
+            host_id: "u1".to_string(),
+            host_name: "Alice".to_string(),
+            status: "active".to_string(),
+            is_locked: false,
+            started_at: 1000,
+            answered_at: Some(1100),
+            connected_at: None,
+            last_activity_at: 1100,
+            empty_since: None,
+            invited_user_ids: vec!["u1".to_string(), "u2".to_string()],
+            invited_peers: vec![],
+            participants,
+        };
+        let dto = hub.to_public_call(&room);
+        let arr = dto["participants"].as_array().expect("participants array");
+        assert_eq!(arr.len(), 1);
+        assert_eq!(arr[0]["media"]["audioEnabled"], true);
+        assert_eq!(arr[0]["media"]["videoEnabled"], false);
+        assert_eq!(arr[0]["media"]["screenSharing"], false);
+        assert_eq!(arr[0]["media"]["handRaised"], false);
     }
 }

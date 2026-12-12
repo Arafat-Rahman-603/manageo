@@ -3996,10 +3996,7 @@ function MessengerWorkspaceInner({
                 </div>
               ) : (
                 <div className="space-y-1.5">
-                  {filteredConversations.map((conv, convIdx) => {
-                const flipRowMenuUp =
-                  convIdx >= filteredConversations.length - 2 &&
-                  filteredConversations.length > 3;
+                  {filteredConversations.map((conv) => {
                     const peer = conv.participants.find(
                       (p) => p.userId !== currentUser.id
                     );
@@ -4034,7 +4031,10 @@ function MessengerWorkspaceInner({
                             size="sm"
                           />
                           <div className="min-w-0">
-                            <p className="truncate font-semibold text-on-surface">
+                            <p
+                              translate="no"
+                              className="notranslate truncate font-semibold text-on-surface"
+                            >
                               {conv.name}
                             </p>
                             <p className="truncate text-[11px] text-amber-500">

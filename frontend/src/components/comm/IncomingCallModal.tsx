@@ -60,14 +60,23 @@ export function IncomingCallModal() {
               </div>
 
               <div className="min-w-0 flex-1">
-                <h2 className="truncate text-sm font-bold text-on-surface">
+                <h2
+                  translate="no"
+                  className="notranslate truncate text-sm font-bold text-on-surface"
+                >
                   {incomingCall.title}
                 </h2>
                 <p className="truncate text-xs text-on-surface-variant">
-                  Host: <span className="font-semibold text-on-surface">{incomingCall.hostName}</span>
+                  Host:{" "}
+                  <span translate="no" className="notranslate font-semibold text-on-surface">
+                    {incomingCall.hostName}
+                  </span>
                 </p>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-md border border-outline-variant/60 bg-surface-container px-1.5 py-0.5 font-mono text-[10px] font-medium text-on-surface">
+                  <span
+                    translate="no"
+                    className="notranslate rounded-md border border-outline-variant/60 bg-surface-container px-1.5 py-0.5 font-mono text-[10px] font-medium text-on-surface"
+                  >
                     {incomingCall.roomCode}
                   </span>
                   {incomingCall.participants.length > 0 && (
@@ -167,7 +176,10 @@ export function IncomingCallModal() {
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
-              <h2 className="truncate text-base font-bold text-on-surface">
+              <h2
+                translate="no"
+                className="notranslate truncate text-base font-bold text-on-surface"
+              >
                 {incomingCall.hostName}
               </h2>
             </div>
