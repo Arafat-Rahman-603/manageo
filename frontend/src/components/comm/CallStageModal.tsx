@@ -120,7 +120,7 @@ function VideoTile({
         ref={videoRef}
         autoPlay
         playsInline
-        muted={isLocal}
+        muted
         className={
           hasLiveVideo
             ? `h-full w-full ${
@@ -267,17 +267,84 @@ function SelfPreviewPip({
   );
 }
 
-function RemoteAudioSink({ stream }: { stream: MediaStream }) {
+function RemoteAudioSink({
+  stream,
+  onAutoplayBlocked,
+}: {
+  stream: MediaStream;
+  onAutoplayBlocked: (blocked: boolean) => void;
+}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+
   useEffect(() => {
     const el = audioRef.current;
     if (!el) return;
-    if (el.srcObject !== stream) el.srcObject = stream;
+    el.muted = false;
+    el.volume = 1.0;
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+    }
+
+    let unlockCleanup: (() => void) | null = null;
+
+    const tryPlay = () => {
+      const target = audioRef.current;
+      if (!target) return;
+      target.muted = false;
+      target.volume = 1.0;
+      const playPromise = target.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise
+          .then(() => {
+            onAutoplayBlocked(false);
+          })
+          .catch(() => {
+            onAutoplayBlocked(true);
+            if (!unlockCleanup && typeof window !== "undefined") {
+              const handleUnlock = () => {
+                void audioRef.current
+                  ?.play()
+                  .then(() => onAutoplayBlocked(false))
+                  .catch(() => {});
+                unlockCleanup?.();
+                unlockCleanup = null;
+              };
+              window.addEventListener("pointerdown", handleUnlock, { once: true });
+              window.addEventListener("touchstart", handleUnlock, { once: true });
+              window.addEventListener("keydown", handleUnlock, { once: true });
+              unlockCleanup = () => {
+                window.removeEventListener("pointerdown", handleUnlock);
+                window.removeEventListener("touchstart", handleUnlock);
+                window.removeEventListener("keydown", handleUnlock);
+              };
+            }
+          });
+      }
+    };
+
+    tryPlay();
+    const handleTrackChange = () => tryPlay();
+    stream.addEventListener("addtrack", handleTrackChange);
+    const tracks = stream.getAudioTracks();
+    tracks.forEach((t) => t.addEventListener("unmute", handleTrackChange));
+
     return () => {
+      stream.removeEventListener("addtrack", handleTrackChange);
+      tracks.forEach((t) => t.removeEventListener("unmute", handleTrackChange));
+      unlockCleanup?.();
       if (el.srcObject) el.srcObject = null;
     };
-  }, [stream]);
-  return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
+  }, [stream, onAutoplayBlocked]);
+
+  return (
+    <audio
+      ref={audioRef}
+      autoPlay
+      playsInline
+      controls={false}
+      className="pointer-events-none fixed -bottom-10 -left-10 h-px w-px opacity-0"
+    />
+  );
 }
 
 function FloatingHeadVideo({ stream }: { stream: MediaStream }) {
@@ -344,6 +411,7 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
   const [showAgenda, setShowAgenda] = useState(true);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showDeviceMenu, setShowDeviceMenu] = useState(false);
+  const [audioAutoplayBlocked, setAudioAutoplayBlocked] = useState(false);
   const [showShareSheet, setShowShareSheet] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -763,7 +831,11 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
     return (
       <>
         {remoteAudioEntries.map(([uid, stream]) => (
-          <RemoteAudioSink key={uid} stream={stream} />
+          <RemoteAudioSink
+            key={uid}
+            stream={stream}
+            onAutoplayBlocked={setAudioAutoplayBlocked}
+          />
         ))}
         <div
           style={{
@@ -887,8 +959,17 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
     );
   }
 
+  const expandedRemoteAudioEntries = Object.entries(remoteStreams);
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-stitch-surface text-on-surface">
+      {expandedRemoteAudioEntries.map(([uid, stream]) => (
+        <RemoteAudioSink
+          key={uid}
+          stream={stream}
+          onAutoplayBlocked={setAudioAutoplayBlocked}
+        />
+      ))}
       {/* HEADER BAR: Direct Personal Call vs Professional Meeting Studio */}
       {!isProfessionalMode ? (
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-outline-variant/40 bg-surface-container-low/90 px-4 py-3 backdrop-blur-md">
@@ -1155,6 +1236,27 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
                 .join(", ")}
             </span>
           </div>
+        </div>
+      )}
+
+      {/* Error & Autoplay Unblock Banner */}
+      {audioAutoplayBlocked && (
+        <div className="flex shrink-0 items-center justify-between gap-3 bg-primary-container px-4 py-2 text-xs font-semibold text-on-primary-container">
+          <span>Browser paused remote audio — tap to hear call sound.</span>
+          <button
+            type="button"
+            onClick={() => {
+              document.querySelectorAll("audio").forEach((a) => {
+                a.muted = false;
+                a.volume = 1.0;
+                void a.play().catch(() => {});
+              });
+              setAudioAutoplayBlocked(false);
+            }}
+            className="rounded-lg bg-stitch-primary px-3 py-1 text-on-primary shadow-xs"
+          >
+            Enable Audio
+          </button>
         </div>
       )}
 

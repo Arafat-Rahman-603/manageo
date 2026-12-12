@@ -1,0 +1,96 @@
+name: Build Manageo Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "app/**"
+      - ".github/workflows/build-android-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Expo app dependencies & run checks
+        working-directory: app
+        run: |
+          npm ci --legacy-peer-deps || npm install --legacy-peer-deps
+          npm run typecheck
+          npm test
+
+      - name: Generate native Android project via Expo Prebuild
+        working-directory: app
+        env:
+          EXPO_PUBLIC_API_URL: https://manageo.axiomixs.com
+          ANDROID_HOME: /usr/local/lib/android/sdk
+        run: |
+          npx expo prebuild --platform android --clean --non-interactive
+          node -e '
+            const fs = require("fs");
+            const p = "android/app/build.gradle";
+            let g = fs.readFileSync(p, "utf8");
+            if (!/release\s*\{[\s\S]*signingConfig\s+signingConfigs\.debug/.test(g)) {
+              g = g.replace(/release\s*\{/, "release {\n            signingConfig signingConfigs.debug");
+              fs.writeFileSync(p, g, "utf8");
+            }
+          '
+
+      - name: Compile Release APK (arm64 & armeabi-v7a)
+        working-directory: app/android
+        env:
+          EXPO_PUBLIC_API_URL: https://manageo.axiomixs.com
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: armeabi-v7a,arm64-v8a
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Prepare Manageo-Android.apk
+        run: |
+          APK_SRC="app/android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            echo "ERROR: APK output not found at $APK_SRC"
+            exit 1
+          fi
+          cp "$APK_SRC" Manageo-Android.apk
+          ls -lh Manageo-Android.apk
+
+      - name: Upload APK Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Manageo-Android-APK
+          path: Manageo-Android.apk
+          retention-days: 90
+
+      - name: Publish Direct Download Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-android-apk
+          name: Manageo Android App (APK)
+          body: |
+            Direct installable Android APK for **Manageo** (`https://manageo.axiomixs.com`).
+            Built automatically from commit `${{ github.sha }}`.
+          files: Manageo-Android.apk
+          draft: false
+          prerelease: false

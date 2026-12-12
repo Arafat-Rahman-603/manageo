@@ -107,5 +107,15 @@ describe("Call Status Derivation & Duration Formatting", () => {
     expect(connectedState.phase).toBe("connected");
     expect(connectedState.showTimer).toBe(true);
     expect(connectedState.connectedAt).toBe(4500);
+
+    // Even if participants array is momentarily stale, connectedAt + active flips Ringing -> Connected
+    const syncedConnectedEvenWithoutOtherParticipant = deriveCallStatusInfo({
+      call: { ...baseCall, status: "active", connectedAt: 5200 },
+      currentUserId: "host-1",
+      requireWebRtc: true,
+    });
+    expect(syncedConnectedEvenWithoutOtherParticipant.phase).toBe("connected");
+    expect(syncedConnectedEvenWithoutOtherParticipant.showTimer).toBe(true);
+    expect(syncedConnectedEvenWithoutOtherParticipant.connectedAt).toBe(5200);
   });
 });

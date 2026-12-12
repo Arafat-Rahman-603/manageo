@@ -93,6 +93,29 @@ export function deriveCallStatusInfo(params: {
     }
   }
 
+  const anyPeerConnected =
+    otherParticipants.some(
+      (p) => peerConnectionStates?.[p.userId] === "connected"
+    ) ||
+    Object.values(peerConnectionStates || {}).some((st) => st === "connected");
+
+  if (
+    anyPeerConnected ||
+    (call.status === "active" &&
+      (call.connectedAt != null || localConnectedAt != null))
+  ) {
+    const effectiveConnectedAt =
+      call.connectedAt ?? localConnectedAt ?? call.answeredAt ?? Date.now();
+    return {
+      phase: "connected",
+      label: "Connected",
+      compactLabel: "Connected",
+      showTimer: true,
+      connectedAt: effectiveConnectedAt,
+      calleeOnline: true,
+    };
+  }
+
   if (otherParticipants.length === 0) {
     if (otherInvitedIds.length > 0) {
       if (calleeOnline) {

@@ -5,12 +5,15 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use base64::{engine::general_purpose::STANDARD as BASE64_STD, Engine as _};
 use chrono::Utc;
 use futures::TryStreamExt;
+use hmac::{Hmac, Mac};
 use mongodb::bson::{doc, oid::ObjectId, Bson, DateTime as BsonDateTime, Document};
 use mongodb::options::ReturnDocument;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sha1::Sha1;
 
 use crate::auth::AuthUser;
 use crate::bson_helpers::{bson_to_json, get_id_string, now_bson, parse_oid};
@@ -57,12 +60,53 @@ use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/api/comm/calls/ice-servers", get(get_ice_servers))
         .route("/api/comm/calls", get(list_calls).post(create_call))
         .route(
             "/api/comm/calls/{callId}",
             get(get_call).post(call_action).patch(call_action),
         )
         .route("/api/comm/calls/{callId}/signal", post(relay_signal))
+}
+
+fn build_ice_servers_payload(coturn_urls: &[String], coturn_secret: &str, user_id: &str) -> Value {
+    let mut servers = vec![json!({
+        "urls": [
+            "stun:stun.l.google.com:19302",
+            "stun:stun.cloudflare.com:3478"
+        ]
+    })];
+
+    if !coturn_urls.is_empty() && !coturn_secret.trim().is_empty() {
+        let expires_at = Utc::now().timestamp() + 3600;
+        let username = format!("{expires_at}:{user_id}");
+        if let Ok(mut mac) = Hmac::<Sha1>::new_from_slice(coturn_secret.trim().as_bytes()) {
+            mac.update(username.as_bytes());
+            let credential = BASE64_STD.encode(mac.finalize().into_bytes());
+            servers.push(json!({
+                "urls": coturn_urls,
+                "username": username,
+                "credential": credential,
+            }));
+        }
+    }
+
+    json!(servers)
+}
+
+async fn get_ice_servers(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> AppResult<Json<Value>> {
+    let ice_servers = build_ice_servers_payload(
+        &state.config.coturn_urls,
+        &state.config.coturn_secret,
+        &user.id,
+    );
+    Ok(Json(json!({
+        "iceServers": ice_servers,
+        "ttlSeconds": 3600
+    })))
 }
 
 fn find_active_room_id(state: &AppState, id_or_code: &str) -> Option<String> {
@@ -1203,6 +1247,19 @@ async fn call_action(
                 .update_one(doc! { "_id": call_oid }, doc! { "$set": set_doc })
                 .await?;
 
+            let mut full_audience = audience.clone();
+            full_audience.extend(conv_user_ids.clone());
+            state.hub.publish_comm_to_many(
+                &full_audience,
+                json!({
+                    "type": "call:connected",
+                    "callId": resolved_call_id,
+                    "connectedAt": conn_ms,
+                    "call": call_dto,
+                }),
+                None,
+            );
+        } else {
             let mut full_audience = audience;
             full_audience.extend(conv_user_ids);
             state.hub.publish_comm_to_many(
@@ -1213,7 +1270,7 @@ async fn call_action(
                     "connectedAt": conn_ms,
                     "call": call_dto,
                 }),
-                None,
+                Some(&user_id),
             );
         }
 
@@ -2022,4 +2079,30 @@ async fn relay_signal(
     );
 
     Ok(Json(json!({ "ok": true })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_ice_servers_payload;
+
+    #[test]
+    fn build_ice_servers_includes_hmac_turn_credentials_when_configured() {
+        let payload = build_ice_servers_payload(
+            &[
+                "turn:manageo.axiomixs.com:3478?transport=udp".to_string(),
+                "turns:manageo.axiomixs.com:5349?transport=tcp".to_string(),
+            ],
+            "super-coturn-secret",
+            "user_42",
+        );
+        let arr = payload.as_array().expect("iceServers array");
+        assert_eq!(arr.len(), 2);
+        let turn_entry = &arr[1];
+        let username = turn_entry["username"].as_str().expect("username");
+        assert!(username.ends_with(":user_42"));
+        assert!(!turn_entry["credential"].as_str().unwrap_or("").is_empty());
+
+        let stun_only = build_ice_servers_payload(&[], "", "user_42");
+        assert_eq!(stun_only.as_array().unwrap().len(), 1);
+    }
 }

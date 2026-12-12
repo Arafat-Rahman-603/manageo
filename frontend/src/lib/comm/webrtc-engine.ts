@@ -9,6 +9,8 @@ export interface PeerRTCState {
   pendingCandidates: RTCIceCandidateInit[];
   remoteStream: MediaStream;
   iceRestartAttempted: boolean;
+  signalChain: Promise<void>;
+  disconnectRestartTimer?: number;
 }
 
 export interface WebRTCMeshCallbacks {
@@ -50,9 +52,44 @@ export function getFreeIceServers(): RTCIceServer[] {
   return servers;
 }
 
+let cachedIceServersEntry: {
+  servers: RTCIceServer[];
+  expiresAt: number;
+} | null = null;
+
+/**
+ * Fetches ephemeral HMAC-authenticated Coturn TURN + STUN ICE servers from the backend
+ * (cached for 20 minutes), falling back cleanly to public STUN servers on offline/error.
+ */
+export async function fetchIceServers(): Promise<RTCIceServer[]> {
+  if (cachedIceServersEntry && Date.now() < cachedIceServersEntry.expiresAt) {
+    return cachedIceServersEntry.servers;
+  }
+  const fallback = getFreeIceServers();
+  if (typeof fetch !== "function") {
+    return fallback;
+  }
+  try {
+    const res = await fetch("/api/comm/calls/ice-servers", { cache: "no-store" });
+    if (!res.ok) return fallback;
+    const data = (await res.json()) as { iceServers?: RTCIceServer[] };
+    if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+      cachedIceServersEntry = {
+        servers: data.iceServers,
+        expiresAt: Date.now() + 20 * 60 * 1000,
+      };
+      return data.iceServers;
+    }
+  } catch {
+    // Fallback cleanly to STUN
+  }
+  return fallback;
+}
+
 export class WebRTCMeshManager {
   private readonly myUserId: string;
   private readonly callbacks: WebRTCMeshCallbacks;
+  private readonly iceServers: RTCIceServer[];
   private readonly peers = new Map<string, PeerRTCState>();
 
   private localStream: MediaStream | null = null;
@@ -63,9 +100,15 @@ export class WebRTCMeshManager {
   private videoEnabled = false;
   private destroyed = false;
 
-  constructor(myUserId: string, callbacks: WebRTCMeshCallbacks) {
+  constructor(
+    myUserId: string,
+    callbacks: WebRTCMeshCallbacks,
+    iceServers?: RTCIceServer[]
+  ) {
     this.myUserId = myUserId;
     this.callbacks = callbacks;
+    this.iceServers =
+      iceServers && iceServers.length > 0 ? iceServers : getFreeIceServers();
   }
 
   private getAdaptiveVideoConstraints(deviceId?: string): MediaTrackConstraints {
@@ -400,8 +443,8 @@ export class WebRTCMeshManager {
     if (existing) return existing;
 
     const pc = new RTCPeerConnection({
-      iceServers: getFreeIceServers(),
-      iceCandidatePoolSize: 4,
+      iceServers: this.iceServers,
+      iceCandidatePoolSize: 6,
       bundlePolicy: "max-bundle",
       rtcpMuxPolicy: "require",
     });
@@ -417,6 +460,7 @@ export class WebRTCMeshManager {
       pendingCandidates: [],
       remoteStream,
       iceRestartAttempted: false,
+      signalChain: Promise.resolve(),
     };
 
     this.peers.set(remoteUserId, state);
@@ -507,7 +551,30 @@ export class WebRTCMeshManager {
 
     pc.oniceconnectionstatechange = () => {
       if (this.destroyed) return;
-      if (pc.iceConnectionState === "failed" && !state.iceRestartAttempted) {
+      if (pc.iceConnectionState === "disconnected") {
+        if (state.disconnectRestartTimer === undefined && typeof window !== "undefined") {
+          state.disconnectRestartTimer = window.setTimeout(() => {
+            state.disconnectRestartTimer = undefined;
+            if (
+              !this.destroyed &&
+              (pc.iceConnectionState === "disconnected" ||
+                pc.iceConnectionState === "failed") &&
+              !state.iceRestartAttempted
+            ) {
+              state.iceRestartAttempted = true;
+              try {
+                pc.restartIce();
+              } catch {
+                // Ignore if connection closing
+              }
+            }
+          }, 3000);
+        }
+      } else if (pc.iceConnectionState === "failed" && !state.iceRestartAttempted) {
+        if (state.disconnectRestartTimer !== undefined) {
+          window.clearTimeout(state.disconnectRestartTimer);
+          state.disconnectRestartTimer = undefined;
+        }
         state.iceRestartAttempted = true;
         try {
           pc.restartIce();
@@ -518,6 +585,10 @@ export class WebRTCMeshManager {
         pc.iceConnectionState === "connected" ||
         pc.iceConnectionState === "completed"
       ) {
+        if (state.disconnectRestartTimer !== undefined) {
+          window.clearTimeout(state.disconnectRestartTimer);
+          state.disconnectRestartTimer = undefined;
+        }
         state.iceRestartAttempted = false;
         this.callbacks.onPeerConnectionStateChange?.(remoteUserId, "connected");
       }
@@ -550,15 +621,28 @@ export class WebRTCMeshManager {
     }
   }
 
-  async handleIncomingSignal(
+  handleIncomingSignal(
     fromUserId: string,
     signalType: "offer" | "answer" | "ice",
     payload: unknown
   ): Promise<void> {
-    if (this.destroyed || fromUserId === this.myUserId) return;
+    if (this.destroyed || fromUserId === this.myUserId) return Promise.resolve();
     const state = this.ensurePeer(fromUserId);
-    if (!state) return;
+    if (!state) return Promise.resolve();
 
+    state.signalChain = state.signalChain
+      .catch(() => {})
+      .then(() => this.processIncomingSignal(state, fromUserId, signalType, payload));
+    return state.signalChain;
+  }
+
+  private async processIncomingSignal(
+    state: PeerRTCState,
+    fromUserId: string,
+    signalType: "offer" | "answer" | "ice",
+    payload: unknown
+  ): Promise<void> {
+    if (this.destroyed) return;
     const { pc } = state;
 
     try {
@@ -619,6 +703,10 @@ export class WebRTCMeshManager {
     if (!state) return;
     this.peers.delete(remoteUserId);
 
+    if (state.disconnectRestartTimer !== undefined) {
+      window.clearTimeout(state.disconnectRestartTimer);
+      state.disconnectRestartTimer = undefined;
+    }
     state.pendingCandidates.length = 0;
     state.remoteStream.getTracks().forEach((t) => t.stop());
 
@@ -660,6 +748,13 @@ export class WebRTCMeshManager {
       );
 
       if (targetTransceiver) {
+        if (
+          track &&
+          (targetTransceiver.direction === "recvonly" ||
+            targetTransceiver.direction === "inactive")
+        ) {
+          targetTransceiver.direction = "sendrecv";
+        }
         await targetTransceiver.sender.replaceTrack(track).catch(() => {});
       } else if (track) {
         const stream =

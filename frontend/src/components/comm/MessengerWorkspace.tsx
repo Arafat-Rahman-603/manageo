@@ -1153,6 +1153,13 @@ function MessengerWorkspaceInner({
   const draftUnsavedBgPublicIdRef = useRef<string | null>(null);
   const [composerEmojiOpen, setComposerEmojiOpen] = useState(false);
   const composerEmojiBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [quickEmojiAnchor, setQuickEmojiAnchor] = useState<
+    "composer" | "header" | null
+  >(null);
+  const quickEmojiBtnRef = useRef<HTMLButtonElement | null>(null);
+  const headerMoreBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [themeCustomEmojiOpen, setThemeCustomEmojiOpen] = useState(false);
+  const themeCustomEmojiBtnRef = useRef<HTMLButtonElement | null>(null);
   const [savingTheme, setSavingTheme] = useState(false);
   const [removingAvatar, setRemovingAvatar] = useState(false);
   const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
@@ -3105,6 +3112,39 @@ function MessengerWorkspaceInner({
     }
   };
 
+  const handleSaveQuickEmojiOnly = async (emoji: string) => {
+    if (!selectedConversation) return;
+    setQuickEmojiAnchor(null);
+    const nextTheme: CommConversationTheme = {
+      ...(selectedConversation.theme || { preset: "default", bgPattern: "dots" }),
+      quickEmoji: emoji,
+    };
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === selectedConversation.id ? { ...c, theme: nextTheme } : c
+      )
+    );
+    try {
+      const res = await fetch(
+        `/api/comm/conversations/${encodeURIComponent(selectedConversation.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ theme: nextTheme }),
+        }
+      );
+      if (res.ok) {
+        await reloadConversations();
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(err.error || "Failed to update quick emoji.");
+        await reloadConversations();
+      }
+    } catch {
+      setActionError("Network error updating quick emoji.");
+    }
+  };
+
   const handleRemoveProfileAvatar = async () => {
     if (removingAvatar) return;
     setRemovingAvatar(true);
@@ -4524,19 +4564,32 @@ function MessengerWorkspaceInner({
                 />
 
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <h2
-                      translate="no"
-                      className="notranslate truncate text-sm font-semibold text-on-surface md:text-base"
-                    >
-                      {selectedConversation.name}
-                    </h2>
-                    {selectedConversation.isWorkspaceChannel && (
-                      <span className="hidden items-center gap-1 rounded-full bg-primary-container px-2 py-0.5 text-[10px] font-semibold text-on-primary-container sm:inline-flex">
-                        <Building2 className="h-2.5 w-2.5" />
-                        <span>{selectedConversation.workspaceName || "Team"}</span>
-                      </span>
-                    )}
+                  <h2
+                    translate="no"
+                    className="notranslate truncate text-sm font-semibold leading-tight text-on-surface md:text-base"
+                  >
+                    {selectedConversation.name}
+                  </h2>
+                  <div className="mt-0.5 flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden text-xs text-on-surface-variant">
+                    <span className="truncate">
+                      {selectedConversation.isBlockedByMe ? (
+                        <span className="text-error">Blocked by you</span>
+                      ) : selectedConversation.isBlockedByPeer ? (
+                        <span className="text-error">Messaging unavailable</span>
+                      ) : activeTypingNames.length > 0 ? (
+                        <span className="font-medium text-stitch-primary">
+                          {activeTypingNames.join(", ")} typing…
+                        </span>
+                      ) : isDirectPending ? (
+                        <span className="text-amber-500">Message Request</span>
+                      ) : selectedConversation.type === "group" ? (
+                        `${selectedConversation.participants.length} members`
+                      ) : directPeerOnline ? (
+                        <span className="text-emerald-500 font-medium">Online</span>
+                      ) : (
+                        "Offline"
+                      )}
+                    </span>
                     {selectedConversation.isEncrypted && (
                       <span
                         title={
@@ -4544,7 +4597,7 @@ function MessengerWorkspaceInner({
                             ? `End-to-End Encrypted · Safety Code: ${e2eeFingerprint}`
                             : "End-to-End Encrypted"
                         }
-                        className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-500"
+                        className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-emerald-500"
                       >
                         <Lock className="h-2.5 w-2.5" />
                         <span>E2EE</span>
@@ -4553,7 +4606,7 @@ function MessengerWorkspaceInner({
                     {Boolean(selectedConversation.disappearingSeconds) && (
                       <span
                         title="Auto-deleting disappearing messages"
-                        className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-500"
+                        className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-500"
                       >
                         <Timer className="h-2.5 w-2.5" />
                         <span>
@@ -4563,26 +4616,15 @@ function MessengerWorkspaceInner({
                         </span>
                       </span>
                     )}
-                  </div>
-                  <p className="truncate text-xs text-on-surface-variant">
-                    {selectedConversation.isBlockedByMe ? (
-                      <span className="text-error">Blocked by you</span>
-                    ) : selectedConversation.isBlockedByPeer ? (
-                      <span className="text-error">Messaging unavailable</span>
-                    ) : activeTypingNames.length > 0 ? (
-                      <span className="font-medium text-stitch-primary">
-                        {activeTypingNames.join(", ")} typing…
+                    {selectedConversation.isWorkspaceChannel && (
+                      <span className="hidden shrink-0 items-center gap-0.5 rounded-full bg-primary-container px-1.5 py-0.5 text-[10px] font-semibold leading-none text-on-primary-container sm:inline-flex">
+                        <Building2 className="h-2.5 w-2.5" />
+                        <span className="max-w-[80px] truncate">
+                          {selectedConversation.workspaceName || "Team"}
+                        </span>
                       </span>
-                    ) : isDirectPending ? (
-                      <span className="text-amber-500">Message Request</span>
-                    ) : selectedConversation.type === "group" ? (
-                      `${selectedConversation.participants.length} members`
-                    ) : directPeerOnline ? (
-                      <span className="text-emerald-500">Online</span>
-                    ) : (
-                      "Offline"
                     )}
-                  </p>
+                  </div>
                 </div>
               </div>
 
@@ -4654,6 +4696,7 @@ function MessengerWorkspaceInner({
                 {/* Three-Dot Menu */}
                 <div ref={headerMenuRef} className="relative">
                   <button
+                    ref={headerMoreBtnRef}
                     type="button"
                     aria-haspopup="menu"
                     aria-expanded={headerMenuOpen}
@@ -4663,6 +4706,15 @@ function MessengerWorkspaceInner({
                   >
                     <MoreVertical className="h-4 w-4" />
                   </button>
+                  {quickEmojiAnchor === "header" && (
+                    <EmojiPickerPopover
+                      position="bottom"
+                      align="right"
+                      anchorRef={headerMoreBtnRef}
+                      onSelect={(emoji) => void handleSaveQuickEmojiOnly(emoji)}
+                      onClose={() => setQuickEmojiAnchor(null)}
+                    />
+                  )}
 
                   {headerMenuOpen && (
                     <div
@@ -4823,6 +4875,24 @@ function MessengerWorkspaceInner({
                       >
                         <Palette className="h-4 w-4 text-stitch-primary" />
                         <span>Chat Theme & Wallpaper</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setHeaderMenuOpen(false);
+                          setQuickEmojiAnchor("header");
+                        }}
+                        className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-1.5 text-left font-medium hover:bg-surface-container-highest"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Smile className="h-4 w-4 text-stitch-primary" />
+                          <span>Change Quick Emoji</span>
+                        </span>
+                        <span translate="no" className="notranslate text-base leading-none">
+                          {activeThemeSpec.quickEmoji}
+                        </span>
                       </button>
 
                       {/* Disappearing Messages Quick Selector */}
@@ -5965,15 +6035,31 @@ function MessengerWorkspaceInner({
                         <Mic className="h-4 w-4" />
                       )}
                     </button>
+                    {quickEmojiAnchor === "composer" && (
+                      <EmojiPickerPopover
+                        position="top"
+                        align="right"
+                        anchorRef={quickEmojiBtnRef}
+                        onSelect={(emoji) => void handleSaveQuickEmojiOnly(emoji)}
+                        onClose={() => setQuickEmojiAnchor(null)}
+                      />
+                    )}
                     <button
+                      ref={quickEmojiBtnRef}
                       type="button"
                       translate="no"
                       disabled={sending || uploadingVoiceNote}
                       onClick={() =>
                         void handleSendQuickEmoji(activeThemeSpec.quickEmoji)
                       }
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setQuickEmojiAnchor((cur) =>
+                          cur === "composer" ? null : "composer"
+                        );
+                      }}
                       className="notranslate flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container text-lg leading-none transition hover:scale-105 hover:bg-surface-container-high disabled:opacity-40"
-                      title={`Send quick ${activeThemeSpec.quickEmoji}`}
+                      title={`Send quick ${activeThemeSpec.quickEmoji} · Right-click to change`}
                       aria-label={`Send quick ${activeThemeSpec.quickEmoji}`}
                     >
                       {activeThemeSpec.quickEmoji}
@@ -7749,13 +7835,17 @@ function MessengerWorkspaceInner({
                   <p className="mb-1.5 font-semibold text-on-surface">
                     Quick Chat Emoji
                   </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {QUICK_EMOJI_OPTIONS.map((emoji) => (
+                  <div className="relative flex flex-wrap items-center gap-1.5">
+                    {(QUICK_EMOJI_OPTIONS.includes(draftThemeQuickEmoji)
+                      ? QUICK_EMOJI_OPTIONS
+                      : [draftThemeQuickEmoji, ...QUICK_EMOJI_OPTIONS]
+                    ).map((emoji) => (
                       <button
                         key={emoji}
                         type="button"
+                        translate="no"
                         onClick={() => setDraftThemeQuickEmoji(emoji)}
-                        className={`flex h-8 w-8 items-center justify-center rounded-xl border text-base transition ${
+                        className={`notranslate flex h-8 w-8 items-center justify-center rounded-xl border text-base transition ${
                           draftThemeQuickEmoji === emoji
                             ? "border-stitch-primary bg-primary-container/60 scale-105"
                             : "border-outline-variant/50 bg-surface-container-low hover:bg-surface-container-highest"
@@ -7765,6 +7855,32 @@ function MessengerWorkspaceInner({
                         {emoji}
                       </button>
                     ))}
+                    <button
+                      ref={themeCustomEmojiBtnRef}
+                      type="button"
+                      onClick={() => setThemeCustomEmojiOpen((v) => !v)}
+                      className={`flex h-8 w-8 items-center justify-center rounded-xl border transition ${
+                        themeCustomEmojiOpen
+                          ? "border-stitch-primary bg-stitch-primary text-on-primary"
+                          : "border-outline-variant/50 bg-surface-container-low text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
+                      }`}
+                      title="Choose any emoji"
+                      aria-label="Choose custom quick emoji"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                    {themeCustomEmojiOpen && (
+                      <EmojiPickerPopover
+                        position="top"
+                        align="right"
+                        anchorRef={themeCustomEmojiBtnRef}
+                        onSelect={(emoji) => {
+                          setDraftThemeQuickEmoji(emoji);
+                          setThemeCustomEmojiOpen(false);
+                        }}
+                        onClose={() => setThemeCustomEmojiOpen(false)}
+                      />
+                    )}
                   </div>
                 </div>
               </div>

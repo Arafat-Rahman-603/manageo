@@ -26,6 +26,8 @@ pub struct Config {
     pub firebase_project_id: String,
     pub firebase_client_email: String,
     pub firebase_private_key: String,
+    pub coturn_urls: Vec<String>,
+    pub coturn_secret: String,
 }
 
 /// Parse `.env` files literally (matching Node.js `dotenv`, without bash `$VAR` expansion).
@@ -184,6 +186,17 @@ impl Config {
             firebase_private_key: env::var("FIREBASE_ADMIN_PRIVATE_KEY")
                 .unwrap_or_default()
                 .replace("\\n", "\n"),
+            coturn_urls: env::var("COTURN_URLS")
+                .or_else(|_| env::var("NEXT_PUBLIC_TURN_URL"))
+                .unwrap_or_default()
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect(),
+            coturn_secret: env::var("COTURN_SECRET")
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
         })
     }
 }
