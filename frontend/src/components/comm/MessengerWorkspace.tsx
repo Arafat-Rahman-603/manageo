@@ -917,31 +917,16 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                 )}
               </div>
 
-              {/* Hover / Focus 3-Dot Menu Trigger + Actions */}
+              {/* Hover / Long-Press Floating Action Bar */}
               {!msg.isDeleted && (
-                <>
-                  <button
-                    type="button"
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      onToggleBubbleMenu(msg.id);
-                    }}
-                    aria-label="Message options"
-                    title="Message actions"
-                    className={`absolute top-1.5 z-10 hidden md:flex h-6 w-6 items-center justify-center rounded-full bg-surface-container-high/90 text-on-surface shadow-xs transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 ${
-                      isMine ? "-left-8" : "-right-8"
-                    }`}
-                  >
-                    <MoreVertical className="h-3.5 w-3.5" />
-                  </button>
-                  <div
-                    onClick={(ev) => ev.stopPropagation()}
-                    className={`absolute top-1/2 z-20 -translate-y-1/2 items-center gap-0.5 rounded-xl border border-outline-variant/60 bg-surface-container-high p-0.5 text-on-surface shadow-md ${
-                      menuVisible
-                        ? "flex"
-                        : "hidden md:group-hover:flex md:group-focus-within:flex"
-                    } ${isMine ? "-left-2 -translate-x-full" : "-right-2 translate-x-full"}`}
-                  >
+                <div
+                  onClick={(ev) => ev.stopPropagation()}
+                  className={`absolute top-1/2 z-20 -translate-y-1/2 items-center gap-0.5 rounded-full border border-outline-variant/60 bg-surface-container-high px-1 py-0.5 text-on-surface shadow-lg ${
+                    menuVisible
+                      ? "flex"
+                      : "hidden md:group-hover:flex md:group-focus-within:flex"
+                  } ${isMine ? "-left-2 -translate-x-full" : "-right-2 translate-x-full"}`}
+                >
                     <button
                       type="button"
                       onClick={() => onReply(msg)}
@@ -991,7 +976,6 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                </>
               )}
             </div>
 

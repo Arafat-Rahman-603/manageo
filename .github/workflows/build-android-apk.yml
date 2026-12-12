@@ -27,10 +27,15 @@ jobs:
           node-version: 20
 
       - name: Setup Java 17 (Temurin)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
+
+      - name: Setup Android SDK & accept licenses
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
 
       - name: Install Expo app dependencies & run checks
         working-directory: app
@@ -42,29 +47,36 @@ jobs:
       - name: Generate native Android project via Expo Prebuild
         working-directory: app
         env:
+          CI: "1"
           EXPO_PUBLIC_API_URL: https://manageo.axiomixs.com
-          ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
-          npx expo prebuild --platform android --clean --non-interactive
+          npx expo prebuild --platform android --clean
           node -e '
             const fs = require("fs");
-            const p = "android/app/build.gradle";
-            let g = fs.readFileSync(p, "utf8");
-            if (!/release\s*\{[\s\S]*signingConfig\s+signingConfigs\.debug/.test(g)) {
-              g = g.replace(/release\s*\{/, "release {\n            signingConfig signingConfigs.debug");
-              fs.writeFileSync(p, g, "utf8");
-            }
+            const propsPath = "android/gradle.properties";
+            let props = fs.readFileSync(propsPath, "utf8");
+            props = props.replace(/^org\.gradle\.jvmargs=.*$/m, "org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m");
+            fs.writeFileSync(propsPath, props, "utf8");
           '
 
       - name: Compile Release APK (arm64 & armeabi-v7a)
         working-directory: app/android
+        shell: bash
         env:
           EXPO_PUBLIC_API_URL: https://manageo.axiomixs.com
-          ANDROID_HOME: /usr/local/lib/android/sdk
           ORG_GRADLE_PROJECT_reactNativeArchitectures: armeabi-v7a,arm64-v8a
         run: |
+          set -o pipefail
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee ../../gradle-build.log
+
+      - name: Upload Gradle failure log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-gradle-failure-log
+          path: gradle-build.log
+          if-no-files-found: ignore
 
       - name: Prepare Manageo-Android.apk
         run: |
