@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Clock, Search, X } from "lucide-react";
 
 export interface EmojiEntry {
@@ -66,6 +67,7 @@ export const EMOJI_CATEGORIES: EmojiCategory[] = [
       { emoji: "😵", keywords: "dizzy" },
       { emoji: "🤯", keywords: "mind blown shocked wow" },
       { emoji: "🥳", keywords: "party celebrate birthday" },
+      { emoji: "💀", keywords: "skull dead dying funny" },
       { emoji: "😎", keywords: "cool sunglasses boss" },
       { emoji: "🤓", keywords: "nerd smart geek" },
       { emoji: "🧐", keywords: "monocle inspect" },
@@ -245,16 +247,23 @@ export function EmojiPickerPopover({
   onClose,
   align = "left",
   position = "top",
+  anchorRef,
 }: {
   onSelect: (emoji: string) => void;
   onClose: () => void;
   align?: "left" | "right";
   position?: "top" | "bottom";
+  anchorRef?: React.RefObject<HTMLElement | null>;
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [query, setQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("recent");
   const [recentEmojis, setRecentEmojis] = useState<string[]>(DEFAULT_RECENT);
+  const [portalCoords, setPortalCoords] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -275,9 +284,53 @@ export function EmojiPickerPopover({
     }
   }, []);
 
+  const updatePortalPosition = useCallback(() => {
+    if (typeof window === "undefined" || !anchorRef?.current) return;
+    const rect = anchorRef.current.getBoundingClientRect();
+    const width = Math.min(window.innerWidth - 24, 336);
+    const estHeight = 336;
+    const gap = 8;
+
+    let top: number;
+    if (position === "top") {
+      const candidateTop = rect.top - estHeight - gap;
+      top =
+        candidateTop >= 12
+          ? candidateTop
+          : Math.min(window.innerHeight - estHeight - 12, rect.bottom + gap);
+    } else {
+      const candidateBottom = rect.bottom + gap;
+      top =
+        candidateBottom + estHeight <= window.innerHeight - 12
+          ? candidateBottom
+          : Math.max(12, rect.top - estHeight - gap);
+    }
+    top = Math.max(12, Math.min(window.innerHeight - estHeight - 12, top));
+
+    const preferredLeft = align === "right" ? rect.right - width : rect.left;
+    const left = Math.max(12, Math.min(window.innerWidth - width - 12, preferredLeft));
+    setPortalCoords({ top, left, width });
+  }, [align, anchorRef, position]);
+
+  useEffect(() => {
+    if (!anchorRef) return;
+    const initTimer = window.setTimeout(() => updatePortalPosition(), 0);
+    window.addEventListener("resize", updatePortalPosition);
+    window.addEventListener("scroll", updatePortalPosition, true);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.removeEventListener("resize", updatePortalPosition);
+      window.removeEventListener("scroll", updatePortalPosition, true);
+    };
+  }, [anchorRef, updatePortalPosition]);
+
   useEffect(() => {
     const onMouseDown = (ev: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(ev.target as Node)) {
+      const target = ev.target as Node;
+      if (anchorRef?.current && anchorRef.current.contains(target)) {
+        return;
+      }
+      if (rootRef.current && !rootRef.current.contains(target)) {
         onClose();
       }
     };
@@ -290,7 +343,15 @@ export function EmojiPickerPopover({
       document.removeEventListener("mousedown", onMouseDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [onClose]);
+  }, [anchorRef, onClose]);
+
+  const activeCategoryLabel = useMemo(() => {
+    if (query.trim()) return "Search Results";
+    if (activeCategory === "recent") return "Frequently Used";
+    return (
+      EMOJI_CATEGORIES.find((c) => c.id === activeCategory)?.label || "Emojis"
+    );
+  }, [query, activeCategory]);
 
   const displayedEmojis = useMemo(() => {
     if (query.trim()) {
@@ -320,17 +381,35 @@ export function EmojiPickerPopover({
     onSelect(emoji);
   };
 
-  return (
+  const usePortal = portalCoords !== null && typeof document !== "undefined";
+
+  const pickerNode = (
     <div
       ref={rootRef}
+      translate="no"
       onClick={(ev) => ev.stopPropagation()}
       role="dialog"
       aria-label="Emoji picker"
-      className={`absolute z-50 w-[min(90vw,310px)] overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-high text-on-surface shadow-2xl ${
-        position === "top" ? "bottom-12" : "top-11"
-      } ${align === "right" ? "right-0" : "left-0"}`}
+      style={
+        usePortal && portalCoords
+          ? {
+              position: "fixed",
+              top: portalCoords.top,
+              left: portalCoords.left,
+              width: portalCoords.width,
+              zIndex: 120,
+            }
+          : undefined
+      }
+      className={
+        usePortal
+          ? "notranslate overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-high text-on-surface shadow-2xl backdrop-blur-xl"
+          : `notranslate absolute z-50 w-[min(90vw,324px)] overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-high text-on-surface shadow-2xl ${
+              position === "top" ? "bottom-12" : "top-11"
+            } ${align === "right" ? "right-0" : "left-0"}`
+      }
     >
-      {/* Search Bar */}
+      {/* Top Search Bar */}
       <div className="flex items-center gap-1.5 border-b border-outline-variant/40 bg-surface-container px-2.5 py-2">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-on-surface-variant" />
@@ -339,61 +418,35 @@ export function EmojiPickerPopover({
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search emoji (love, fire, laugh...)"
-            className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-high py-1 pl-8 pr-2 text-[16px] sm:text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
+            placeholder="Search emojis..."
+            className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-high py-1.5 pl-8 pr-2 text-[16px] sm:text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
           />
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close emoji picker"
-          className="rounded-lg p-1 text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
+          className="rounded-lg p-1.5 text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
         >
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
 
-      {/* Category Tabs */}
-      {!query.trim() && (
-        <div className="flex items-center gap-0.5 overflow-x-auto border-b border-outline-variant/40 bg-surface-container-low px-1.5 py-1">
-          <button
-            type="button"
-            onClick={() => setActiveCategory("recent")}
-            title="Frequently Used"
-            className={`flex h-7 w-8 shrink-0 items-center justify-center rounded-lg text-sm transition ${
-              activeCategory === "recent"
-                ? "bg-primary-container text-on-primary-container"
-                : "text-on-surface-variant hover:bg-surface-container"
-            }`}
-          >
-            <Clock className="h-3.5 w-3.5" />
-          </button>
-          {EMOJI_CATEGORIES.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => setActiveCategory(cat.id)}
-              title={cat.label}
-              className={`flex h-7 w-8 shrink-0 items-center justify-center rounded-lg text-sm transition ${
-                activeCategory === cat.id
-                  ? "bg-primary-container text-on-primary-container"
-                  : "hover:bg-surface-container"
-              }`}
-            >
-              <span>{cat.icon}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {/* Category Label Strip */}
+      <div className="flex items-center justify-between bg-surface-container-low px-3 pt-2 pb-1">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">
+          {activeCategoryLabel}
+        </span>
+      </div>
 
-      {/* Emoji Grid */}
-      <div className="max-h-52 overflow-y-auto p-2">
+      {/* Scrollable Emoji Grid */}
+      <div className="h-[208px] overflow-y-auto px-2 pb-2">
         {displayedEmojis.length === 0 ? (
-          <p className="py-6 text-center text-xs text-on-surface-variant">
+          <p className="py-10 text-center text-xs text-on-surface-variant">
             No emojis match &ldquo;{query}&rdquo;
           </p>
         ) : (
-          <div className="grid grid-cols-7 gap-1">
+          <div className="grid grid-cols-7 sm:grid-cols-8 gap-0.5">
             {displayedEmojis.map((emoji) => (
               <button
                 key={emoji}
@@ -407,6 +460,44 @@ export function EmojiPickerPopover({
           </div>
         )}
       </div>
+
+      {/* Bottom WhatsApp/Messenger Category Tab Bar */}
+      {!query.trim() && (
+        <div className="flex items-center justify-between gap-0.5 overflow-x-auto border-t border-outline-variant/40 bg-surface-container px-2 py-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveCategory("recent")}
+            title="Frequently Used"
+            className={`flex h-7 min-w-[32px] flex-1 items-center justify-center rounded-lg text-sm transition ${
+              activeCategory === "recent"
+                ? "bg-primary-container text-on-primary-container font-semibold shadow-xs"
+                : "text-on-surface-variant hover:bg-surface-container-high"
+            }`}
+          >
+            <Clock className="h-3.5 w-3.5" />
+          </button>
+          {EMOJI_CATEGORIES.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setActiveCategory(cat.id)}
+              title={cat.label}
+              className={`flex h-7 min-w-[32px] flex-1 items-center justify-center rounded-lg text-sm transition ${
+                activeCategory === cat.id
+                  ? "bg-primary-container text-on-primary-container font-semibold shadow-xs"
+                  : "hover:bg-surface-container-high"
+              }`}
+            >
+              <span>{cat.icon}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
+
+  if (usePortal) {
+    return createPortal(pickerNode, document.body);
+  }
+  return pickerNode;
 }

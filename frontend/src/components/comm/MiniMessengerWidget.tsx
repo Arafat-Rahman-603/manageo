@@ -74,6 +74,7 @@ export function MiniMessengerWidget() {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const threadBottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const emojiBtnRef = useRef<HTMLButtonElement | null>(null);
   const typingTimerRef = useRef<number | null>(null);
   const lastTypingAtRef = useRef(0);
 
@@ -463,7 +464,7 @@ export function MiniMessengerWidget() {
             onClick={() => openMiniChat(chatHeadPeer.conversationId)}
             className="flex min-w-0 items-center gap-2 rounded-2xl border border-stitch-primary/40 bg-surface-container-high/95 px-3 py-1.5 text-left shadow-xl backdrop-blur-md transition hover:bg-surface-container-highest active:scale-95"
           >
-            <div className="min-w-0 flex-1">
+            <div translate="no" className="notranslate min-w-0 flex-1">
               <p className="truncate text-[11px] font-bold text-stitch-primary">
                 {chatHeadPeer.senderName}
               </p>
@@ -565,7 +566,10 @@ export function MiniMessengerWidget() {
                     size="sm"
                   />
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-on-surface">
+                    <p
+                      translate="no"
+                      className="notranslate truncate text-xs font-bold text-on-surface"
+                    >
                       {selectedConversation.name}
                     </p>
                     <p className="truncate text-[10px] text-on-surface-variant">
@@ -754,7 +758,7 @@ export function MiniMessengerWidget() {
                             online={online}
                             size="sm"
                           />
-                          <div className="min-w-0 flex-1">
+                          <div translate="no" className="notranslate min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-2">
                               <span className="truncate text-xs font-semibold text-on-surface">
                                 {conv.name}
@@ -818,7 +822,10 @@ export function MiniMessengerWidget() {
                     <div className="absolute inset-0 bg-surface/35" />
                   </div>
                 )}
-                <div className="relative z-10 h-full space-y-2 overflow-y-auto px-3 py-2.5">
+                <div
+                  translate="no"
+                  className="notranslate relative z-10 h-full space-y-2 overflow-y-auto px-3 py-2.5"
+                >
                 {loadingMsgs && messages.length === 0 ? (
                   <div className="flex h-full items-center justify-center">
                     <Loader2 className="h-5 w-5 animate-spin text-stitch-primary" />
@@ -883,9 +890,15 @@ export function MiniMessengerWidget() {
                             <span>{formatShortTime(msg.createdAt)}</span>
                             {isMine && !msg.isDeleted && (
                               isSeenByOther ? (
-                                <CheckCheck className="h-3 w-3 text-emerald-200" />
+                                <CheckCheck
+                                  className={`h-3 w-3 ${
+                                    miniTheme.accentColor
+                                      ? "text-white"
+                                      : "text-on-primary"
+                                  }`}
+                                />
                               ) : (
-                                <Check className="h-3 w-3" />
+                                <Check className="h-3 w-3 opacity-80" />
                               )
                             )}
                           </div>
@@ -896,8 +909,7 @@ export function MiniMessengerWidget() {
                               name={peer.name}
                               userId={peer.userId}
                               avatarUrl={peer.avatarUrl}
-                              size="xs"
-                              className="!h-3.5 !w-3.5 !text-[7px]"
+                              size="2xs"
                             />
                           </div>
                         )}
@@ -930,11 +942,13 @@ export function MiniMessengerWidget() {
                     <EmojiPickerPopover
                       position="top"
                       align="left"
+                      anchorRef={emojiBtnRef}
                       onSelect={handleInsertEmoji}
                       onClose={() => setEmojiPickerOpen(false)}
                     />
                   )}
                   <button
+                    ref={emojiBtnRef}
                     type="button"
                     onClick={() => setEmojiPickerOpen((v) => !v)}
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition ${
@@ -963,6 +977,7 @@ export function MiniMessengerWidget() {
                   </button>
                   <textarea
                     ref={textareaRef}
+                    translate="no"
                     rows={1}
                     value={draft}
                     onChange={(e) => {
@@ -988,7 +1003,7 @@ export function MiniMessengerWidget() {
                       }
                     }}
                     placeholder="Write a message..."
-                    className="min-h-[36px] max-h-[104px] flex-1 resize-none bg-transparent px-1 py-1.5 text-[16px] sm:text-xs leading-5 text-on-surface placeholder:text-on-surface-variant focus:outline-none"
+                    className="notranslate min-h-[36px] max-h-[104px] flex-1 resize-none bg-transparent px-1 py-1.5 text-[16px] sm:text-xs leading-5 text-on-surface placeholder:text-on-surface-variant focus:outline-none"
                   />
                 </div>
                 <button

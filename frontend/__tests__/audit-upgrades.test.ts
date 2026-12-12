@@ -2,6 +2,10 @@ import { webcrypto } from "crypto";
 import { TextDecoder as NodeTextDecoder, TextEncoder as NodeTextEncoder } from "util";
 import { selectBestSpeechVoice } from "@/lib/ai/voice-utils";
 import { commRingtone } from "@/lib/comm/ringtone";
+import {
+  normalizeActiveCall,
+  normalizeCallParticipantMedia,
+} from "@/lib/comm/call-normalize";
 import { EMOJI_CATEGORIES, searchEmojiCatalog } from "@/components/comm/EmojiPickerPopover";
 import {
   computeSafetyFingerprint,
@@ -105,5 +109,54 @@ describe("AI Voice Gender Priority, Ringtone Boost & Client E2EE", () => {
     expect(loveMatches).toContain("❤️");
     const fireMatches = searchEmojiCatalog("fire").map((entry) => entry.emoji);
     expect(fireMatches).toContain("🔥");
+  });
+
+  it("normalizes call participant media safely when backend omits nested media or sends flat fields", () => {
+    expect(normalizeCallParticipantMedia(undefined)).toEqual({
+      audioEnabled: true,
+      videoEnabled: false,
+      screenSharing: false,
+      handRaised: false,
+    });
+
+    expect(
+      normalizeCallParticipantMedia({
+        audioEnabled: false,
+        videoEnabled: true,
+        screenSharing: true,
+        handRaised: true,
+      })
+    ).toEqual({
+      audioEnabled: false,
+      videoEnabled: true,
+      screenSharing: true,
+      handRaised: true,
+    });
+
+    const normalized = normalizeActiveCall({
+      callId: "c1",
+      roomCode: "mgo-1111-2222",
+      title: "Test Call",
+      mode: "audio",
+      isGroup: false,
+      hostId: "u1",
+      hostName: "Alice",
+      status: "active",
+      startedAt: 1000,
+      participants: [
+        {
+          userId: "u1",
+          name: "Alice",
+          joinedAt: 1000,
+        } as unknown as import("@/lib/comm/types").CallParticipantDTO,
+      ],
+      invitedUserIds: ["u1", "u2"],
+    });
+    expect(normalized.participants[0].media).toEqual({
+      audioEnabled: true,
+      videoEnabled: false,
+      screenSharing: false,
+      handRaised: false,
+    });
   });
 });

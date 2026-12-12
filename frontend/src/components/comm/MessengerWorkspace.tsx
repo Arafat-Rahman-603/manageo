@@ -1,6 +1,7 @@
 "use client";
 
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import {
   Archive,
@@ -106,7 +107,7 @@ import {
   isVideoAsset,
 } from "@/lib/media-utils";
 
-const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "🎉", "🙏"];
+const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 const QUICK_EMOJI_OPTIONS = ["👍", "❤️", "😂", "🔥", "🎉", "😍", "🙏", "⚡"];
 
 const CHAT_THEME_PRESETS: Record<
@@ -239,6 +240,108 @@ interface MemoMessageBubbleProps {
   onJoinCall: (callIdOrCode: string) => void;
 }
 
+function FloatingReactionBar({
+  anchorRef,
+  isMine,
+  showMoreReactions,
+  setShowMoreReactions,
+  onSelectEmoji,
+}: {
+  anchorRef: React.RefObject<HTMLDivElement | null>;
+  isMine: boolean;
+  showMoreReactions: boolean;
+  setShowMoreReactions: React.Dispatch<React.SetStateAction<boolean>>;
+  onSelectEmoji: (emoji: string) => void;
+}) {
+  const moreBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+
+  const updatePos = useCallback(() => {
+    if (typeof window === "undefined" || !anchorRef.current) return;
+    const rect = anchorRef.current.getBoundingClientRect();
+    const barWidth = 276;
+    const barHeight = 46;
+    const gap = 8;
+
+    const top =
+      rect.top - barHeight - gap >= 12
+        ? rect.top - barHeight - gap
+        : Math.min(window.innerHeight - barHeight - 12, rect.bottom + gap);
+    const preferredLeft = isMine ? rect.right - barWidth : rect.left;
+    const left = Math.max(12, Math.min(window.innerWidth - barWidth - 12, preferredLeft));
+    setCoords({ top, left });
+  }, [anchorRef, isMine]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => updatePos(), 0);
+    window.addEventListener("resize", updatePos);
+    window.addEventListener("scroll", updatePos, true);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("resize", updatePos);
+      window.removeEventListener("scroll", updatePos, true);
+    };
+  }, [updatePos]);
+
+  if (!coords || typeof document === "undefined") {
+    return null;
+  }
+
+  return createPortal(
+    <div
+      onClick={(ev) => ev.stopPropagation()}
+      style={{
+        position: "fixed",
+        top: coords.top,
+        left: coords.left,
+        zIndex: 110,
+      }}
+      className="flex items-center gap-1 rounded-full border border-outline-variant/60 bg-surface-container-high px-2.5 py-1 shadow-2xl backdrop-blur-xl"
+    >
+      {QUICK_REACTIONS.map((emoji) => (
+        <button
+          key={emoji}
+          type="button"
+          onClick={() => {
+            setShowMoreReactions(false);
+            onSelectEmoji(emoji);
+          }}
+          className="rounded-full p-1 text-base transition hover:scale-125"
+        >
+          {emoji}
+        </button>
+      ))}
+      <button
+        ref={moreBtnRef}
+        type="button"
+        onClick={() => setShowMoreReactions((v) => !v)}
+        className={`flex h-7 w-7 items-center justify-center rounded-full border border-outline-variant/50 transition ${
+          showMoreReactions
+            ? "bg-stitch-primary text-on-primary"
+            : "bg-surface-container text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
+        }`}
+        title="More emojis"
+        aria-label="More reaction emojis"
+      >
+        <Plus className="h-3.5 w-3.5" />
+      </button>
+      {showMoreReactions && (
+        <EmojiPickerPopover
+          position="bottom"
+          align={isMine ? "right" : "left"}
+          anchorRef={moreBtnRef}
+          onSelect={(emoji) => {
+            setShowMoreReactions(false);
+            onSelectEmoji(emoji);
+          }}
+          onClose={() => setShowMoreReactions(false)}
+        />
+      )}
+    </div>,
+    document.body
+  );
+}
+
 const MemoMessageBubble = memo(function MemoMessageBubble({
   msg,
   decryptedText,
@@ -268,6 +371,7 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
   onJoinCall,
 }: MemoMessageBubbleProps) {
   const longPressTimerRef = useRef<number | null>(null);
+  const bubbleContainerRef = useRef<HTMLDivElement | null>(null);
   const [showMoreReactions, setShowMoreReactions] = useState(false);
   const resolvedContent = decryptedText ??
     (msg.isEncrypted && isEncryptedPayload(msg.content)
@@ -418,6 +522,8 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
             }`}
           >
             <div
+              ref={bubbleContainerRef}
+              translate="no"
               onTouchStart={() => {
                 clearLongPress();
                 longPressTimerRef.current = window.setTimeout(() => {
@@ -435,7 +541,7 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                   ? { backgroundColor: themeAccentColor, color: "#ffffff" }
                   : undefined
               }
-              className={`relative w-full transition-shadow ${
+              className={`notranslate relative w-full transition-shadow ${
                 isHighlighted ? "ring-2 ring-stitch-primary ring-offset-2 ring-offset-stitch-surface" : ""
               } ${
                 isPhotoOnly
@@ -716,7 +822,10 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                   )}
 
                   {resolvedContent && (
-                    <p className="whitespace-pre-wrap break-words text-[15px] sm:text-sm leading-relaxed">
+                    <p
+                      translate="no"
+                      className="notranslate whitespace-pre-wrap break-words text-[15px] sm:text-sm leading-relaxed"
+                    >
                       {resolvedContent}
                     </p>
                   )}
@@ -784,14 +893,26 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                   readCountByOthers >= otherParticipantsCount ? (
                     <span
                       title="Seen"
-                      className="inline-flex items-center rounded-full bg-emerald-500/25 px-1 py-0.5 text-emerald-200"
+                      className={`inline-flex items-center rounded-full px-1 py-0.5 ${
+                        themeAccentColor
+                          ? "bg-white/20 text-white"
+                          : "bg-on-primary/15 text-on-primary"
+                      }`}
                     >
                       <CheckCheck className="h-3 w-3" />
                     </span>
                   ) : readCountByOthers > 0 ? (
-                    <CheckCheck className="h-3.5 w-3.5 text-emerald-200" />
+                    <CheckCheck
+                      className={`h-3.5 w-3.5 ${
+                        themeAccentColor ? "text-white" : "text-on-primary"
+                      }`}
+                    />
                   ) : (
-                    <Check className="h-3.5 w-3.5 opacity-75" />
+                    <Check
+                      className={`h-3.5 w-3.5 opacity-80 ${
+                        themeAccentColor ? "text-white" : ""
+                      }`}
+                    />
                   )
                 )}
               </div>
@@ -886,8 +1007,8 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                     name={peer.name}
                     userId={peer.userId}
                     avatarUrl={peer.avatarUrl}
-                    size="xs"
-                    className="!h-4 !w-4 !text-[8px] ring-1 ring-stitch-surface"
+                    size="2xs"
+                    className="ring-1 ring-stitch-surface"
                   />
                 ))}
                 {seenByPeers.length > 4 && (
@@ -898,50 +1019,15 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
               </div>
             )}
 
-            {/* Reaction Picker Popup */}
+            {/* Floating Portal Reaction Picker Popup */}
             {reactionPickerOpen && (
-              <div
-                onClick={(ev) => ev.stopPropagation()}
-                className="relative z-20 mt-1 flex items-center gap-1 rounded-full border border-outline-variant/60 bg-surface-container-high px-2.5 py-1 shadow-lg"
-              >
-                {QUICK_REACTIONS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => {
-                      setShowMoreReactions(false);
-                      onToggleReaction(msg.id, emoji);
-                    }}
-                    className="rounded-full p-1 text-base transition hover:scale-125"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setShowMoreReactions((v) => !v)}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full border border-outline-variant/50 transition ${
-                    showMoreReactions
-                      ? "bg-stitch-primary text-on-primary"
-                      : "bg-surface-container text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
-                  }`}
-                  title="More emojis"
-                  aria-label="More reaction emojis"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-                {showMoreReactions && (
-                  <EmojiPickerPopover
-                    position="bottom"
-                    align={isMine ? "right" : "left"}
-                    onSelect={(emoji) => {
-                      setShowMoreReactions(false);
-                      onToggleReaction(msg.id, emoji);
-                    }}
-                    onClose={() => setShowMoreReactions(false)}
-                  />
-                )}
-              </div>
+              <FloatingReactionBar
+                anchorRef={bubbleContainerRef}
+                isMine={isMine}
+                showMoreReactions={showMoreReactions}
+                setShowMoreReactions={setShowMoreReactions}
+                onSelectEmoji={(emoji) => onToggleReaction(msg.id, emoji)}
+              />
             )}
 
             {/* WhatsApp-style Overlapping Reaction Pills */}
@@ -1066,6 +1152,7 @@ function MessengerWorkspaceInner({
   const themeBgInputRef = useRef<HTMLInputElement | null>(null);
   const draftUnsavedBgPublicIdRef = useRef<string | null>(null);
   const [composerEmojiOpen, setComposerEmojiOpen] = useState(false);
+  const composerEmojiBtnRef = useRef<HTMLButtonElement | null>(null);
   const [savingTheme, setSavingTheme] = useState(false);
   const [removingAvatar, setRemovingAvatar] = useState(false);
   const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
@@ -3855,10 +3942,16 @@ function MessengerWorkspaceInner({
                                 size="sm"
                               />
                               <div className="min-w-0">
-                                <p className="truncate font-semibold text-on-surface">
+                                <p
+                                  translate="no"
+                                  className="notranslate truncate font-semibold text-on-surface"
+                                >
                                   {conv.name}
                                 </p>
-                                <p className="truncate text-[11px] text-on-surface-variant">
+                                <p
+                                  translate="no"
+                                  className="notranslate truncate text-[11px] text-on-surface-variant"
+                                >
                                   {conv.lastMessage?.text || "Declined message request"}
                                 </p>
                               </div>
@@ -3903,7 +3996,10 @@ function MessengerWorkspaceInner({
                 </div>
               ) : (
                 <div className="space-y-1.5">
-                  {filteredConversations.map((conv) => {
+                  {filteredConversations.map((conv, convIdx) => {
+                const flipRowMenuUp =
+                  convIdx >= filteredConversations.length - 2 &&
+                  filteredConversations.length > 3;
                     const peer = conv.participants.find(
                       (p) => p.userId !== currentUser.id
                     );
@@ -3992,7 +4088,10 @@ function MessengerWorkspaceInner({
             </div>
           ) : (
             <div className="space-y-1">
-              {filteredConversations.map((conv) => {
+              {filteredConversations.map((conv, convIdx) => {
+                const flipRowMenuUp =
+                  convIdx >= filteredConversations.length - 2 &&
+                  filteredConversations.length > 3;
                 const isSelected = conv.id === selectedId;
                 const myEntry = conv.participants.find(
                   (p) => p.userId === currentUser.id
@@ -4070,7 +4169,10 @@ function MessengerWorkspaceInner({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate text-sm font-semibold text-on-surface">
+                          <span
+                            translate="no"
+                            className="notranslate truncate text-sm font-semibold text-on-surface"
+                          >
                             {conv.name}
                           </span>
                           {conv.isEncrypted && (
@@ -4110,12 +4212,12 @@ function MessengerWorkspaceInner({
                                 : "Incoming message request"}
                             </span>
                           ) : conv.lastMessage ? (
-                            <>
+                            <span translate="no" className="notranslate">
                               {conv.type === "group" && conv.lastMessage.senderName
                                 ? `${conv.lastMessage.senderName.split(" ")[0]}: `
                                 : ""}
                               {conv.lastMessage.text}
-                            </>
+                            </span>
                           ) : (
                             "No messages yet"
                           )}
@@ -4187,7 +4289,9 @@ function MessengerWorkspaceInner({
                       <div
                         onClick={(ev) => ev.stopPropagation()}
                         onMouseDown={(ev) => ev.stopPropagation()}
-                        className="absolute right-3 top-12 z-30 w-44 rounded-2xl border border-outline-variant/60 bg-surface-container-high p-1 text-xs text-on-surface shadow-2xl"
+                        className={`absolute right-3 z-40 w-44 rounded-2xl border border-outline-variant/60 bg-surface-container-high p-1 text-xs text-on-surface shadow-2xl ${
+                          flipRowMenuUp ? "bottom-12" : "top-12"
+                        }`}
                       >
                         <button
                           type="button"
@@ -4421,7 +4525,10 @@ function MessengerWorkspaceInner({
 
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <h2 className="truncate text-sm font-semibold text-on-surface md:text-base">
+                    <h2
+                      translate="no"
+                      className="notranslate truncate text-sm font-semibold text-on-surface md:text-base"
+                    >
                       {selectedConversation.name}
                     </h2>
                     {selectedConversation.isWorkspaceChannel && (
@@ -4560,8 +4667,82 @@ function MessengerWorkspaceInner({
                   {headerMenuOpen && (
                     <div
                       role="menu"
-                      className="absolute right-0 top-11 z-40 w-64 overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-high p-1.5 text-xs text-on-surface shadow-2xl"
+                      className="absolute right-0 top-11 z-50 w-[min(88vw,272px)] max-h-[min(76dvh,calc(100dvh-132px))] overflow-y-auto overscroll-contain rounded-2xl border border-outline-variant/60 bg-surface-container-high/98 p-1.5 text-xs text-on-surface shadow-2xl ring-1 ring-outline-variant/40 backdrop-blur-xl"
                     >
+                      {/* Top 3-Column Quick Actions Bar */}
+                      <div className="mb-1 grid grid-cols-3 gap-1 rounded-xl bg-surface-container/80 p-1">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setHeaderMenuOpen(false);
+                            void handleTogglePinOrMute(selectedConversation, {
+                              pinned: !myParticipant?.pinned,
+                            });
+                          }}
+                          className={`flex flex-col items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[10px] font-semibold transition ${
+                            myParticipant?.pinned
+                              ? "bg-primary-container/60 text-on-primary-container"
+                              : "text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
+                          }`}
+                        >
+                          {myParticipant?.pinned ? (
+                            <PinOff className="h-3.5 w-3.5" />
+                          ) : (
+                            <Pin className="h-3.5 w-3.5" />
+                          )}
+                          <span>{myParticipant?.pinned ? "Unpin" : "Pin"}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setHeaderMenuOpen(false);
+                            void handleTogglePinOrMute(selectedConversation, {
+                              muted: !myParticipant?.muted,
+                            });
+                          }}
+                          className={`flex flex-col items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[10px] font-semibold transition ${
+                            myParticipant?.muted
+                              ? "bg-primary-container/60 text-on-primary-container"
+                              : "text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
+                          }`}
+                        >
+                          {myParticipant?.muted ? (
+                            <Bell className="h-3.5 w-3.5" />
+                          ) : (
+                            <BellOff className="h-3.5 w-3.5" />
+                          )}
+                          <span>{myParticipant?.muted ? "Unmute" : "Mute"}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setHeaderMenuOpen(false);
+                            void handleTogglePinOrMute(selectedConversation, {
+                              archived: !selectedConversation.isArchived,
+                            });
+                          }}
+                          className={`flex flex-col items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[10px] font-semibold transition ${
+                            selectedConversation.isArchived
+                              ? "bg-primary-container/60 text-on-primary-container"
+                              : "text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
+                          }`}
+                        >
+                          {selectedConversation.isArchived ? (
+                            <ArchiveRestore className="h-3.5 w-3.5" />
+                          ) : (
+                            <Archive className="h-3.5 w-3.5" />
+                          )}
+                          <span>
+                            {selectedConversation.isArchived ? "Unarchive" : "Archive"}
+                          </span>
+                        </button>
+                      </div>
+
                       <button
                         type="button"
                         role="menuitem"
@@ -4569,7 +4750,7 @@ function MessengerWorkspaceInner({
                           setHeaderMenuOpen(false);
                           setThreadSearchOpen(true);
                         }}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-surface-container-highest"
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left font-medium hover:bg-surface-container-highest"
                       >
                         <Search className="h-4 w-4 text-on-surface-variant" />
                         <span>Search Messages</span>
@@ -4583,7 +4764,7 @@ function MessengerWorkspaceInner({
                           setPinnedDrawerOpen(false);
                           setMediaDrawerOpen(true);
                         }}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-surface-container-highest"
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left font-medium hover:bg-surface-container-highest"
                       >
                         <FolderOpen className="h-4 w-4 text-on-surface-variant" />
                         <span>Shared Media, Voice & Files</span>
@@ -4597,7 +4778,7 @@ function MessengerWorkspaceInner({
                           setMediaDrawerOpen(false);
                           setPinnedDrawerOpen(true);
                         }}
-                        className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-surface-container-highest"
+                        className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-1.5 text-left font-medium hover:bg-surface-container-highest"
                       >
                         <span className="flex items-center gap-2.5">
                           <Pin className="h-4 w-4 text-on-surface-variant" />
@@ -4623,7 +4804,7 @@ function MessengerWorkspaceInner({
                             targetConversation: selectedConversation,
                           });
                         }}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-surface-container-highest disabled:opacity-40"
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left font-medium hover:bg-surface-container-highest disabled:opacity-40"
                       >
                         <Briefcase className="h-4 w-4 text-stitch-primary" />
                         <span>Start Professional Meeting</span>
@@ -4638,15 +4819,15 @@ function MessengerWorkspaceInner({
                           setHeaderMenuOpen(false);
                           openThemeCustomizer(selectedConversation);
                         }}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-surface-container-highest"
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left font-medium hover:bg-surface-container-highest"
                       >
                         <Palette className="h-4 w-4 text-stitch-primary" />
                         <span>Chat Theme & Wallpaper</span>
                       </button>
 
                       {/* Disappearing Messages Quick Selector */}
-                      <div className="rounded-xl px-3 py-2">
-                        <div className="mb-1.5 flex items-center gap-2 text-[11px] font-semibold text-on-surface-variant">
+                      <div className="rounded-xl px-3 py-1.5">
+                        <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold text-on-surface-variant">
                           <Timer className="h-3.5 w-3.5" />
                           <span>Disappearing Messages</span>
                         </div>
@@ -4695,7 +4876,7 @@ function MessengerWorkspaceInner({
                               { isEncrypted: !selectedConversation.isEncrypted }
                             );
                           }}
-                          className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-surface-container-highest"
+                          className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-1.5 text-left font-medium hover:bg-surface-container-highest"
                         >
                           <span className="flex items-center gap-2.5">
                             <Lock
@@ -4714,73 +4895,6 @@ function MessengerWorkspaceInner({
                         </button>
                       )}
 
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setHeaderMenuOpen(false);
-                          void handleTogglePinOrMute(selectedConversation, {
-                            archived: !selectedConversation.isArchived,
-                          });
-                        }}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-surface-container-highest"
-                      >
-                        {selectedConversation.isArchived ? (
-                          <ArchiveRestore className="h-4 w-4 text-on-surface-variant" />
-                        ) : (
-                          <Archive className="h-4 w-4 text-on-surface-variant" />
-                        )}
-                        <span>
-                          {selectedConversation.isArchived
-                            ? "Unarchive Chat"
-                            : "Archive Chat"}
-                        </span>
-                      </button>
-
-                      <div className="my-1 border-t border-outline-variant/40" />
-
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setHeaderMenuOpen(false);
-                          void handleTogglePinOrMute(selectedConversation, {
-                            pinned: !myParticipant?.pinned,
-                          });
-                        }}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-surface-container-highest"
-                      >
-                        {myParticipant?.pinned ? (
-                          <PinOff className="h-4 w-4 text-on-surface-variant" />
-                        ) : (
-                          <Pin className="h-4 w-4 text-on-surface-variant" />
-                        )}
-                        <span>{myParticipant?.pinned ? "Unpin Chat" : "Pin Chat"}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setHeaderMenuOpen(false);
-                          void handleTogglePinOrMute(selectedConversation, {
-                            muted: !myParticipant?.muted,
-                          });
-                        }}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-surface-container-highest"
-                      >
-                        {myParticipant?.muted ? (
-                          <Bell className="h-4 w-4 text-on-surface-variant" />
-                        ) : (
-                          <BellOff className="h-4 w-4 text-on-surface-variant" />
-                        )}
-                        <span>
-                          {myParticipant?.muted
-                            ? "Unmute Notifications"
-                            : "Mute Notifications"}
-                        </span>
-                      </button>
-
                       {selectedConversation.type === "group" ? (
                         <button
                           type="button"
@@ -4794,7 +4908,7 @@ function MessengerWorkspaceInner({
                             setAddMemberSearch("");
                             setGroupInfoOpen(true);
                           }}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-surface-container-highest"
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left font-medium hover:bg-surface-container-highest"
                         >
                           <Info className="h-4 w-4 text-on-surface-variant" />
                           <span>Group Info & Permissions</span>
@@ -4807,7 +4921,7 @@ function MessengerWorkspaceInner({
                             setHeaderMenuOpen(false);
                             setContactInfoOpen(true);
                           }}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-surface-container-highest"
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left font-medium hover:bg-surface-container-highest"
                         >
                           <Info className="h-4 w-4 text-on-surface-variant" />
                           <span>Contact Info</span>
@@ -4823,7 +4937,7 @@ function MessengerWorkspaceInner({
                           setHeaderMenuOpen(false);
                           setClearChatOpen(true);
                         }}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium text-on-surface hover:bg-surface-container-highest"
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left font-medium text-on-surface hover:bg-surface-container-highest"
                       >
                         <Eraser className="h-4 w-4 text-on-surface-variant" />
                         <span>Clear Chat for Me</span>
@@ -4840,7 +4954,7 @@ function MessengerWorkspaceInner({
                               !selectedConversation.isBlockedByMe
                             );
                           }}
-                          className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-surface-container-highest ${
+                          className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left font-medium hover:bg-surface-container-highest ${
                             selectedConversation.isBlockedByMe
                               ? "text-emerald-500"
                               : "text-error"
@@ -4895,11 +5009,19 @@ function MessengerWorkspaceInner({
                         <span className="text-[10px] font-semibold text-on-surface-variant">
                           {safeIdx + 1} of {pinnedMessages.length}
                         </span>
-                        <span className="truncate text-[11px] font-semibold text-stitch-primary">
+                        <span
+                          translate="no"
+                          className="notranslate truncate text-[11px] font-semibold text-stitch-primary"
+                        >
                           · {activePinned.senderName}
                         </span>
                       </div>
-                      <p className="truncate text-xs text-on-surface">{previewText}</p>
+                      <p
+                        translate="no"
+                        className="notranslate truncate text-xs text-on-surface"
+                      >
+                        {previewText}
+                      </p>
                     </div>
                   </button>
 
@@ -4977,7 +5099,7 @@ function MessengerWorkspaceInner({
                           onClick={() => scrollToMessageId(m.id)}
                           className="flex w-full items-center justify-between gap-2 rounded-xl bg-surface-container px-3 py-1.5 text-left text-xs hover:bg-surface-container-high"
                         >
-                          <div className="min-w-0 flex-1">
+                          <div translate="no" className="notranslate min-w-0 flex-1">
                             <span className="font-semibold text-stitch-primary">
                               {m.senderName}:{" "}
                             </span>
@@ -5196,6 +5318,7 @@ function MessengerWorkspaceInner({
 
               <div
                 ref={scrollContainerRef}
+                translate="no"
                 onScroll={(e) => {
                   const el = e.currentTarget;
                   if (
@@ -5208,7 +5331,7 @@ function MessengerWorkspaceInner({
                     void handleLoadOlderMessages();
                   }
                 }}
-                className="relative z-10 flex-1 overflow-y-auto px-3 py-4 sm:px-4"
+                className="notranslate relative z-10 flex-1 overflow-y-auto px-3 py-4 sm:px-4"
               >
                 {hasMoreMessages && (
                   <div className="mb-3 flex justify-center">
@@ -5557,7 +5680,10 @@ function MessengerWorkspaceInner({
                       ? "Editing message"
                       : `Replying to ${replyTarget?.senderName}`}
                   </p>
-                  <p className="truncate text-on-surface-variant">
+                  <p
+                    translate="no"
+                    className="notranslate truncate text-on-surface-variant"
+                  >
                     {editingMessage?.content || replyTarget?.content || "Attachment"}
                   </p>
                 </div>
@@ -5731,11 +5857,13 @@ function MessengerWorkspaceInner({
                     <EmojiPickerPopover
                       position="top"
                       align="left"
+                      anchorRef={composerEmojiBtnRef}
                       onSelect={handleInsertEmojiIntoComposer}
                       onClose={() => setComposerEmojiOpen(false)}
                     />
                   )}
                   <button
+                    ref={composerEmojiBtnRef}
                     type="button"
                     onClick={() => setComposerEmojiOpen((v) => !v)}
                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
@@ -5770,6 +5898,7 @@ function MessengerWorkspaceInner({
 
                   <textarea
                     ref={composerTextareaRef}
+                    translate="no"
                     rows={1}
                     value={draft}
                     onChange={(e) => {
@@ -5792,7 +5921,7 @@ function MessengerWorkspaceInner({
                           ? "Write intro message..."
                           : "Write a message..."
                     }
-                    className="min-h-[36px] max-h-[132px] min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-[16px] sm:text-sm leading-5 text-on-surface placeholder:text-on-surface-variant focus:outline-none"
+                    className="notranslate min-h-[36px] max-h-[132px] min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-[16px] sm:text-sm leading-5 text-on-surface placeholder:text-on-surface-variant focus:outline-none"
                   />
 
                   {!editingMessage &&
@@ -5838,11 +5967,12 @@ function MessengerWorkspaceInner({
                     </button>
                     <button
                       type="button"
+                      translate="no"
                       disabled={sending || uploadingVoiceNote}
                       onClick={() =>
                         void handleSendQuickEmoji(activeThemeSpec.quickEmoji)
                       }
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container text-lg leading-none transition hover:scale-105 hover:bg-surface-container-high disabled:opacity-40"
+                      className="notranslate flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container text-lg leading-none transition hover:scale-105 hover:bg-surface-container-high disabled:opacity-40"
                       title={`Send quick ${activeThemeSpec.quickEmoji}`}
                       aria-label={`Send quick ${activeThemeSpec.quickEmoji}`}
                     >
@@ -5882,7 +6012,7 @@ function MessengerWorkspaceInner({
           e.preventDefault();
           setDmModalOpen(false);
         }}
-        className="m-auto w-[min(92vw,450px)] rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
+        className="m-auto w-[min(92vw,450px)] max-h-[90dvh] overflow-y-auto rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
       >
         <div className="p-5">
           <div className="flex items-center justify-between pb-3">
@@ -5982,7 +6112,7 @@ function MessengerWorkspaceInner({
           e.preventDefault();
           setGroupModalOpen(false);
         }}
-        className="m-auto w-[min(92vw,460px)] rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
+        className="m-auto w-[min(92vw,460px)] max-h-[90dvh] overflow-y-auto rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
       >
         <form onSubmit={handleCreateGroup} className="space-y-3 p-5">
           <div className="flex items-center justify-between">
@@ -6104,7 +6234,7 @@ function MessengerWorkspaceInner({
           e.preventDefault();
           setGroupInfoOpen(false);
         }}
-        className="m-auto w-[min(94vw,500px)] rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
+        className="m-auto w-[min(94vw,500px)] max-h-[90dvh] overflow-y-auto rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
       >
         {selectedConversation && (
           <div className="max-h-[86dvh] space-y-4 overflow-y-auto p-5">
@@ -6497,7 +6627,7 @@ function MessengerWorkspaceInner({
           e.preventDefault();
           setContactInfoOpen(false);
         }}
-        className="m-auto w-[min(92vw,420px)] rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
+        className="m-auto w-[min(92vw,420px)] max-h-[90dvh] overflow-y-auto rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
       >
         {selectedConversation && directPeer && (
           <div className="space-y-4 p-5">
@@ -6656,7 +6786,7 @@ function MessengerWorkspaceInner({
           e.preventDefault();
           setClearChatOpen(false);
         }}
-        className="m-auto w-[min(90vw,390px)] rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
+        className="m-auto w-[min(90vw,390px)] max-h-[90dvh] overflow-y-auto rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
       >
         <div className="space-y-4 p-5">
           <div className="flex items-center justify-between">
@@ -6703,7 +6833,7 @@ function MessengerWorkspaceInner({
           e.preventDefault();
           setDeleteDialogMsg(null);
         }}
-        className="m-auto w-[min(90vw,380px)] rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
+        className="m-auto w-[min(90vw,380px)] max-h-[90dvh] overflow-y-auto rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
       >
         {deleteDialogMsg && (
           <div className="space-y-4 p-5">
@@ -6757,7 +6887,7 @@ function MessengerWorkspaceInner({
           e.preventDefault();
           setSettingsModalOpen(false);
         }}
-        className="m-auto w-[min(92vw,480px)] rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
+        className="m-auto w-[min(92vw,480px)] max-h-[90dvh] overflow-y-auto rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
       >
         <div className="max-h-[86dvh] space-y-4 overflow-y-auto p-5">
           <div className="flex items-center justify-between">
@@ -7068,7 +7198,7 @@ function MessengerWorkspaceInner({
           e.preventDefault();
           setMeetModalOpen(false);
         }}
-        className="m-auto w-[min(92vw,460px)] rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
+        className="m-auto w-[min(92vw,460px)] max-h-[90dvh] overflow-y-auto rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
       >
         <div className="space-y-4 p-5">
           <div className="flex items-center justify-between">
