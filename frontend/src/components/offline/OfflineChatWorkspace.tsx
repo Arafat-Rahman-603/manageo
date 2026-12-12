@@ -229,7 +229,7 @@ export function OfflineChatWorkspace() {
     return () => {
       active = false;
     };
-  }, [rooms, vaultPasscode, vaultLocked]);
+  }, [rooms, vaultPasscode, vaultLocked, hydrated]);
 
   // Listen to same-device BroadcastChannel discovery beacons (no server)
   useEffect(() => {

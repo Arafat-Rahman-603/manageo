@@ -86,6 +86,28 @@ jobs:
               );
               fs.writeFileSync(buildGradlePath, buildGradle, "utf8");
             }
+
+            // Force legacy JNI lib packaging for Android 7-15+ compatibility (fixes Android 11 installs)
+            const appGradlePath = "android/app/build.gradle";
+            let appGradle = fs.readFileSync(appGradlePath, "utf8");
+            if (!appGradle.includes("useLegacyPackaging")) {
+              appGradle = appGradle.replace(
+                /android\s*\{/,
+                "android {\n    packagingOptions {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }"
+              );
+              fs.writeFileSync(appGradlePath, appGradle, "utf8");
+            }
+
+            // Ensure android:extractNativeLibs="true" and strip android:testOnly
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            let manifest = fs.readFileSync(manifestPath, "utf8");
+            manifest = manifest.replace(/\s+android:testOnly="[^"]*"/g, "");
+            if (manifest.includes("android:extractNativeLibs=")) {
+              manifest = manifest.replace(/android:extractNativeLibs="[^"]*"/g, "android:extractNativeLibs=\"true\"");
+            } else {
+              manifest = manifest.replace(/<application\b/, "<application android:extractNativeLibs=\"true\"");
+            }
+            fs.writeFileSync(manifestPath, manifest, "utf8");
           '
 
       - name: Compile Release APK (arm64 & armeabi-v7a)
@@ -127,14 +149,57 @@ jobs:
           path: gradle-build.log
           if-no-files-found: ignore
 
-      - name: Prepare Manageo-Android.apk
+      - name: Prepare Manageo-Android.apk (Universal v1+v2+v3 Release Signed)
+        shell: bash
         run: |
+          set -euo pipefail
           APK_SRC="app/android/app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK_SRC" ]; then
             echo "ERROR: APK output not found at $APK_SRC"
             exit 1
           fi
-          cp "$APK_SRC" Manageo-Android.apk
+
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          BT_DIR="$SDK_DIR/build-tools/35.0.0"
+          if [ ! -d "$BT_DIR" ]; then
+            BT_DIR=$(ls -d "$SDK_DIR"/build-tools/* | sort -V | tail -n 1)
+          fi
+
+          cp "$APK_SRC" Manageo-Android-raw.apk
+          zip -d Manageo-Android-raw.apk "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" "META-INF/MANIFEST.MF" || true
+          "$BT_DIR/zipalign" -p -f 4 Manageo-Android-raw.apk Manageo-Android-aligned.apk
+
+          KEYSTORE_PATH="${RUNNER_TEMP:-/tmp}/manageo-release.jks"
+          KS_PASS="ManageoRelease2026!"
+          rm -f "$KEYSTORE_PATH"
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE_PATH" \
+            -alias manageo \
+            -keyalg RSA -keysize 2048 \
+            -sigalg SHA256withRSA \
+            -validity 10000 \
+            -storepass "$KS_PASS" -keypass "$KS_PASS" \
+            -dname "CN=Manageo, OU=Mobile, O=Manageo, L=Dhaka, S=Dhaka, C=BD"
+
+          "$BT_DIR/apksigner" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias manageo \
+            --ks-pass "pass:$KS_PASS" \
+            --key-pass "pass:$KS_PASS" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --v4-signing-enabled false \
+            --min-sdk-version 24 \
+            --out Manageo-Android.apk \
+            Manageo-Android-aligned.apk
+
+          "$BT_DIR/apksigner" verify --verbose --print-certs --min-sdk-version 24 Manageo-Android.apk
+          if [ -x "$BT_DIR/aapt2" ]; then
+            "$BT_DIR/aapt2" dump badging Manageo-Android.apk | head -n 15
+          fi
+
+          rm -f Manageo-Android-raw.apk Manageo-Android-aligned.apk "$KEYSTORE_PATH"
           ls -lh Manageo-Android.apk
 
       - name: Upload APK Workflow Artifact
@@ -150,7 +215,7 @@ jobs:
           tag_name: latest-android-apk
           name: Manageo Android App (APK)
           body: |
-            Direct installable Android APK for **Manageo** (`https://manageo.axiomixs.com`).
+            Direct installable Universal Android APK for **Manageo** (`https://manageo.axiomixs.com`) supporting Android 7.0–15+ (`armeabi-v7a` + `arm64-v8a`, v1+v2+v3 release-signed, legacy native library packaging).
             Built automatically from commit `${{ github.sha }}`.
           files: Manageo-Android.apk
           draft: false
