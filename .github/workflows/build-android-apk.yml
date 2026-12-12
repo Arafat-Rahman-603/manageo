@@ -56,7 +56,36 @@ jobs:
             const propsPath = "android/gradle.properties";
             let props = fs.readFileSync(propsPath, "utf8");
             props = props.replace(/^org\.gradle\.jvmargs=.*$/m, "org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m");
+            if (!props.includes("org.gradle.internal.http.connectionTimeout")) {
+              props += "\nsystemProp.org.gradle.internal.http.connectionTimeout=120000\nsystemProp.org.gradle.internal.http.socketTimeout=120000\n";
+            }
             fs.writeFileSync(propsPath, props, "utf8");
+
+            const settingsPath = "android/settings.gradle";
+            let settings = fs.readFileSync(settingsPath, "utf8");
+            const gcsRepo = "maven { url \"https://maven-central.storage-download.googleapis.com/maven2/\" }";
+            const repoBlock = "\n  repositories {\n    google()\n    mavenCentral()\n    " + gcsRepo + "\n    gradlePluginPortal()\n  }";
+            if (/pluginManagement\s*\{/.test(settings)) {
+              if (!/pluginManagement\s*\{[\s\S]{0,200}?repositories\s*\{/.test(settings)) {
+                settings = settings.replace(/pluginManagement\s*\{/, "pluginManagement {" + repoBlock);
+              } else if (!settings.includes("maven-central.storage-download.googleapis.com")) {
+                settings = settings.replace(
+                  /(pluginManagement\s*\{[\s\S]{0,200}?repositories\s*\{)/,
+                  "$1\n    mavenCentral()\n    " + gcsRepo
+                );
+              }
+            }
+            fs.writeFileSync(settingsPath, settings, "utf8");
+
+            const buildGradlePath = "android/build.gradle";
+            let buildGradle = fs.readFileSync(buildGradlePath, "utf8");
+            if (!buildGradle.includes("maven-central.storage-download.googleapis.com")) {
+              buildGradle = buildGradle.replace(
+                /mavenCentral\(\)/g,
+                "mavenCentral()\n    maven { url \"https://maven-central.storage-download.googleapis.com/maven2/\" }"
+              );
+              fs.writeFileSync(buildGradlePath, buildGradle, "utf8");
+            }
           '
 
       - name: Compile Release APK (arm64 & armeabi-v7a)
@@ -75,16 +104,19 @@ jobs:
         shell: bash
         run: |
           if [ -f gradle-build.log ]; then
-            MATCHES=$(grep -E "FAILURE:|What went wrong:|^\* What went wrong|^> |Exception:|Error:|ERROR:|Caused by:" gradle-build.log | tail -n 30 || true)
-            if [ -n "$MATCHES" ]; then
-              printf '%s\n' "$MATCHES" | while IFS= read -r line; do
-                echo "::error::${line}"
-              done
-            else
-              tail -n 30 gradle-build.log | while IFS= read -r line; do
-                echo "::error::${line}"
-              done
-            fi
+            node -e '
+              const fs = require("fs");
+              const lines = fs.readFileSync("gradle-build.log", "utf8").split(/\r?\n/);
+              const idx = lines.findIndex((l) => l.includes("* What went wrong:"));
+              const excerpt = idx >= 0 ? lines.slice(idx, idx + 25) : [];
+              const causes = lines
+                .filter((l) => /Caused by:|Could not GET|Could not HEAD|Could not resolve|Received status code|Searched in|FAILED|Execution failed/.test(l))
+                .slice(-25);
+              const combined = [...new Set([...excerpt, ...causes])];
+              const finalLines = combined.length ? combined : lines.slice(-35);
+              const encoded = finalLines.join("%0A").replace(/\r/g, "");
+              console.log("::error::" + encoded);
+            '
           fi
 
       - name: Upload Gradle failure log
