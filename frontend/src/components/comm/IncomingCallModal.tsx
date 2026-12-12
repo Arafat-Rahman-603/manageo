@@ -15,6 +15,10 @@ export function IncomingCallModal() {
   const hostParticipant = incomingCall.participants.find(
     (p) => p.userId === incomingCall.hostId
   );
+  const hostInvitedPeer = incomingCall.invitedPeers?.find(
+    (p) => p.userId === incomingCall.hostId
+  );
+  const resolvedHostAvatar = hostParticipant?.avatarUrl || hostInvitedPeer?.avatarUrl;
   const isProMeeting =
     incomingCall.callCategory === "professional" || incomingCall.isGroup;
 
@@ -48,7 +52,7 @@ export function IncomingCallModal() {
                 <CommAvatar
                   name={incomingCall.hostName}
                   userId={incomingCall.hostId}
-                  avatarUrl={hostParticipant?.avatarUrl}
+                  avatarUrl={resolvedHostAvatar}
                   size="md"
                   shape="squircle"
                   className="relative"
@@ -133,7 +137,7 @@ export function IncomingCallModal() {
               <CommAvatar
                 name={incomingCall.hostName}
                 userId={incomingCall.hostId}
-                avatarUrl={hostParticipant?.avatarUrl}
+                avatarUrl={resolvedHostAvatar}
                 size="md"
                 shape="circle"
                 className="relative"

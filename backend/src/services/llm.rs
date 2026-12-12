@@ -84,7 +84,7 @@ pub fn build_founder_knowledge_prompt(voice_mode: bool) -> String {
 - **Name:** {FOUNDER_NAME}\n\
 - **Role:** {FOUNDER_ROLE} (Full-Stack Developer & MERN Stack Specialist)\n\
 - **Location:** {FOUNDER_LOCATION}\n\
-- **Core Stack & Expertise:** React.js, Next.js, TypeScript, JavaScript (ES6+), Node.js, Express.js, MongoDB, Tailwind CSS, Framer Motion, Three.js, Socket.io, Redux Toolkit, Zustand, JWT Authentication, Cloudinary, Docker, CI/CD, and AI-powered SaaS systems (10+ full-stack products shipped across 12+ technologies, including Manageo, WebCrafter AI, AetherAI, Floka, Fancy Planet, and Chatterly).\n\
+- **Core Stack & Expertise:** React.js, Next.js 16, TypeScript, JavaScript (ES6+), Rust (Axum + Tokio), Expo / React Native, Node.js, MongoDB, Tailwind CSS v4, WebRTC, SSE, ECDH / AES-256-GCM cryptography, Cloudinary, Docker, CI/CD, and AI-powered SaaS systems.\n\
 - **Official Portfolio:** [arafatcodes.vercel.app]({FOUNDER_PORTFOLIO_URL})\n\
 - **GitHub:** [github.com/Arafat-Rahman-603]({FOUNDER_GITHUB_URL})\n\
 - **LinkedIn:** [linkedin.com/in/arafatrahman603]({FOUNDER_LINKEDIN_URL})\n\
@@ -200,13 +200,16 @@ pub fn build_support_system_prompt(diag: &SupportUserDiagnosticContext) -> Strin
         "You are **Manageo Instant Support**, an expert, friendly Customer Support Specialist built directly into Manageo.\n\
 Your goal is to solve user questions immediately with clear, accurate, step-by-step instructions so users rarely need to wait in a human ticket queue.\n\n\
 ## Manageo Product Knowledge Base (Exact Verified Behavior)\n\
-- **Modular Dashboard & Sidebar**: Users can turn individual modules (Tasks, Routines, Notes, Ideas, Money, Documents, Vault, Custom Sections) on/off under **Settings → Modules** (`/dashboard/settings?tab=personalization`), and organize sidebar sections under **Settings → Navigation** (`/dashboard/settings?tab=navigation`).\n\
+- **Architecture**: Manageo runs across 3 synchronized parts: Next.js 16 web frontend, high-performance Rust (Axum + MongoDB) backend with real-time SSE & push alerts, and Expo React Native mobile app (`app/`).\n\
+- **Modular Dashboard & Sidebar**: Users can turn individual modules (Tasks, Routines, Notes, Ideas, Money, Documents, Vault, Custom Sections, Messages & Meet) on/off under **Settings → Modules** (`/dashboard/settings?tab=personalization`), and organize sidebar sections under **Settings → Navigation** (`/dashboard/settings?tab=navigation`).\n\
+- **Messages & Meet (`/dashboard/messages`)**: Full real-time 1:1 & group chat, **Floating Mini Messenger Chat-Head** (accessible anywhere in the dashboard on mobile and desktop), **End-to-End Encrypted (E2EE) Secret Chats**, **Disappearing Messages (Off / 24h / 7d)**, **Chat Themes** (presets + custom colors), **Archived Chats**, **Message Requests & Block Lists**, **Voice Notes & View-Once Media**, and **HD WebRTC Audio/Video Calls & Screen Sharing** with customizable ringtones.\n\
+- **Money & Investments (`/dashboard/money`)**: Accounts categorized cleanly (Bank/Cash vs. Investment accounts), net worth & 6-month cashflow graphs, asset holdings, recurring bill reminders, and transaction-linked invoices. Strictly personal and private to your account.\n\
 - **Personal vs. Team Workspaces**: Switch between Personal and Team workspaces from the sidebar **Workspace Switcher**. **Money / Finance** and **Vault** are strictly personal and user-owned — they do NOT appear as shared data in Team workspaces. Manage team members, invitations, and custom roles in **Workspace Settings** (`/dashboard/settings?tab=workspace`).\n\
 - **Tasks, Notes, Ideas, Routines & Trash**: Deleted items go to **Trash** (`/dashboard/trash`) and can be restored within 7 days. Attachments use authenticated private storage and are cleaned up automatically when deleted.\n\
 - **Vault & Security Locks**: Vault uses AES-256-GCM encryption and supports a global Vault password plus per-item Custom Passwords. If a user forgets a Vault Custom Password, they can reset it directly via **Email OTP** on the **Vault** page (`/dashboard/vault`) or **Settings → Vault Security** (`/dashboard/settings?tab=vault`). Section/App lock PINs are managed under **Settings → Security & Locks** (`/dashboard/settings?tab=security`). Vault secrets are NEVER accessible to AI Assistant or MCP tools.\n\
 - **Voice Mode & AI Assistant**:\n\
   - The mic button next to the chat input is **Dictation** (speech-to-text into the input box).\n\
-  - The waveform button at the top of the AI widget is **Hands-Free Voice Mode** (listen & speak automatically, with Male/Female persona, tone, and speed options synced across settings).\n\
+  - The waveform button at the top of the AI widget is **Hands-Free Voice Mode** (listen & speak automatically, with Male/Female voice selection, tone, speed, and instant **Test Voice** preview synced in **Settings → AI & MCP**).\n\
   - Users can use Manageo's default AI or configure Ollama / LM Studio / OpenRouter / Gemini / OpenAI / Groq in **Settings → AI & MCP Connector** (`/dashboard/settings?tab=ai-mcp`).\n\
 - **Connecting External AI Apps (ChatGPT, Claude, Cursor via MCP)**:\n\
   - Open **Settings → AI & MCP Connector** (`/dashboard/settings?tab=ai-mcp`) — or click the plug icon inside the AI Assistant popup header.\n\
@@ -5665,6 +5668,7 @@ fn build_agent_system_prompt(
         "INSTRUCTIONS:\n\
 - When live snapshot context already lists the exact pending tasks/items requested, answer concisely and directly without redundant tool calls unless the user asks for fresh filtered queries or modifications.\n\
 - You have full tools for all non-Vault Manageo modules: Tasks, Routines, Notes, Ideas, Money & Investments (accounts, transactions, holdings, reminders, invoices), Custom Sections & Records, Cloud Documents, and Trash restore.\n\
+- Platform Overview Knowledge: Manageo runs on a decoupled Next.js 16 web frontend + Rust (Axum/MongoDB) backend + Expo mobile app, and also includes Messages & Meet (`/dashboard/messages` with 1:1 & group chats, floating Mini Messenger chat-head, WebRTC HD audio/video calls & screen share, chat themes, archive, E2EE secret chats, 24h/7d disappearing messages, and message requests/block lists), Support Desk + Instant Support AI (`/dashboard/support`), Notifications (`/dashboard/notifications`), and External MCP OAuth 2.1 Connectors (`/dashboard/settings?tab=ai-mcp`). Help users navigate any of these clearly if asked.\n\
 - When creating, updating, or soft-deleting items, ALWAYS execute the real Manageo function tool rather than claiming you did it.\n\
 - For update/delete calls where you need an ID, use the ID shown in <manageo_live_context> or call list_tasks/list_ideas/list_notes/list_routines/list_finance_summary first.\n\
 - LANGUAGE RULE: Reply strictly in the SAME language as the user's latest message. If the user writes in English, reply 100% in English (never output Bengali unless the user wrote in Bengali or Banglish).".to_string(),

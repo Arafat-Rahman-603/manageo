@@ -3,9 +3,9 @@ use std::collections::{HashMap, HashSet};
 use axum::extract::{Multipart, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use chrono::DateTime;
+use chrono::{DateTime, Utc};
 use futures::TryStreamExt;
 use mongodb::bson::{doc, oid::ObjectId, Bson, DateTime as BsonDateTime, Document};
 use mongodb::options::ReturnDocument;
@@ -57,6 +57,7 @@ pub fn router() -> Router<AppState> {
             "/api/comm/blocks",
             get(list_blocks).post(block_user).delete(unblock_user),
         )
+        .route("/api/comm/e2ee-key", put(save_e2ee_public_key))
         .route("/api/comm/users", get(search_users))
         .route(
             "/api/comm/preferences",
@@ -563,19 +564,23 @@ async fn hydrate_conversations(
             .db
             .col("users")
             .find(doc! { "_id": { "$in": all_user_oids } })
-            .projection(doc! { "name": 1, "email": 1, "avatarUrl": 1, "avatarPublicId": 1 })
+            .projection(doc! { "name": 1, "email": 1, "avatarUrl": 1, "avatarPublicId": 1, "image": 1, "e2eePublicKey": 1 })
             .await?
             .try_collect()
             .await?
     };
 
-    let mut user_map: HashMap<String, (String, String, String)> = HashMap::new();
+    let mut user_map: HashMap<String, (String, String, String, Option<Value>)> = HashMap::new();
     for u in &users_docs {
         let uid = get_id_string(u, "_id").unwrap_or_default();
         let name = u.get_str("name").unwrap_or("User").to_string();
         let email = u.get_str("email").unwrap_or("").to_string();
         let avatar = resolve_user_avatar_url(u);
-        user_map.insert(uid, (name, email, avatar));
+        let pub_key = u
+            .get("e2eePublicKey")
+            .filter(|b| !matches!(b, Bson::Null | Bson::Undefined))
+            .map(bson_to_json);
+        user_map.insert(uid, (name, email, avatar, pub_key));
     }
 
     let unread_pipeline = vec![
@@ -659,8 +664,8 @@ async fn hydrate_conversations(
             for p in parts {
                 let Some(pd) = p.as_document() else { continue };
                 let uid = get_id_string(pd, "userId").unwrap_or_default();
-                let (name, email, avatar) = user_map.get(&uid).cloned().unwrap_or_else(|| {
-                    ("Manageo User".to_string(), String::new(), "preset:aurora".to_string())
+                let (name, email, avatar, pub_key) = user_map.get(&uid).cloned().unwrap_or_else(|| {
+                    ("Manageo User".to_string(), String::new(), "preset:aurora".to_string(), None)
                 });
                 let hidden_online = blocked_by_me.contains(&uid) || blocked_by_peer.contains(&uid);
                 let online = if hidden_online {
@@ -683,7 +688,7 @@ async fn hydrate_conversations(
                     other_name = Some(name.clone());
                 }
 
-                participants_json.push(json!({
+                let mut p_obj = json!({
                     "userId": uid,
                     "name": name,
                     "email": email,
@@ -693,7 +698,11 @@ async fn hydrate_conversations(
                     "lastReadAt": last_read_at,
                     "muted": pd.get_bool("muted").unwrap_or(false),
                     "pinned": pd.get_bool("pinned").unwrap_or(false),
-                }));
+                });
+                if let Some(pk) = pub_key {
+                    p_obj["e2eePublicKey"] = pk;
+                }
+                participants_json.push(p_obj);
             }
         }
 
@@ -802,6 +811,32 @@ async fn hydrate_conversations(
                 .map(bson_to_json)
                 .unwrap_or_else(|| json!(chrono::Utc::now().to_rfc3339())),
         );
+        let is_archived = raw
+            .get_array("archivedBy")
+            .map(|arr| {
+                arr.iter().any(|b| match b {
+                    Bson::ObjectId(o) => o == &my_oid,
+                    Bson::String(s) => s == current_user_id,
+                    _ => false,
+                })
+            })
+            .unwrap_or(false);
+        let disappearing_seconds = raw
+            .get_i64("disappearingSeconds")
+            .or_else(|_| raw.get_i32("disappearingSeconds").map(|v| v as i64))
+            .unwrap_or(0);
+        let is_encrypted = raw.get_bool("isEncrypted").unwrap_or(false);
+        let theme_val = raw
+            .get_document("theme")
+            .ok()
+            .map(|td| bson_to_json(&Bson::Document(td.clone())));
+
+        obj.insert("isArchived".into(), json!(is_archived));
+        obj.insert("disappearingSeconds".into(), json!(disappearing_seconds));
+        obj.insert("isEncrypted".into(), json!(is_encrypted));
+        if let Some(tv) = theme_val {
+            obj.insert("theme".into(), tv);
+        }
         obj.insert(
             "unreadCount".into(),
             json!(unread_map.get(&id).copied().unwrap_or(0)),
@@ -905,7 +940,7 @@ pub(crate) async fn serialize_messages(
             .db
             .col("users")
             .find(doc! { "_id": { "$in": lookup_oids } })
-            .projection(doc! { "name": 1, "email": 1, "avatarUrl": 1, "avatarPublicId": 1 })
+            .projection(doc! { "name": 1, "email": 1, "avatarUrl": 1, "avatarPublicId": 1, "image": 1 })
             .await?
             .try_collect()
             .await?
@@ -1133,6 +1168,20 @@ pub(crate) async fn serialize_messages(
         }
         if let Some(kind) = view_once_media_kind {
             obj.insert("viewOnceMediaKind".into(), json!(kind));
+        }
+        if d.get_bool("isEncrypted").unwrap_or(false) {
+            obj.insert("isEncrypted".into(), json!(true));
+        }
+        if let Ok(iv) = d.get_str("encryptionIv") {
+            if !iv.is_empty() {
+                obj.insert("encryptionIv".into(), json!(iv));
+            }
+        }
+        if let Some(exp) = d
+            .get("expiresAt")
+            .filter(|b| !matches!(b, Bson::Null | Bson::Undefined))
+        {
+            obj.insert("expiresAt".into(), bson_to_json(exp));
         }
         obj.insert("isDeleted".into(), json!(is_deleted));
         obj.insert(
@@ -1686,6 +1735,20 @@ struct UpdateMemberRoleInput {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct ConversationThemeInput {
+    preset: Option<String>,
+    accent_color: Option<String>,
+    bg_gradient: Option<String>,
+    bg_pattern: Option<String>,
+}
+
+fn is_valid_hex_color(raw: &str) -> bool {
+    let bytes = raw.as_bytes();
+    bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(|b| b.is_ascii_hexdigit())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct UpdateConversationBody {
     name: Option<String>,
     description: Option<String>,
@@ -1694,6 +1757,10 @@ struct UpdateConversationBody {
     leave_group: Option<bool>,
     muted: Option<bool>,
     pinned: Option<bool>,
+    archived: Option<bool>,
+    disappearing_seconds: Option<i64>,
+    is_encrypted: Option<bool>,
+    theme: Option<ConversationThemeInput>,
     request_action: Option<String>,
     group_permissions: Option<GroupPermissionsInput>,
     update_member_role: Option<UpdateMemberRoleInput>,
@@ -1737,6 +1804,87 @@ async fn update_conversation(
             if get_id_string(p, "userId").as_deref() == Some(my_id.as_str()) {
                 p.insert("pinned", pinned);
             }
+        }
+    }
+
+    if let Some(archived) = data.archived {
+        let mut archived_arr: Vec<Bson> = conv
+            .get_array("archivedBy")
+            .map(|arr| arr.to_vec())
+            .unwrap_or_default();
+        archived_arr.retain(|b| match b {
+            Bson::ObjectId(o) => o != &my_oid,
+            Bson::String(s) => s != &my_id,
+            _ => true,
+        });
+        if archived {
+            archived_arr.push(Bson::ObjectId(my_oid));
+        }
+        conv.insert("archivedBy", archived_arr);
+    }
+
+    if let Some(disappearing_secs) = data.disappearing_seconds {
+        if !matches!(disappearing_secs, 0 | 86_400 | 604_800) {
+            return Err(AppError::bad_request(
+                "disappearingSeconds must be 0, 86400 (24h), or 604800 (7d)",
+            ));
+        }
+        conv.insert("disappearingSeconds", disappearing_secs);
+        system_note = Some(match disappearing_secs {
+            86_400 => format!("{} enabled 24-hour disappearing messages", user.name),
+            604_800 => format!("{} enabled 7-day disappearing messages", user.name),
+            _ => format!("{} turned off disappearing messages", user.name),
+        });
+    }
+
+    if let Some(is_enc) = data.is_encrypted {
+        if conv_type != "direct" {
+            return Err(AppError::bad_request(
+                "End-to-end encryption toggle applies to direct chats",
+            ));
+        }
+        conv.insert("isEncrypted", is_enc);
+        system_note = Some(if is_enc {
+            format!("{} enabled end-to-end encryption for this chat", user.name)
+        } else {
+            format!("{} disabled end-to-end encryption", user.name)
+        });
+    }
+
+    if let Some(ref theme_in) = data.theme {
+        let preset = theme_in.preset.as_deref().unwrap_or("default").trim();
+        let allowed_presets = ["default", "ocean", "sunset", "forest", "violet", "rose", "custom"];
+        if !allowed_presets.contains(&preset) {
+            return Err(AppError::bad_request("Invalid chat theme preset"));
+        }
+        let mut tdoc = doc! { "preset": preset };
+        if let Some(ref ac) = theme_in.accent_color {
+            let trimmed = ac.trim();
+            if !trimmed.is_empty() {
+                if !is_valid_hex_color(trimmed) {
+                    return Err(AppError::bad_request("Invalid theme accentColor hex"));
+                }
+                tdoc.insert("accentColor", trimmed);
+            }
+        }
+        if let Some(ref bg) = theme_in.bg_gradient {
+            let trimmed = bg.trim();
+            if !trimmed.is_empty() {
+                if !is_valid_hex_color(trimmed) {
+                    return Err(AppError::bad_request("Invalid theme bgGradient hex"));
+                }
+                tdoc.insert("bgGradient", trimmed);
+            }
+        }
+        if let Some(ref pat) = theme_in.bg_pattern {
+            let p = pat.trim();
+            if matches!(p, "dots" | "grid" | "none") {
+                tdoc.insert("bgPattern", p);
+            }
+        }
+        conv.insert("theme", tdoc);
+        if system_note.is_none() {
+            system_note = Some(format!("{} updated the chat theme ({preset})", user.name));
         }
     }
 
@@ -2314,17 +2462,25 @@ async fn list_messages(
         "deletedForUserIds": { "$ne": my_oid },
     };
 
+    let mut and_clauses: Vec<Document> = vec![doc! {
+        "$or": [
+            { "expiresAt": { "$exists": false } },
+            { "expiresAt": Bson::Null },
+            { "expiresAt": { "$gt": now_bson() } },
+        ]
+    }];
+
     if !q.is_empty() {
         let rx = escape_regex(q);
         filter.insert("isDeleted", doc! { "$ne": true });
-        filter.insert(
-            "$or",
-            vec![
+        and_clauses.push(doc! {
+            "$or": [
                 doc! { "content": { "$regex": &rx, "$options": "i" } },
                 doc! { "attachments.originalFilename": { "$regex": &rx, "$options": "i" } },
-            ],
-        );
+            ]
+        });
     }
+    filter.insert("$and", and_clauses);
     if media_only {
         filter.insert("isDeleted", doc! { "$ne": true });
         filter.insert("attachments.0", doc! { "$exists": true });
@@ -2405,6 +2561,9 @@ struct SendMessageBody {
     reply_to_message_id: Option<String>,
     #[serde(default)]
     view_once: bool,
+    #[serde(default)]
+    is_encrypted: bool,
+    encryption_iv: Option<String>,
 }
 
 async fn send_message(
@@ -2529,7 +2688,9 @@ async fn send_message(
     } else {
         "text"
     };
-    let summary_text = if !text.is_empty() {
+    let summary_text = if body.is_encrypted {
+        "End-to-end encrypted message".to_string()
+    } else if !text.is_empty() {
         text.clone()
     } else if is_view_once {
         "View-once media".to_string()
@@ -2560,8 +2721,13 @@ async fn send_message(
         })
         .collect();
 
-    let now = now_bson();
+    let now_ms = Utc::now().timestamp_millis();
+    let now = BsonDateTime::from_millis(now_ms);
     let msg_oid = ObjectId::new();
+    let disappearing_secs = conv
+        .get_i64("disappearingSeconds")
+        .or_else(|_| conv.get_i32("disappearingSeconds").map(|v| v as i64))
+        .unwrap_or(0);
     let mut created_doc = doc! {
         "_id": msg_oid,
         "conversationId": conv_oid,
@@ -2573,11 +2739,22 @@ async fn send_message(
         "readBy": [{ "userId": my_oid, "readAt": now }],
         "viewOnce": is_view_once,
         "viewOnceOpenedBy": [],
+        "isEncrypted": body.is_encrypted,
         "isDeleted": false,
         "deletedForUserIds": [],
         "createdAt": now,
         "updatedAt": now,
     };
+    if let Some(ref iv) = body.encryption_iv {
+        let trimmed_iv = iv.trim();
+        if !trimmed_iv.is_empty() {
+            created_doc.insert("encryptionIv", trimmed_iv);
+        }
+    }
+    if disappearing_secs > 0 {
+        let expires = BsonDateTime::from_millis(now_ms + disappearing_secs * 1000);
+        created_doc.insert("expiresAt", expires);
+    }
     if let Some(rt) = reply_to_doc {
         created_doc.insert("replyTo", rt);
     }
@@ -2632,12 +2809,12 @@ async fn send_message(
         None,
     );
 
-    let offline_recipients: Vec<String> = audience
+    let push_recipients: Vec<String> = audience
         .into_iter()
-        .filter(|uid| uid != &my_id && !state.hub.is_sse_connected(uid))
+        .filter(|uid| uid != &my_id)
         .collect();
 
-    if !offline_recipients.is_empty() {
+    if !push_recipients.is_empty() {
         let state_clone = state.clone();
         let sender_name = user.name.clone();
         let push_body: String = summary_text.chars().take(140).collect();
@@ -2648,7 +2825,7 @@ async fn send_message(
                 &state_clone.http,
                 &state_clone.config,
                 &state_clone.db,
-                &offline_recipients,
+                &push_recipients,
                 &sender_name,
                 &push_body,
                 Some(&chat_url),
@@ -3276,13 +3453,118 @@ struct SearchUsersQuery {
     q: Option<String>,
 }
 
+async fn save_e2ee_public_key(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(body): Json<Value>,
+) -> AppResult<Json<Value>> {
+    let my_oid = parse_oid(&user.id).ok_or_else(|| AppError::bad_request("Invalid user ID"))?;
+    let Some(jwk_obj) = body.get("publicKey").and_then(|v| v.as_object()) else {
+        return Err(AppError::bad_request("publicKey JWK object is required"));
+    };
+    let kty = jwk_obj.get("kty").and_then(|v| v.as_str()).unwrap_or("");
+    let crv = jwk_obj.get("crv").and_then(|v| v.as_str()).unwrap_or("");
+    let x = jwk_obj.get("x").and_then(|v| v.as_str()).unwrap_or("");
+    let y = jwk_obj.get("y").and_then(|v| v.as_str()).unwrap_or("");
+    if kty != "EC" || crv != "P-256" || x.is_empty() || y.is_empty() {
+        return Err(AppError::bad_request("Invalid ECDH P-256 publicKey JWK"));
+    }
+    let clean_doc = doc! {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": x,
+        "y": y,
+    };
+    state
+        .db
+        .col("users")
+        .update_one(
+            doc! { "_id": my_oid },
+            doc! { "$set": { "e2eePublicKey": &clean_doc, "updatedAt": now_bson() } },
+        )
+        .await?;
+
+    Ok(Json(json!({
+        "success": true,
+        "e2eePublicKey": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": x,
+            "y": y,
+        }
+    })))
+}
+
+fn levenshtein_dist(a: &str, b: &str) -> usize {
+    let ac: Vec<char> = a.chars().collect();
+    let bc: Vec<char> = b.chars().collect();
+    if ac.is_empty() {
+        return bc.len();
+    }
+    if bc.is_empty() {
+        return ac.len();
+    }
+    let mut prev: Vec<usize> = (0..=bc.len()).collect();
+    let mut curr = vec![0usize; bc.len() + 1];
+    for (i, &ca) in ac.iter().enumerate() {
+        curr[0] = i + 1;
+        for (j, &cb) in bc.iter().enumerate() {
+            let cost = usize::from(ca != cb);
+            curr[j + 1] = (prev[j + 1] + 1).min(curr[j] + 1).min(prev[j] + cost);
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+    prev[bc.len()]
+}
+
+fn score_user_query_match(query_lower: &str, name: &str, email: &str) -> i32 {
+    let n = name.to_lowercase();
+    let e = email.to_lowercase();
+    let local_part = e.split('@').next().unwrap_or("");
+    if n == query_lower || local_part == query_lower || e == query_lower {
+        return 100;
+    }
+    if n.starts_with(query_lower) || local_part.starts_with(query_lower) {
+        return 85;
+    }
+    if n.contains(query_lower) || e.contains(query_lower) {
+        return 65;
+    }
+    let q_tokens: Vec<&str> = query_lower.split_whitespace().collect();
+    if !q_tokens.is_empty()
+        && q_tokens
+            .iter()
+            .all(|t| n.contains(t) || local_part.contains(t))
+    {
+        return 55;
+    }
+    if query_lower.len() >= 3 {
+        let mut best_fuzzy = 0;
+        for word in n.split(|c: char| !c.is_alphanumeric()).chain(std::iter::once(local_part)) {
+            if word.len() < 3 {
+                continue;
+            }
+            if word.starts_with(query_lower) {
+                best_fuzzy = best_fuzzy.max(70);
+            } else if levenshtein_dist(query_lower, word) <= 1
+                || (word.len() >= query_lower.len()
+                    && levenshtein_dist(query_lower, &word.chars().take(query_lower.len()).collect::<String>()) <= 1)
+            {
+                best_fuzzy = best_fuzzy.max(40);
+            }
+        }
+        return best_fuzzy;
+    }
+    0
+}
+
 async fn search_users(
     State(state): State<AppState>,
     user: AuthUser,
     Query(query): Query<SearchUsersQuery>,
 ) -> AppResult<Json<Value>> {
     let q = query.q.as_deref().unwrap_or("").trim();
-    if q.len() < 2 {
+    if q.is_empty() {
         return Ok(Json(json!({ "users": [], "requiresQuery": true })));
     }
 
@@ -3365,6 +3647,8 @@ async fn search_users(
         let st = c.get_str("requestStatus").unwrap_or("accepted");
         if st == "accepted" {
             dm_status.insert(pid, "accepted");
+        } else if st == "declined" {
+            dm_status.insert(pid, "declined");
         } else if st == "pending" {
             let req_by = get_id_string(&c, "requestedBy");
             if req_by.as_deref() == Some(my_id.as_str()) {
@@ -3375,35 +3659,76 @@ async fn search_users(
         }
     }
 
+    let q_lower = q.to_lowercase();
     let rx = escape_regex(q);
     let mut id_filter = doc! { "$ne": my_oid };
     if !blocked_by_other_oids.is_empty() {
         id_filter.insert("$nin", blocked_by_other_oids);
     }
 
-    let users: Vec<Document> = state
+    let mut mongo_filter = doc! {
+        "_id": id_filter.clone(),
+        "isSuspended": { "$ne": true },
+        "status": { "$ne": "suspended" },
+        "$or": [
+            { "name": { "$regex": &rx, "$options": "i" } },
+            { "email": { "$regex": &rx, "$options": "i" } },
+        ],
+    };
+
+    let mut users: Vec<Document> = state
         .db
         .col("users")
-        .find(doc! {
-            "_id": id_filter,
-            "isSuspended": { "$ne": true },
-            "status": { "$ne": "suspended" },
-            "$or": [
-                { "name": { "$regex": &rx, "$options": "i" } },
-                { "email": { "$regex": &rx, "$options": "i" } },
-            ],
-        })
-        .projection(doc! { "name": 1, "email": 1, "avatarUrl": 1, "avatarPublicId": 1 })
-        .sort(doc! { "name": 1 })
-        .limit(30)
+        .find(mongo_filter.clone())
+        .projection(doc! { "name": 1, "email": 1, "avatarUrl": 1, "avatarPublicId": 1, "image": 1 })
+        .limit(40)
         .await?
         .try_collect()
         .await?;
 
-    let mut list: Vec<Value> = users
+    // Smart semantic/fuzzy fallback when exact substring returns < 8 candidates
+    if users.len() < 8 && q_lower.len() >= 2 {
+        let prefix_ch = escape_regex(&q_lower.chars().take(1).collect::<String>());
+        mongo_filter.insert(
+            "$or",
+            vec![
+                doc! { "name": { "$regex": &prefix_ch, "$options": "i" } },
+                doc! { "email": { "$regex": &prefix_ch, "$options": "i" } },
+            ],
+        );
+        let broad: Vec<Document> = state
+            .db
+            .col("users")
+            .find(mongo_filter)
+            .projection(doc! { "name": 1, "email": 1, "avatarUrl": 1, "avatarPublicId": 1, "image": 1 })
+            .limit(80)
+            .await?
+            .try_collect()
+            .await?;
+        let mut seen_ids: HashSet<String> = users
+            .iter()
+            .filter_map(|u| get_id_string(u, "_id"))
+            .collect();
+        for u in broad {
+            let uid = get_id_string(&u, "_id").unwrap_or_default();
+            if seen_ids.contains(&uid) {
+                continue;
+            }
+            let uname = u.get_str("name").unwrap_or("");
+            let uemail = u.get_str("email").unwrap_or("");
+            if score_user_query_match(&q_lower, uname, uemail) > 0 {
+                seen_ids.insert(uid);
+                users.push(u);
+            }
+        }
+    }
+
+    let mut scored_list: Vec<(i32, Value)> = users
         .iter()
         .map(|u| {
             let id = get_id_string(u, "_id").unwrap_or_default();
+            let uname = u.get_str("name").unwrap_or("Manageo User");
+            let uemail = u.get_str("email").unwrap_or("");
             let is_blocked_by_me = blocked_by_me.contains(&id);
             let online = if is_blocked_by_me {
                 false
@@ -3416,21 +3741,28 @@ async fn search_users(
             } else {
                 dm_status.get(&id).copied().unwrap_or("none")
             };
-            json!({
-                "id": id,
-                "name": u.get_str("name").unwrap_or("Manageo User"),
-                "email": u.get_str("email").unwrap_or(""),
-                "avatarUrl": resolve_user_avatar_url(u),
-                "online": online,
-                "isTeammate": is_teammate,
-                "connectionStatus": conn_status,
-            })
+            let score = score_user_query_match(&q_lower, uname, uemail);
+            (
+                score,
+                json!({
+                    "id": id,
+                    "name": uname,
+                    "email": uemail,
+                    "avatarUrl": resolve_user_avatar_url(u),
+                    "online": online,
+                    "isTeammate": is_teammate,
+                    "connectionStatus": conn_status,
+                }),
+            )
         })
         .collect();
 
-    list.sort_by(|a, b| {
+    scored_list.sort_by(|(sa, a), (sb, b)| {
         let at = a.get("isTeammate").and_then(|v| v.as_bool()).unwrap_or(false);
         let bt = b.get("isTeammate").and_then(|v| v.as_bool()).unwrap_or(false);
+        if sa != sb {
+            return sb.cmp(sa);
+        }
         if at != bt {
             return bt.cmp(&at);
         }
@@ -3443,6 +3775,8 @@ async fn search_users(
         let bn = b.get("name").and_then(|v| v.as_str()).unwrap_or("");
         an.cmp(bn)
     });
+
+    let list: Vec<Value> = scored_list.into_iter().take(25).map(|(_, v)| v).collect();
 
     Ok(Json(json!({ "users": list })))
 }
@@ -3968,4 +4302,24 @@ async fn delete_ringtone(
     Ok(Json(json!({
         "commSettings": serialize_comm_settings(Some(&updated))
     })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn smart_user_search_ranks_exact_prefix_multitoken_and_typos() {
+        let exact = score_user_query_match("arafat", "Arafat", "user@example.com");
+        let prefix = score_user_query_match("araf", "Arafat Rahman", "user@example.com");
+        let multi = score_user_query_match("rahman arafat", "Arafat Rahman", "user@example.com");
+        let typo = score_user_query_match("arfat", "Arafat Rahman", "user@example.com");
+        let miss = score_user_query_match("zzzzqq", "Arafat Rahman", "user@example.com");
+
+        assert_eq!(exact, 100);
+        assert_eq!(prefix, 85);
+        assert_eq!(multi, 55);
+        assert!(typo > 0 && typo < prefix);
+        assert_eq!(miss, 0);
+    }
 }

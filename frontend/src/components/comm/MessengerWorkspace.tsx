@@ -3,6 +3,8 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   Ban,
   Bell,
@@ -11,6 +13,7 @@ import {
   Building2,
   Check,
   CheckCheck,
+  CheckCircle2,
   Copy,
   Edit3,
   Eraser,
@@ -27,6 +30,7 @@ import {
   MessagesSquare,
   Mic,
   MoreVertical,
+  Palette,
   Paperclip,
   Phone,
   PhoneCall,
@@ -43,6 +47,7 @@ import {
   ShieldOff,
   SlidersHorizontal,
   SmilePlus,
+  Timer,
   Trash2,
   Upload,
   UserCheck,
@@ -57,10 +62,21 @@ import { CommAvatar } from "@/components/comm/CommAvatar";
 import { CommErrorBoundary } from "@/components/comm/CommErrorBoundary";
 import { VoiceNotePlayer } from "@/components/comm/VoiceNotePlayer";
 import { commRingtone, RINGTONE_PRESETS } from "@/lib/comm/ringtone";
+import {
+  computeSafetyFingerprint,
+  decryptE2eeText,
+  deriveSharedAesKey,
+  encryptE2eeText,
+  ensureUserE2eeIdentity,
+  isEncryptedPayload,
+} from "@/lib/comm/e2ee";
 import type {
   CallHistoryDTO,
   CommAttachment,
   CommConversationDTO,
+  CommConversationParticipant,
+  CommConversationTheme,
+  CommE2eePublicKeyJwk,
   CommMessageDTO,
   CommRealtimeEvent,
   CommRingtonePreset,
@@ -87,6 +103,58 @@ import {
 } from "@/lib/media-utils";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "🎉", "🙏"];
+
+const CHAT_THEME_PRESETS: Record<
+  Exclude<CommConversationTheme["preset"], "custom">,
+  {
+    label: string;
+    accentColor: string;
+    bgGradient: string;
+    bgPattern: "dots" | "grid" | "none";
+  }
+> = {
+  default: {
+    label: "Stitch Default",
+    accentColor: "",
+    bgGradient: "",
+    bgPattern: "dots",
+  },
+  ocean: {
+    label: "Deep Ocean",
+    accentColor: "#0284c7",
+    bgGradient:
+      "linear-gradient(160deg, rgba(14,165,233,0.14) 0%, rgba(30,58,138,0.08) 100%)",
+    bgPattern: "dots",
+  },
+  sunset: {
+    label: "Warm Sunset",
+    accentColor: "#ea580c",
+    bgGradient:
+      "linear-gradient(160deg, rgba(249,115,22,0.14) 0%, rgba(225,29,72,0.08) 100%)",
+    bgPattern: "dots",
+  },
+  forest: {
+    label: "Emerald Forest",
+    accentColor: "#059669",
+    bgGradient:
+      "linear-gradient(160deg, rgba(16,185,129,0.14) 0%, rgba(6,78,59,0.08) 100%)",
+    bgPattern: "grid",
+  },
+  violet: {
+    label: "Electric Violet",
+    accentColor: "#7c3aed",
+    bgGradient:
+      "linear-gradient(160deg, rgba(139,92,246,0.14) 0%, rgba(67,56,202,0.08) 100%)",
+    bgPattern: "dots",
+  },
+  rose: {
+    label: "Crimson Rose",
+    accentColor: "#e11d48",
+    bgGradient:
+      "linear-gradient(160deg, rgba(244,63,94,0.14) 0%, rgba(159,18,57,0.08) 100%)",
+    bgPattern: "grid",
+  },
+};
 
 const SENDER_ACCENT_CLASSES = [
   "text-sky-600 dark:text-sky-400",
@@ -139,6 +207,9 @@ function extractMeetRoomCode(text: string): string | null {
 
 interface MemoMessageBubbleProps {
   msg: CommMessageDTO;
+  decryptedText?: string;
+  seenByPeers: CommConversationParticipant[];
+  themeAccentColor?: string;
   showDay: boolean;
   isMine: boolean;
   isGroup: boolean;
@@ -165,6 +236,9 @@ interface MemoMessageBubbleProps {
 
 const MemoMessageBubble = memo(function MemoMessageBubble({
   msg,
+  decryptedText,
+  seenByPeers,
+  themeAccentColor,
   showDay,
   isMine,
   isGroup,
@@ -188,6 +262,11 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
   onDelete,
   onJoinCall,
 }: MemoMessageBubbleProps) {
+  const longPressTimerRef = useRef<number | null>(null);
+  const resolvedContent = decryptedText ??
+    (msg.isEncrypted && isEncryptedPayload(msg.content)
+      ? "End-to-end encrypted message (key unavailable on this device)"
+      : msg.content);
   const readCountByOthers = msg.readBy.filter((r) => r.userId !== currentUserId).length;
   const imageAtts = msg.attachments.filter((a) => isImageAsset(a));
   const audioAtts = msg.attachments.filter((a) => !isImageAsset(a) && isAudioAsset(a));
@@ -204,11 +283,18 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
     videoAtts.length === 0 &&
     audioAtts.length === 0 &&
     fileAtts.length === 0 &&
-    !msg.content &&
+    !resolvedContent &&
     !msg.replyTo;
   const msgMeetCode =
-    !msg.isDeleted && msg.content ? extractMeetRoomCode(msg.content) : null;
+    !msg.isDeleted && resolvedContent ? extractMeetRoomCode(resolvedContent) : null;
   const hasReactions = msg.reactions.length > 0 && !msg.isDeleted;
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
 
   const previewGalleryItems: PreviewableFile[] = useMemo(
     () =>
@@ -326,7 +412,23 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
             }`}
           >
             <div
-              onClick={() => onToggleBubbleMenu(msg.id)}
+              onTouchStart={() => {
+                clearLongPress();
+                longPressTimerRef.current = window.setTimeout(() => {
+                  if (typeof navigator !== "undefined" && navigator.vibrate) {
+                    navigator.vibrate(15);
+                  }
+                  onToggleBubbleMenu(msg.id);
+                }, 440);
+              }}
+              onTouchMove={clearLongPress}
+              onTouchEnd={clearLongPress}
+              onTouchCancel={clearLongPress}
+              style={
+                isMine && !isPhotoOnly && themeAccentColor
+                  ? { backgroundColor: themeAccentColor, color: "#ffffff" }
+                  : undefined
+              }
               className={`relative w-full transition-shadow ${
                 isHighlighted ? "ring-2 ring-stitch-primary ring-offset-2 ring-offset-stitch-surface" : ""
               } ${
@@ -344,6 +446,7 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                   width="9"
                   height="12"
                   viewBox="0 0 9 12"
+                  style={themeAccentColor ? { color: themeAccentColor } : undefined}
                   className="pointer-events-none absolute -right-2 top-0 text-stitch-primary"
                 >
                   <path d="M0 0H7.5C8.6 0 9.1 1.2 8.4 2L0 11.5V0Z" fill="currentColor" />
@@ -436,9 +539,9 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                     </div>
                     <Eye className="h-4 w-4 shrink-0 opacity-80" />
                   </button>
-                  {msg.content && (
-                    <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">
-                      {msg.content}
+                  {resolvedContent && (
+                    <p className="mt-2 whitespace-pre-wrap break-words text-[15px] sm:text-sm leading-relaxed">
+                      {resolvedContent}
                     </p>
                   )}
                 </>
@@ -606,9 +709,9 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                     </div>
                   )}
 
-                  {msg.content && (
-                    <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-                      {msg.content}
+                  {resolvedContent && (
+                    <p className="whitespace-pre-wrap break-words text-[15px] sm:text-sm leading-relaxed">
+                      {resolvedContent}
                     </p>
                   )}
 
@@ -664,78 +767,130 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                     <span>Pinned</span>
                   </span>
                 )}
+                {msg.isEncrypted && !msg.isDeleted && (
+                  <span title="End-to-end encrypted" className="inline-flex">
+                    <Lock className="h-2.5 w-2.5 opacity-80" />
+                  </span>
+                )}
                 {msg.editedAt && !msg.isDeleted && <span>edited</span>}
                 <span suppressHydrationWarning>{formatMessageTime(msg.createdAt)}</span>
                 {isMine && !msg.isDeleted && (
                   readCountByOthers >= otherParticipantsCount ? (
-                    <CheckCheck className="h-3.5 w-3.5" />
+                    <span
+                      title="Seen"
+                      className="inline-flex items-center rounded-full bg-emerald-500/25 px-1 py-0.5 text-emerald-200"
+                    >
+                      <CheckCheck className="h-3 w-3" />
+                    </span>
                   ) : readCountByOthers > 0 ? (
-                    <CheckCheck className="h-3.5 w-3.5 opacity-75" />
+                    <CheckCheck className="h-3.5 w-3.5 text-emerald-200" />
                   ) : (
                     <Check className="h-3.5 w-3.5 opacity-75" />
                   )
                 )}
               </div>
 
-              {/* Hover / Tap Actions Menu */}
+              {/* Hover / Focus 3-Dot Menu Trigger + Actions */}
               {!msg.isDeleted && (
-                <div
-                  onClick={(ev) => ev.stopPropagation()}
-                  className={`absolute top-1/2 z-20 -translate-y-1/2 items-center gap-0.5 rounded-xl border border-outline-variant/60 bg-surface-container-high p-0.5 text-on-surface shadow-md ${
-                    menuVisible ? "flex" : "hidden group-hover:flex"
-                  } ${isMine ? "-left-2 -translate-x-full" : "-right-2 translate-x-full"}`}
-                >
+                <>
                   <button
                     type="button"
-                    onClick={() => onReply(msg)}
-                    className="rounded-lg p-1.5 hover:bg-surface-container-highest"
-                    title="Reply"
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      onToggleBubbleMenu(msg.id);
+                    }}
+                    aria-label="Message options"
+                    title="Message actions"
+                    className={`absolute top-1.5 z-10 hidden md:flex h-6 w-6 items-center justify-center rounded-full bg-surface-container-high/90 text-on-surface shadow-xs transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 ${
+                      isMine ? "-left-8" : "-right-8"
+                    }`}
                   >
-                    <Reply className="h-3.5 w-3.5" />
+                    <MoreVertical className="h-3.5 w-3.5" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onToggleReactionPicker(msg.id)}
-                    className="rounded-lg p-1.5 hover:bg-surface-container-highest"
-                    title="React"
+                  <div
+                    onClick={(ev) => ev.stopPropagation()}
+                    className={`absolute top-1/2 z-20 -translate-y-1/2 items-center gap-0.5 rounded-xl border border-outline-variant/60 bg-surface-container-high p-0.5 text-on-surface shadow-md ${
+                      menuVisible
+                        ? "flex"
+                        : "hidden md:group-hover:flex md:group-focus-within:flex"
+                    } ${isMine ? "-left-2 -translate-x-full" : "-right-2 translate-x-full"}`}
                   >
-                    <SmilePlus className="h-3.5 w-3.5" />
-                  </button>
-                  {canPin && (
                     <button
                       type="button"
-                      onClick={() => onTogglePin(msg)}
+                      onClick={() => onReply(msg)}
                       className="rounded-lg p-1.5 hover:bg-surface-container-highest"
-                      title={msg.pinnedAt ? "Unpin message" : "Pin message"}
+                      title="Reply"
                     >
-                      {msg.pinnedAt ? (
-                        <PinOff className="h-3.5 w-3.5 text-stitch-primary" />
-                      ) : (
-                        <Pin className="h-3.5 w-3.5" />
-                      )}
+                      <Reply className="h-3.5 w-3.5" />
                     </button>
-                  )}
-                  {isMine && msg.type !== "call" && msg.content && (
                     <button
                       type="button"
-                      onClick={() => onEdit(msg)}
+                      onClick={() => onToggleReactionPicker(msg.id)}
                       className="rounded-lg p-1.5 hover:bg-surface-container-highest"
-                      title="Edit"
+                      title="React"
                     >
-                      <Edit3 className="h-3.5 w-3.5" />
+                      <SmilePlus className="h-3.5 w-3.5" />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onDelete(msg)}
-                    className="rounded-lg p-1.5 text-error hover:bg-surface-container-highest"
-                    title="Delete message (Me / Everyone)"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
+                    {canPin && (
+                      <button
+                        type="button"
+                        onClick={() => onTogglePin(msg)}
+                        className="rounded-lg p-1.5 hover:bg-surface-container-highest"
+                        title={msg.pinnedAt ? "Unpin message" : "Pin message"}
+                      >
+                        {msg.pinnedAt ? (
+                          <PinOff className="h-3.5 w-3.5 text-stitch-primary" />
+                        ) : (
+                          <Pin className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    )}
+                    {isMine && msg.type !== "call" && resolvedContent && (
+                      <button
+                        type="button"
+                        onClick={() => onEdit(msg)}
+                        className="rounded-lg p-1.5 hover:bg-surface-container-highest"
+                        title="Edit"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onDelete(msg)}
+                      className="rounded-lg p-1.5 text-error hover:bg-surface-container-highest"
+                      title="Delete message (Me / Everyone)"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </>
               )}
             </div>
+
+            {/* Messenger-style Circular Mini Seen Avatars */}
+            {isMine && seenByPeers.length > 0 && !msg.isDeleted && (
+              <div
+                className="mt-1 flex items-center justify-end gap-1 pr-0.5"
+                title={`Seen by ${seenByPeers.map((p) => p.name).join(", ")}`}
+              >
+                {seenByPeers.slice(0, 4).map((peer) => (
+                  <CommAvatar
+                    key={peer.userId}
+                    name={peer.name}
+                    userId={peer.userId}
+                    avatarUrl={peer.avatarUrl}
+                    size="xs"
+                    className="!h-4 !w-4 !text-[8px] ring-1 ring-stitch-surface"
+                  />
+                ))}
+                {seenByPeers.length > 4 && (
+                  <span className="text-[10px] font-semibold text-on-surface-variant">
+                    +{seenByPeers.length - 4}
+                  </span>
+                )}
+              </div>
+            )}
 
             {/* Reaction Picker Popup */}
             {reactionPickerOpen && (
@@ -841,8 +996,37 @@ function MessengerWorkspaceInner({
   const [leftTab, setLeftTab] = useState<
     "all" | "team" | "requests" | "groups" | "calls"
   >("all");
+  const [requestSubTab, setRequestSubTab] = useState<
+    "pending" | "declined" | "blocked"
+  >("pending");
+  const [showArchived, setShowArchived] = useState(false);
+  const [rowMenuConvId, setRowMenuConvId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [joinCodeInput, setJoinCodeInput] = useState("");
+
+  // E2EE, Theme & Avatar removal states
+  const e2eeIdentityRef = useRef<{
+    privateJwk: JsonWebKey;
+    publicJwk: CommE2eePublicKeyJwk;
+  } | null>(null);
+  const sharedAesKeyRef = useRef<CryptoKey | null>(null);
+  const [e2eeFingerprint, setE2eeFingerprint] = useState<string | null>(null);
+  const [decryptedContentMap, setDecryptedContentMap] = useState<
+    Record<string, string>
+  >({});
+  const [themeModalOpen, setThemeModalOpen] = useState(false);
+  const themeDialogRef = useRef<HTMLDialogElement | null>(null);
+  const [draftThemePreset, setDraftThemePreset] =
+    useState<CommConversationTheme["preset"]>("default");
+  const [draftThemeAccent, setDraftThemeAccent] = useState("#2563eb");
+  const [draftThemeBgTint, setDraftThemeBgTint] = useState("#0f172a");
+  const [draftThemeUseTint, setDraftThemeUseTint] = useState(false);
+  const [draftThemePattern, setDraftThemePattern] =
+    useState<NonNullable<CommConversationTheme["bgPattern"]>>("dots");
+  const [savingTheme, setSavingTheme] = useState(false);
+  const [removingAvatar, setRemovingAvatar] = useState(false);
+  const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
+  const [avatarRemovedOverride, setAvatarRemovedOverride] = useState(false);
 
   // Active thread messages state
   const [messages, setMessages] = useState<CommMessageDTO[]>([]);
@@ -978,6 +1162,9 @@ function MessengerWorkspaceInner({
 
   const threadEndRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const initialScrollDoneRef = useRef(false);
+  const loadingOlderLockRef = useRef(false);
+  const rowLongPressTimerRef = useRef<number | null>(null);
   const lastTypingSentAtRef = useRef(0);
   const selectedIdRef = useRef<string | null>(selectedId);
 
@@ -988,6 +1175,28 @@ function MessengerWorkspaceInner({
       setActiveConversationId(null);
     };
   }, [selectedId, setActiveConversationId]);
+
+  // Publish client-side ECDH P-256 public key for 1:1 E2EE chats
+  useEffect(() => {
+    if (!currentUser.id) return;
+    let cancelled = false;
+    void ensureUserE2eeIdentity(currentUser.id).then(async (identity) => {
+      if (cancelled || !identity) return;
+      e2eeIdentityRef.current = identity;
+      try {
+        await fetch("/api/comm/e2ee-key", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ publicKey: identity.publicJwk }),
+        });
+      } catch {
+        // Ignore transient publish failure
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser.id]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1005,6 +1214,102 @@ function MessengerWorkspaceInner({
     () => conversations.find((c) => c.id === selectedId) || null,
     [conversations, selectedId]
   );
+
+  // Close row quick-menu on outside click or Escape
+  useEffect(() => {
+    if (!rowMenuConvId) return;
+    const onDown = () => setRowMenuConvId(null);
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setRowMenuConvId(null);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [rowMenuConvId]);
+
+  // Derive shared AES-256-GCM key & decrypt encrypted messages for active direct thread
+  const selectedDirectPeerE2eeKey = useMemo(() => {
+    if (!selectedConversation || selectedConversation.type !== "direct") return null;
+    const peer = selectedConversation.participants.find(
+      (p) => p.userId !== currentUser.id
+    );
+    return peer?.e2eePublicKey || null;
+  }, [selectedConversation, currentUser.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const convId = selectedConversation?.id;
+    const isDirect = selectedConversation?.type === "direct";
+    if (!convId || !isDirect || !selectedDirectPeerE2eeKey) {
+      sharedAesKeyRef.current = null;
+      const clearTimer = window.setTimeout(() => {
+        if (!cancelled) {
+          setE2eeFingerprint(null);
+          setDecryptedContentMap({});
+        }
+      }, 0);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(clearTimer);
+      };
+    }
+
+    void (async () => {
+      const identity =
+        e2eeIdentityRef.current || (await ensureUserE2eeIdentity(currentUser.id));
+      if (cancelled || !identity) return;
+      e2eeIdentityRef.current = identity;
+      const [aesKey, fingerprint] = await Promise.all([
+        deriveSharedAesKey(identity.privateJwk, selectedDirectPeerE2eeKey, convId),
+        computeSafetyFingerprint(identity.publicJwk, selectedDirectPeerE2eeKey),
+      ]);
+      if (cancelled) return;
+      sharedAesKeyRef.current = aesKey;
+      setE2eeFingerprint(fingerprint);
+
+      if (!aesKey) return;
+      const encryptedMsgs = messages.filter(
+        (m) =>
+          !m.isDeleted &&
+          m.isEncrypted &&
+          Boolean(m.encryptionIv) &&
+          isEncryptedPayload(m.content)
+      );
+      if (encryptedMsgs.length === 0) return;
+
+      const pairs = await Promise.all(
+        encryptedMsgs.map(async (m) => {
+          const plain = await decryptE2eeText(aesKey, m.content, m.encryptionIv!);
+          return plain !== null ? ([m.id, plain] as const) : null;
+        })
+      );
+      if (cancelled) return;
+      setDecryptedContentMap((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        for (const pair of pairs) {
+          if (pair && next[pair[0]] !== pair[1]) {
+            next[pair[0]] = pair[1];
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    selectedConversation?.id,
+    selectedConversation?.type,
+    selectedDirectPeerE2eeKey,
+    currentUser.id,
+    messages,
+  ]);
 
   // Close Three-Dot menu on outside click or Escape key
   useEffect(() => {
@@ -1144,6 +1449,8 @@ function MessengerWorkspaceInner({
 
   // Load initial messages when selected conversation changes
   useEffect(() => {
+    initialScrollDoneRef.current = false;
+    loadingOlderLockRef.current = false;
     if (!selectedId) {
       const clearTimer = window.setTimeout(() => {
         setMessages([]);
@@ -1196,7 +1503,15 @@ function MessengerWorkspaceInner({
             setNextCursor(data.nextCursor || null);
             void markConversationRead(selectedId);
             window.requestAnimationFrame(() => {
-              threadEndRef.current?.scrollIntoView({ behavior: "auto" });
+              const container = scrollContainerRef.current;
+              if (container) {
+                container.scrollTop = container.scrollHeight;
+              } else {
+                threadEndRef.current?.scrollIntoView({ behavior: "auto" });
+              }
+              window.setTimeout(() => {
+                if (!cancelled) initialScrollDoneRef.current = true;
+              }, 120);
             });
           }
         }
@@ -1372,9 +1687,15 @@ function MessengerWorkspaceInner({
             if (ev.message.senderId !== currentUser.id) {
               void markConversationRead(ev.conversationId);
             }
-            window.requestAnimationFrame(() => {
-              threadEndRef.current?.scrollIntoView({ behavior: "smooth" });
-            });
+            const scroller = scrollContainerRef.current;
+            const nearBottom =
+              !scroller ||
+              scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 180;
+            if (ev.message.senderId === currentUser.id || nearBottom) {
+              window.requestAnimationFrame(() => {
+                threadEndRef.current?.scrollIntoView({ behavior: "smooth" });
+              });
+            }
           }
           break;
         }
@@ -1577,12 +1898,19 @@ function MessengerWorkspaceInner({
     else if (!meetModalOpen && d.open) d.close();
   }, [meetModalOpen]);
 
-  // Fetch user directory only after 2+ search characters
+  useEffect(() => {
+    const d = themeDialogRef.current;
+    if (!d) return;
+    if (themeModalOpen && !d.open) d.showModal();
+    else if (!themeModalOpen && d.open) d.close();
+  }, [themeModalOpen]);
+
+  // Fetch user directory after 1+ search character using smart/fuzzy ranking
   useEffect(() => {
     if (!dmModalOpen && !groupModalOpen && !groupInfoOpen) return;
     let cancelled = false;
     const q = (groupInfoOpen ? addMemberSearch : userSearch).trim();
-    if (q.length < 2) {
+    if (q.length < 1) {
       const clearTimer = window.setTimeout(() => {
         if (!cancelled) {
           setUserDirectory([]);
@@ -1617,9 +1945,11 @@ function MessengerWorkspaceInner({
   }, [dmModalOpen, groupModalOpen, groupInfoOpen, userSearch, addMemberSearch]);
 
   const handleLoadOlderMessages = async () => {
-    if (!selectedId || !nextCursor || loadingOlder) return;
+    if (!selectedId || !nextCursor || loadingOlder || loadingOlderLockRef.current) return;
+    loadingOlderLockRef.current = true;
     const container = scrollContainerRef.current;
     const prevScrollHeight = container?.scrollHeight || 0;
+    const prevScrollTop = container?.scrollTop || 0;
     setLoadingOlder(true);
     try {
       const res = await fetch(
@@ -1642,12 +1972,19 @@ function MessengerWorkspaceInner({
         setNextCursor(data.nextCursor || null);
         window.requestAnimationFrame(() => {
           if (container) {
-            container.scrollTop = container.scrollHeight - prevScrollHeight;
+            const delta = container.scrollHeight - prevScrollHeight;
+            container.scrollTop = prevScrollTop + delta;
           }
+          window.setTimeout(() => {
+            loadingOlderLockRef.current = false;
+          }, 80);
         });
       } else {
         setHasMoreMessages(false);
+        loadingOlderLockRef.current = false;
       }
+    } catch {
+      loadingOlderLockRef.current = false;
     } finally {
       setLoadingOlder(false);
     }
@@ -1910,13 +2247,28 @@ function MessengerWorkspaceInner({
     setSending(true);
     emitTypingStatus(false);
     try {
+      let outboundContent = trimmed;
+      let encryptionFields: { isEncrypted?: boolean; encryptionIv?: string } = {};
+      if (
+        selectedConversation?.isEncrypted &&
+        selectedConversation.type === "direct" &&
+        trimmed &&
+        sharedAesKeyRef.current
+      ) {
+        const encrypted = await encryptE2eeText(sharedAesKeyRef.current, trimmed);
+        outboundContent = encrypted.ciphertext;
+        encryptionFields = { isEncrypted: true, encryptionIv: encrypted.iv };
+      }
+
       const payload: {
         content: string;
         attachments: CommAttachment[];
         replyToMessageId?: string;
         viewOnce?: boolean;
+        isEncrypted?: boolean;
+        encryptionIv?: string;
       } = {
-        content: trimmed,
+        content: outboundContent,
         attachments: attachments.map((a) => ({
           url: a.url,
           publicId: a.publicId,
@@ -1925,6 +2277,7 @@ function MessengerWorkspaceInner({
         })),
         ...(replyTarget ? { replyToMessageId: replyTarget.id } : {}),
         ...(viewOnceDraft && hasVisualMedia ? { viewOnce: true } : {}),
+        ...encryptionFields,
       };
 
       const res = await fetch(
@@ -1944,6 +2297,12 @@ function MessengerWorkspaceInner({
         setShowAttachmentBox(false);
         setReplyTarget(null);
         if (data.message) {
+          if (encryptionFields.isEncrypted && trimmed) {
+            setDecryptedContentMap((prev) => ({
+              ...prev,
+              [data.message!.id]: trimmed,
+            }));
+          }
           setMessages((prev) =>
             prev.some((m) => m.id === data.message!.id) ? prev : [...prev, data.message!]
           );
@@ -2051,9 +2410,13 @@ function MessengerWorkspaceInner({
   }, []);
 
   const handleReplyMsg = useCallback((msg: CommMessageDTO) => {
-    setReplyTarget(msg);
+    const plain = decryptedContentMap[msg.id];
+    setReplyTarget(plain ? { ...msg, content: plain } : msg);
     setActiveBubbleMenuId(null);
-  }, []);
+    window.requestAnimationFrame(() => {
+      composerTextareaRef.current?.focus();
+    });
+  }, [decryptedContentMap]);
 
   const handleToggleReactionPicker = useCallback((msgId: string) => {
     setOpenReactionMsgId((cur) => (cur === msgId ? null : msgId));
@@ -2088,10 +2451,13 @@ function MessengerWorkspaceInner({
 
   const handleEditMsg = useCallback((msg: CommMessageDTO) => {
     setEditingMessage(msg);
-    setDraft(msg.content);
+    setDraft(decryptedContentMap[msg.id] ?? msg.content);
     setReplyTarget(null);
     setActiveBubbleMenuId(null);
-  }, []);
+    window.requestAnimationFrame(() => {
+      composerTextareaRef.current?.focus();
+    });
+  }, [decryptedContentMap]);
 
   const handleDeleteMsg = useCallback((msg: CommMessageDTO) => {
     setDeleteDialogMsg(msg);
@@ -2367,7 +2733,7 @@ function MessengerWorkspaceInner({
 
   const handleTogglePinOrMute = async (
     conv: CommConversationDTO,
-    patch: { pinned?: boolean; muted?: boolean }
+    patch: { pinned?: boolean; muted?: boolean; archived?: boolean }
   ) => {
     const res = await fetch(`/api/comm/conversations/${encodeURIComponent(conv.id)}`, {
       method: "PATCH",
@@ -2376,6 +2742,107 @@ function MessengerWorkspaceInner({
     });
     if (res.ok) {
       await reloadConversations();
+    }
+  };
+
+  const handleUpdateConversationPrivacy = async (
+    convId: string,
+    patch: { disappearingSeconds?: number; isEncrypted?: boolean }
+  ) => {
+    const res = await fetch(`/api/comm/conversations/${encodeURIComponent(convId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    if (res.ok) {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === convId
+            ? {
+                ...c,
+                ...(patch.disappearingSeconds !== undefined
+                  ? { disappearingSeconds: patch.disappearingSeconds }
+                  : {}),
+                ...(patch.isEncrypted !== undefined
+                  ? { isEncrypted: patch.isEncrypted }
+                  : {}),
+              }
+            : c
+        )
+      );
+      await reloadConversations();
+    } else {
+      const err = (await res.json().catch(() => ({}))) as { error?: string };
+      setActionError(err.error || "Failed to update conversation settings.");
+    }
+  };
+
+  const openThemeCustomizer = (conv: CommConversationDTO) => {
+    const current = conv.theme || { preset: "default", bgPattern: "dots" };
+    setDraftThemePreset(current.preset || "default");
+    setDraftThemeAccent(
+      current.accentColor ||
+        (current.preset !== "custom"
+          ? CHAT_THEME_PRESETS[current.preset || "default"]?.accentColor
+          : "") ||
+        "#2563eb"
+    );
+    setDraftThemeBgTint("#0f172a");
+    setDraftThemeUseTint(Boolean(current.bgGradient));
+    setDraftThemePattern(current.bgPattern || "dots");
+    setThemeModalOpen(true);
+  };
+
+  const handleSaveTheme = async (themePayload: CommConversationTheme) => {
+    if (!selectedConversation || savingTheme) return;
+    setSavingTheme(true);
+    try {
+      const res = await fetch(
+        `/api/comm/conversations/${encodeURIComponent(selectedConversation.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ theme: themePayload }),
+        }
+      );
+      if (res.ok) {
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === selectedConversation.id ? { ...c, theme: themePayload } : c
+          )
+        );
+        setThemeModalOpen(false);
+        await reloadConversations();
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(err.error || "Failed to save chat theme.");
+      }
+    } finally {
+      setSavingTheme(false);
+    }
+  };
+
+  const handleRemoveProfileAvatar = async () => {
+    if (removingAvatar) return;
+    setRemovingAvatar(true);
+    setAvatarNotice(null);
+    try {
+      const res = await fetch("/api/user/avatar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ remove: true }),
+      });
+      if (res.ok) {
+        setAvatarRemovedOverride(true);
+        setAvatarNotice("Profile photo removed and reverted to default avatar.");
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setAvatarNotice(err.error || "Could not remove profile photo.");
+      }
+    } catch {
+      setAvatarNotice("Network error while removing profile photo.");
+    } finally {
+      setRemovingAvatar(false);
     }
   };
 
@@ -2523,17 +2990,31 @@ function MessengerWorkspaceInner({
     [conversations]
   );
 
+  const declinedConversations = useMemo(
+    () => conversations.filter((c) => c.requestStatus === "declined"),
+    [conversations]
+  );
+
+  const archivedConversations = useMemo(
+    () =>
+      conversations.filter(
+        (c) => Boolean(c.isArchived) && c.requestStatus !== "declined"
+      ),
+    [conversations]
+  );
+
   const filteredConversations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return conversations.filter((c) => {
       if (c.requestStatus === "declined") return false;
       if (leftTab === "team") {
-        if (!c.isWorkspaceChannel) return false;
+        if (c.isArchived || !c.isWorkspaceChannel) return false;
       } else if (leftTab === "requests") {
-        if (c.requestStatus !== "pending") return false;
+        if (c.isArchived || c.requestStatus !== "pending") return false;
       } else if (leftTab === "groups") {
-        if (c.type !== "group") return false;
+        if (c.isArchived || c.type !== "group") return false;
       } else if (leftTab === "all") {
+        if (c.isArchived) return false;
         if (c.requestStatus === "pending" && c.id !== selectedId) return false;
       }
 
@@ -2546,6 +3027,54 @@ function MessengerWorkspaceInner({
       );
     });
   }, [conversations, leftTab, searchQuery, selectedId]);
+
+  const activeThemeSpec = useMemo(() => {
+    const t = selectedConversation?.theme;
+    if (!t || t.preset === "default") {
+      return {
+        accentColor: undefined as string | undefined,
+        bgGradient: undefined as string | undefined,
+        bgPattern: (t?.bgPattern || "dots") as "dots" | "grid" | "none",
+      };
+    }
+    if (t.preset !== "custom" && CHAT_THEME_PRESETS[t.preset]) {
+      const p = CHAT_THEME_PRESETS[t.preset];
+      return {
+        accentColor: t.accentColor || p.accentColor || undefined,
+        bgGradient: t.bgGradient || p.bgGradient || undefined,
+        bgPattern: t.bgPattern || p.bgPattern,
+      };
+    }
+    return {
+      accentColor: t.accentColor || undefined,
+      bgGradient: t.bgGradient || undefined,
+      bgPattern: (t.bgPattern || "dots") as "dots" | "grid" | "none",
+    };
+  }, [selectedConversation?.theme]);
+
+  const lastSeenMessageByPeer = useMemo(() => {
+    const map = new Map<string, CommConversationParticipant[]>();
+    if (!selectedConversation || messages.length === 0) return map;
+    const peers = selectedConversation.participants.filter(
+      (p) => p.userId !== currentUser.id
+    );
+    for (const peer of peers) {
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const m = messages[i];
+        if (
+          m.senderId === currentUser.id &&
+          !m.isDeleted &&
+          m.readBy.some((r) => r.userId === peer.userId)
+        ) {
+          const list = map.get(m.id) || [];
+          list.push(peer);
+          map.set(m.id, list);
+          break;
+        }
+      }
+    }
+    return map;
+  }, [messages, selectedConversation, currentUser.id]);
 
   const myParticipant = selectedConversation?.participants.find(
     (p) => p.userId === currentUser.id
@@ -2654,8 +3183,8 @@ function MessengerWorkspaceInner({
     <div className="flex h-full w-full overflow-hidden bg-stitch-surface">
       {/* LEFT SIDEBAR: ALL / TEAM / REQUESTS / GROUPS / CALLS */}
       <aside
-        className={`flex w-full shrink-0 flex-col border-r border-outline-variant/40 bg-surface-container-low md:w-80 lg:w-96 ${
-          mobileShowThread ? "hidden md:flex" : "flex"
+        className={`flex w-full shrink-0 flex-col border-r border-outline-variant/40 bg-surface-container-low xl:w-80 2xl:w-96 ${
+          mobileShowThread ? "hidden xl:flex" : "flex"
         }`}
       >
         {/* Top Toolbar */}
@@ -2737,7 +3266,7 @@ function MessengerWorkspaceInner({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search people, teams, groups..."
-              className="w-full rounded-xl border border-outline-variant/60 bg-surface-container py-2 pl-9 pr-3 text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
+              className="w-full rounded-xl border border-outline-variant/60 bg-surface-container py-2 pl-9 pr-3 text-[16px] sm:text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
             />
           </div>
 
@@ -2786,6 +3315,7 @@ function MessengerWorkspaceInner({
                 type="button"
                 onClick={() => {
                   if (tab.id === "calls") setLoadingCalls(true);
+                  if (tab.id === "requests") void loadBlockedUsers();
                   setLeftTab(tab.id);
                 }}
                 className={`relative flex items-center justify-center gap-0.5 rounded-lg py-1.5 text-[11px] font-semibold transition ${
@@ -2828,7 +3358,7 @@ function MessengerWorkspaceInner({
                     value={joinCodeInput}
                     onChange={(e) => setJoinCodeInput(e.target.value)}
                     placeholder="e.g. mgo-a1b2-c3d4"
-                    className="min-w-0 flex-1 rounded-xl border border-outline-variant/60 bg-stitch-surface px-3 py-1.5 text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
+                    className="min-w-0 flex-1 rounded-xl border border-outline-variant/60 bg-stitch-surface px-3 py-1.5 text-[16px] sm:text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
                   />
                   <button
                     type="submit"
@@ -2961,22 +3491,304 @@ function MessengerWorkspaceInner({
                 </div>
               )}
             </div>
-          ) : filteredConversations.length === 0 ? (
+          ) : leftTab === "requests" ? (
+            <div className="space-y-2 p-1">
+              {/* Sub-filter Pills: Pending / Rejected / Blocked */}
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-container p-1 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setRequestSubTab("pending")}
+                  className={`flex items-center justify-center gap-1 rounded-lg py-1.5 transition ${
+                    requestSubTab === "pending"
+                      ? "bg-stitch-primary text-on-primary shadow-xs"
+                      : "text-on-surface-variant hover:text-on-surface"
+                  }`}
+                >
+                  <span>Pending</span>
+                  {pendingRequestCount > 0 && (
+                    <span className="rounded-full bg-amber-500 px-1.5 text-[9px] font-bold text-white">
+                      {pendingRequestCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRequestSubTab("declined")}
+                  className={`flex items-center justify-center gap-1 rounded-lg py-1.5 transition ${
+                    requestSubTab === "declined"
+                      ? "bg-stitch-primary text-on-primary shadow-xs"
+                      : "text-on-surface-variant hover:text-on-surface"
+                  }`}
+                >
+                  <span>Rejected</span>
+                  {declinedConversations.length > 0 && (
+                    <span className="rounded-full bg-surface-container-highest px-1.5 text-[9px] font-bold text-on-surface">
+                      {declinedConversations.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRequestSubTab("blocked");
+                    void loadBlockedUsers();
+                  }}
+                  className={`flex items-center justify-center gap-1 rounded-lg py-1.5 transition ${
+                    requestSubTab === "blocked"
+                      ? "bg-stitch-primary text-on-primary shadow-xs"
+                      : "text-on-surface-variant hover:text-on-surface"
+                  }`}
+                >
+                  <span>Blocked</span>
+                  {blockedUsers.length > 0 && (
+                    <span className="rounded-full bg-error-container px-1.5 text-[9px] font-bold text-on-error-container">
+                      {blockedUsers.length}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {requestSubTab === "blocked" ? (
+                <div className="space-y-2">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-on-surface-variant" />
+                    <input
+                      type="search"
+                      value={blockedSearchQuery}
+                      onChange={(e) => setBlockedSearchQuery(e.target.value)}
+                      placeholder="Search blocked users..."
+                      className="w-full rounded-xl border border-outline-variant/60 bg-surface-container py-1.5 pl-8 pr-3 text-[16px] sm:text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
+                    />
+                  </div>
+                  {(() => {
+                    const bq = blockedSearchQuery.trim().toLowerCase();
+                    const list = bq
+                      ? blockedUsers.filter(
+                          (bu) =>
+                            bu.name.toLowerCase().includes(bq) ||
+                            bu.email.toLowerCase().includes(bq)
+                        )
+                      : blockedUsers;
+                    if (list.length === 0) {
+                      return (
+                        <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
+                          <ShieldOff className="mb-2 h-7 w-7 text-on-surface-variant/60" />
+                          <p className="text-xs font-semibold text-on-surface">
+                            {blockedUsers.length === 0
+                              ? "No blocked users"
+                              : "No blocked users match your search"}
+                          </p>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="space-y-1.5">
+                        {list.map((bu) => (
+                          <div
+                            key={bu.id}
+                            className="flex items-center justify-between gap-2 rounded-2xl border border-outline-variant/40 bg-surface-container px-3 py-2.5 text-xs"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <CommAvatar
+                                name={bu.name}
+                                userId={bu.id}
+                                avatarUrl={bu.avatarUrl}
+                                size="sm"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate font-semibold text-on-surface">
+                                  {bu.name}
+                                </p>
+                                <p className="truncate text-[11px] text-on-surface-variant">
+                                  {bu.email}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void handleBlockOrUnblockPeer(bu.id, false)}
+                              className="shrink-0 rounded-xl bg-stitch-primary px-3 py-1.5 text-[11px] font-semibold text-on-primary hover:opacity-90"
+                            >
+                              Unblock
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
+              ) : requestSubTab === "declined" ? (
+                (() => {
+                  const rq = searchQuery.trim().toLowerCase();
+                  const list = rq
+                    ? declinedConversations.filter(
+                        (c) =>
+                          c.name.toLowerCase().includes(rq) ||
+                          c.participants.some((p) => p.name.toLowerCase().includes(rq))
+                      )
+                    : declinedConversations;
+                  if (list.length === 0) {
+                    return (
+                      <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
+                        <Ban className="mb-2 h-7 w-7 text-on-surface-variant/60" />
+                        <p className="text-xs font-semibold text-on-surface">
+                          No rejected requests
+                        </p>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="space-y-1.5">
+                      {list.map((conv) => {
+                        const peer = conv.participants.find(
+                          (p) => p.userId !== currentUser.id
+                        );
+                        return (
+                          <div
+                            key={conv.id}
+                            className="flex items-center justify-between gap-2 rounded-2xl border border-outline-variant/40 bg-surface-container px-3 py-2.5 text-xs"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <CommAvatar
+                                name={conv.name}
+                                userId={peer?.userId || conv.id}
+                                avatarUrl={peer?.avatarUrl}
+                                size="sm"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate font-semibold text-on-surface">
+                                  {conv.name}
+                                </p>
+                                <p className="truncate text-[11px] text-on-surface-variant">
+                                  {conv.lastMessage?.text || "Declined message request"}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleRespondToRequest(conv.id, "accept")
+                                }
+                                className="rounded-xl bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                              >
+                                Accept
+                              </button>
+                              {peer && !conv.isBlockedByMe && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleBlockOrUnblockPeer(peer.userId, true)
+                                  }
+                                  className="rounded-xl border border-error/40 px-2 py-1 text-[11px] font-semibold text-error hover:bg-error-container/50"
+                                >
+                                  Block
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()
+              ) : filteredConversations.length === 0 ? (
+                <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
+                  <MessageSquare className="mb-2 h-7 w-7 text-on-surface-variant/60" />
+                  <p className="text-xs font-semibold text-on-surface">
+                    No pending requests
+                  </p>
+                  <p className="mt-1 text-[11px] text-on-surface-variant">
+                    New direct message requests appear here before entering your inbox.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {filteredConversations.map((conv) => {
+                    const peer = conv.participants.find(
+                      (p) => p.userId !== currentUser.id
+                    );
+                    const isIncoming = conv.requestedBy !== currentUser.id;
+                    return (
+                      <div
+                        key={conv.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          setSelectedId(conv.id);
+                          setMobileShowThread(true);
+                        }}
+                        onKeyDown={(ev) => {
+                          if (ev.key === "Enter" || ev.key === " ") {
+                            ev.preventDefault();
+                            setSelectedId(conv.id);
+                            setMobileShowThread(true);
+                          }
+                        }}
+                        className={`flex cursor-pointer items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 text-xs transition ${
+                          conv.id === selectedId
+                            ? "border-stitch-primary/40 bg-primary-container/60"
+                            : "border-outline-variant/40 bg-surface-container hover:bg-surface-container-high"
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <CommAvatar
+                            name={conv.name}
+                            userId={peer?.userId || conv.id}
+                            avatarUrl={peer?.avatarUrl}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-on-surface">
+                              {conv.name}
+                            </p>
+                            <p className="truncate text-[11px] text-amber-500">
+                              {isIncoming ? "Incoming request" : "Sent · awaiting reply"}
+                            </p>
+                          </div>
+                        </div>
+                        {isIncoming && (
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                void handleRespondToRequest(conv.id, "accept");
+                              }}
+                              className="rounded-xl bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                            >
+                              Accept
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                void handleRespondToRequest(conv.id, "decline");
+                              }}
+                              className="rounded-xl border border-outline-variant/60 px-2 py-1 text-[11px] font-semibold text-on-surface hover:bg-surface-container-highest"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : filteredConversations.length === 0 && archivedConversations.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
               <MessageSquare className="mb-2 h-8 w-8 text-on-surface-variant/60" />
               <p className="text-sm font-medium text-on-surface">
-                {leftTab === "requests"
-                  ? "No pending requests"
-                  : leftTab === "team"
-                    ? "No team workspace channels"
-                    : "No conversations found"}
+                {leftTab === "team"
+                  ? "No team workspace channels"
+                  : "No conversations found"}
               </p>
               <p className="mt-1 text-xs text-on-surface-variant">
-                {leftTab === "requests"
-                  ? "New direct message requests from people outside your active chats appear here."
-                  : leftTab === "team"
-                    ? "Workspace channels automatically sync with your team workspaces."
-                    : "Send a chat request, create a group, or start a Meet."}
+                {leftTab === "team"
+                  ? "Workspace channels automatically sync with your team workspaces."
+                  : "Send a chat request, create a group, or start a Meet."}
               </p>
             </div>
           ) : (
@@ -3001,8 +3813,38 @@ function MessengerWorkspaceInner({
                     role="button"
                     tabIndex={0}
                     onClick={() => {
+                      setRowMenuConvId(null);
                       setSelectedId(conv.id);
                       setMobileShowThread(true);
+                    }}
+                    onTouchStart={() => {
+                      if (rowLongPressTimerRef.current !== null) {
+                        window.clearTimeout(rowLongPressTimerRef.current);
+                      }
+                      rowLongPressTimerRef.current = window.setTimeout(() => {
+                        if (typeof navigator !== "undefined" && navigator.vibrate) {
+                          navigator.vibrate(15);
+                        }
+                        setRowMenuConvId(conv.id);
+                      }, 440);
+                    }}
+                    onTouchMove={() => {
+                      if (rowLongPressTimerRef.current !== null) {
+                        window.clearTimeout(rowLongPressTimerRef.current);
+                        rowLongPressTimerRef.current = null;
+                      }
+                    }}
+                    onTouchEnd={() => {
+                      if (rowLongPressTimerRef.current !== null) {
+                        window.clearTimeout(rowLongPressTimerRef.current);
+                        rowLongPressTimerRef.current = null;
+                      }
+                    }}
+                    onTouchCancel={() => {
+                      if (rowLongPressTimerRef.current !== null) {
+                        window.clearTimeout(rowLongPressTimerRef.current);
+                        rowLongPressTimerRef.current = null;
+                      }
                     }}
                     onKeyDown={(ev) => {
                       if (ev.key === "Enter" || ev.key === " ") {
@@ -3011,7 +3853,7 @@ function MessengerWorkspaceInner({
                         setMobileShowThread(true);
                       }
                     }}
-                    className={`flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition ${
+                    className={`group relative flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition ${
                       isSelected
                         ? "bg-primary-container/60 text-on-surface"
                         : "text-on-surface hover:bg-surface-container"
@@ -3032,6 +3874,11 @@ function MessengerWorkspaceInner({
                           <span className="truncate text-sm font-semibold text-on-surface">
                             {conv.name}
                           </span>
+                          {conv.isEncrypted && (
+                            <span title="E2EE Enabled" className="inline-flex shrink-0">
+                              <Lock className="h-3 w-3 text-emerald-500" />
+                            </span>
+                          )}
                           {conv.isWorkspaceChannel && (
                             <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-primary-container px-1.5 py-0.5 text-[9px] font-bold text-on-primary-container">
                               <Building2 className="h-2.5 w-2.5" />
@@ -3119,12 +3966,183 @@ function MessengerWorkspaceInner({
                               {conv.unreadCount}
                             </span>
                           )}
+                          <button
+                            type="button"
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              setRowMenuConvId((cur) =>
+                                cur === conv.id ? null : conv.id
+                              );
+                            }}
+                            aria-label="Conversation quick menu"
+                            className="hidden md:flex h-6 w-6 items-center justify-center rounded-full text-on-surface-variant opacity-0 transition group-hover:opacity-100 hover:bg-surface-container-highest"
+                          >
+                            <MoreVertical className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       </div>
                     </div>
+
+                    {/* Hover / Long-Press Quick Action Popover */}
+                    {rowMenuConvId === conv.id && (
+                      <div
+                        onClick={(ev) => ev.stopPropagation()}
+                        onMouseDown={(ev) => ev.stopPropagation()}
+                        className="absolute right-3 top-12 z-30 w-44 rounded-2xl border border-outline-variant/60 bg-surface-container-high p-1 text-xs text-on-surface shadow-2xl"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRowMenuConvId(null);
+                            void handleTogglePinOrMute(conv, {
+                              pinned: !myEntry?.pinned,
+                            });
+                          }}
+                          className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left hover:bg-surface-container-highest"
+                        >
+                          {myEntry?.pinned ? (
+                            <PinOff className="h-3.5 w-3.5" />
+                          ) : (
+                            <Pin className="h-3.5 w-3.5" />
+                          )}
+                          <span>{myEntry?.pinned ? "Unpin" : "Pin"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRowMenuConvId(null);
+                            void handleTogglePinOrMute(conv, {
+                              muted: !myEntry?.muted,
+                            });
+                          }}
+                          className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left hover:bg-surface-container-highest"
+                        >
+                          {myEntry?.muted ? (
+                            <Bell className="h-3.5 w-3.5" />
+                          ) : (
+                            <BellOff className="h-3.5 w-3.5" />
+                          )}
+                          <span>{myEntry?.muted ? "Unmute" : "Mute"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRowMenuConvId(null);
+                            void handleTogglePinOrMute(conv, { archived: true });
+                          }}
+                          className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left hover:bg-surface-container-highest"
+                        >
+                          <Archive className="h-3.5 w-3.5" />
+                          <span>Archive Chat</span>
+                        </button>
+                        {conv.type === "direct" && peer && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRowMenuConvId(null);
+                              void handleBlockOrUnblockPeer(
+                                peer.userId,
+                                !conv.isBlockedByMe
+                              );
+                            }}
+                            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-error hover:bg-surface-container-highest"
+                          >
+                            <Ban className="h-3.5 w-3.5" />
+                            <span>
+                              {conv.isBlockedByMe ? "Unblock User" : "Block User"}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
+
+              {/* Collapsible Archived Chats Section */}
+              {archivedConversations.length > 0 && leftTab === "all" && (
+                <div className="mt-3 border-t border-outline-variant/30 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowArchived((v) => !v)}
+                    className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Archive className="h-3.5 w-3.5" />
+                      <span>Archived ({archivedConversations.length})</span>
+                    </span>
+                    <span className="text-[10px]">
+                      {showArchived ? "Hide" : "Show"}
+                    </span>
+                  </button>
+
+                  {showArchived && (
+                    <div className="mt-1 space-y-1">
+                      {archivedConversations.map((aconv) => {
+                        const aPeer =
+                          aconv.type === "direct"
+                            ? aconv.participants.find((p) => p.userId !== currentUser.id)
+                            : undefined;
+                        return (
+                          <div
+                            key={aconv.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              setSelectedId(aconv.id);
+                              setMobileShowThread(true);
+                            }}
+                            onKeyDown={(ev) => {
+                              if (ev.key === "Enter" || ev.key === " ") {
+                                ev.preventDefault();
+                                setSelectedId(aconv.id);
+                                setMobileShowThread(true);
+                              }
+                            }}
+                            className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left text-xs transition ${
+                              aconv.id === selectedId
+                                ? "bg-primary-container/60"
+                                : "hover:bg-surface-container"
+                            }`}
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <CommAvatar
+                                name={aconv.name}
+                                userId={aPeer?.userId || aconv.id}
+                                avatarUrl={aPeer?.avatarUrl}
+                                isGroup={aconv.type === "group"}
+                                size="sm"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate font-semibold text-on-surface">
+                                  {aconv.name}
+                                </p>
+                                <p className="truncate text-[11px] text-on-surface-variant">
+                                  {aconv.lastMessage?.text || "Archived chat"}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                void handleTogglePinOrMute(aconv, {
+                                  archived: false,
+                                });
+                              }}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-outline-variant/60 bg-surface-container px-2 py-1 text-[10px] font-semibold text-on-surface hover:bg-surface-container-highest"
+                              title="Unarchive chat"
+                            >
+                              <ArchiveRestore className="h-3 w-3" />
+                              <span>Unarchive</span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -3133,7 +4151,7 @@ function MessengerWorkspaceInner({
       {/* RIGHT THREAD PANE */}
       <section
         className={`relative flex min-w-0 flex-1 flex-col bg-stitch-surface ${
-          mobileShowThread ? "flex" : "hidden md:flex"
+          mobileShowThread ? "flex" : "hidden xl:flex"
         }`}
       >
         {!selectedConversation ? (
@@ -3187,7 +4205,7 @@ function MessengerWorkspaceInner({
                 <button
                   type="button"
                   onClick={() => setMobileShowThread(false)}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-on-surface hover:bg-surface-container md:hidden"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-on-surface hover:bg-surface-container xl:hidden"
                   aria-label="Back to conversations"
                 >
                   <ArrowLeft className="h-4 w-4" />
@@ -3203,7 +4221,7 @@ function MessengerWorkspaceInner({
                 />
 
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <h2 className="truncate text-sm font-semibold text-on-surface md:text-base">
                       {selectedConversation.name}
                     </h2>
@@ -3211,6 +4229,32 @@ function MessengerWorkspaceInner({
                       <span className="hidden items-center gap-1 rounded-full bg-primary-container px-2 py-0.5 text-[10px] font-semibold text-on-primary-container sm:inline-flex">
                         <Building2 className="h-2.5 w-2.5" />
                         <span>{selectedConversation.workspaceName || "Team"}</span>
+                      </span>
+                    )}
+                    {selectedConversation.isEncrypted && (
+                      <span
+                        title={
+                          e2eeFingerprint
+                            ? `End-to-End Encrypted · Safety Code: ${e2eeFingerprint}`
+                            : "End-to-End Encrypted"
+                        }
+                        className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-500"
+                      >
+                        <Lock className="h-2.5 w-2.5" />
+                        <span>E2EE</span>
+                      </span>
+                    )}
+                    {Boolean(selectedConversation.disappearingSeconds) && (
+                      <span
+                        title="Auto-deleting disappearing messages"
+                        className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-500"
+                      >
+                        <Timer className="h-2.5 w-2.5" />
+                        <span>
+                          {selectedConversation.disappearingSeconds === 86400
+                            ? "24h"
+                            : "7d"}
+                        </span>
                       </span>
                     )}
                   </div>
@@ -3384,6 +4428,114 @@ function MessengerWorkspaceInner({
                       >
                         <Briefcase className="h-4 w-4 text-stitch-primary" />
                         <span>Start Professional Meeting</span>
+                      </button>
+
+                      <div className="my-1 border-t border-outline-variant/40" />
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setHeaderMenuOpen(false);
+                          openThemeCustomizer(selectedConversation);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-surface-container-highest"
+                      >
+                        <Palette className="h-4 w-4 text-stitch-primary" />
+                        <span>Chat Theme & Wallpaper</span>
+                      </button>
+
+                      {/* Disappearing Messages Quick Selector */}
+                      <div className="rounded-xl px-3 py-2">
+                        <div className="mb-1.5 flex items-center gap-2 text-[11px] font-semibold text-on-surface-variant">
+                          <Timer className="h-3.5 w-3.5" />
+                          <span>Disappearing Messages</span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1 rounded-lg bg-surface-container p-0.5 text-[10px] font-semibold">
+                          {(
+                            [
+                              { val: 0, label: "Off" },
+                              { val: 86400, label: "24h" },
+                              { val: 604800, label: "7d" },
+                            ] as const
+                          ).map((opt) => {
+                            const active =
+                              (selectedConversation.disappearingSeconds || 0) === opt.val;
+                            return (
+                              <button
+                                key={opt.val}
+                                type="button"
+                                onClick={() => {
+                                  setHeaderMenuOpen(false);
+                                  void handleUpdateConversationPrivacy(
+                                    selectedConversation.id,
+                                    { disappearingSeconds: opt.val }
+                                  );
+                                }}
+                                className={`rounded-md py-1 transition ${
+                                  active
+                                    ? "bg-stitch-primary text-on-primary"
+                                    : "text-on-surface-variant hover:text-on-surface"
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {selectedConversation.type === "direct" && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setHeaderMenuOpen(false);
+                            void handleUpdateConversationPrivacy(
+                              selectedConversation.id,
+                              { isEncrypted: !selectedConversation.isEncrypted }
+                            );
+                          }}
+                          className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-surface-container-highest"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <Lock
+                              className={`h-4 w-4 ${
+                                selectedConversation.isEncrypted
+                                  ? "text-emerald-500"
+                                  : "text-on-surface-variant"
+                              }`}
+                            />
+                            <span>
+                              {selectedConversation.isEncrypted
+                                ? "Disable E2EE Secret Chat"
+                                : "Enable E2EE Secret Chat"}
+                            </span>
+                          </span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setHeaderMenuOpen(false);
+                          void handleTogglePinOrMute(selectedConversation, {
+                            archived: !selectedConversation.isArchived,
+                          });
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-surface-container-highest"
+                      >
+                        {selectedConversation.isArchived ? (
+                          <ArchiveRestore className="h-4 w-4 text-on-surface-variant" />
+                        ) : (
+                          <Archive className="h-4 w-4 text-on-surface-variant" />
+                        )}
+                        <span>
+                          {selectedConversation.isArchived
+                            ? "Unarchive Chat"
+                            : "Archive Chat"}
+                        </span>
                       </button>
 
                       <div className="my-1 border-t border-outline-variant/40" />
@@ -3591,7 +4743,7 @@ function MessengerWorkspaceInner({
                       value={threadSearchQuery}
                       onChange={(e) => setThreadSearchQuery(e.target.value)}
                       placeholder="Search messages or filenames in this conversation..."
-                      className="w-full rounded-xl border border-outline-variant/60 bg-surface-container py-1.5 pl-8 pr-3 text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
+                      className="w-full rounded-xl border border-outline-variant/60 bg-surface-container py-1.5 pl-8 pr-3 text-[16px] sm:text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
                     />
                   </div>
                   <button
@@ -3751,41 +4903,86 @@ function MessengerWorkspaceInner({
                 </div>
               )}
 
-            {/* Message Thread with Subtle Theme-Adaptive SVG Wallpaper */}
-            <div className="relative flex min-h-0 flex-1 overflow-hidden">
-              <svg
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-full w-full text-on-surface opacity-[0.04]"
-              >
-                <defs>
-                  <pattern
-                    id="comm-chat-wallpaper"
-                    width="40"
-                    height="40"
-                    patternUnits="userSpaceOnUse"
-                  >
-                    <circle cx="8" cy="8" r="1.5" fill="currentColor" />
-                    <circle cx="28" cy="28" r="1.5" fill="currentColor" />
-                    <path
-                      d="M27 7l3 3-3 3-3-3z"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1"
-                    />
-                    <path
-                      d="M8 26v4M6 28h4"
-                      stroke="currentColor"
-                      strokeWidth="1"
-                      strokeLinecap="round"
-                    />
-                  </pattern>
-                </defs>
-                <rect width="100%" height="100%" fill="url(#comm-chat-wallpaper)" />
-              </svg>
+            {/* Message Thread with Theme Wallpaper & Auto Scroll-to-Top Pagination */}
+            <div
+              style={
+                activeThemeSpec.bgGradient
+                  ? { backgroundImage: activeThemeSpec.bgGradient }
+                  : undefined
+              }
+              className="relative flex min-h-0 flex-1 overflow-hidden"
+            >
+              {activeThemeSpec.bgPattern !== "none" && (
+                <svg
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full text-on-surface opacity-[0.04]"
+                >
+                  <defs>
+                    {activeThemeSpec.bgPattern === "grid" ? (
+                      <pattern
+                        id="comm-chat-wallpaper-grid"
+                        width="32"
+                        height="32"
+                        patternUnits="userSpaceOnUse"
+                      >
+                        <path
+                          d="M 32 0 L 0 0 0 32"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1"
+                        />
+                      </pattern>
+                    ) : (
+                      <pattern
+                        id="comm-chat-wallpaper"
+                        width="40"
+                        height="40"
+                        patternUnits="userSpaceOnUse"
+                      >
+                        <circle cx="8" cy="8" r="1.5" fill="currentColor" />
+                        <circle cx="28" cy="28" r="1.5" fill="currentColor" />
+                        <path
+                          d="M27 7l3 3-3 3-3-3z"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1"
+                        />
+                        <path
+                          d="M8 26v4M6 28h4"
+                          stroke="currentColor"
+                          strokeWidth="1"
+                          strokeLinecap="round"
+                        />
+                      </pattern>
+                    )}
+                  </defs>
+                  <rect
+                    width="100%"
+                    height="100%"
+                    fill={
+                      activeThemeSpec.bgPattern === "grid"
+                        ? "url(#comm-chat-wallpaper-grid)"
+                        : "url(#comm-chat-wallpaper)"
+                    }
+                  />
+                </svg>
+              )}
 
               <div
                 ref={scrollContainerRef}
-                className="relative z-10 flex-1 overflow-y-auto px-4 py-4"
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  if (
+                    initialScrollDoneRef.current &&
+                    el.scrollTop < 120 &&
+                    hasMoreMessages &&
+                    !loadingOlder &&
+                    !loadingOlderLockRef.current
+                  ) {
+                    void handleLoadOlderMessages();
+                  }
+                }}
+                className="relative z-10 flex-1 overflow-y-auto px-3 py-4 sm:px-4"
               >
                 {hasMoreMessages && (
                   <div className="mb-3 flex justify-center">
@@ -3832,6 +5029,9 @@ function MessengerWorkspaceInner({
                       <MemoMessageBubble
                         key={msg.id}
                         msg={msg}
+                        decryptedText={decryptedContentMap[msg.id]}
+                        seenByPeers={lastSeenMessageByPeer.get(msg.id) || []}
+                        themeAccentColor={activeThemeSpec.accentColor}
                         showDay={showDay}
                         isMine={isMine}
                         isGroup={selectedConversation.type === "group"}
@@ -4345,7 +5545,7 @@ function MessengerWorkspaceInner({
                           ? "Write intro message..."
                           : "Write a message..."
                     }
-                    className="min-h-[36px] max-h-[132px] min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] sm:text-sm leading-5 text-on-surface placeholder:text-on-surface-variant focus:outline-none"
+                    className="min-h-[36px] max-h-[132px] min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-[16px] sm:text-sm leading-5 text-on-surface placeholder:text-on-surface-variant focus:outline-none"
                   />
 
                   {!editingMessage &&
@@ -4443,7 +5643,7 @@ function MessengerWorkspaceInner({
             value={userSearch}
             onChange={(e) => setUserSearch(e.target.value)}
             placeholder="Search by name or email..."
-            className="w-full rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
+            className="w-full rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-2 text-[16px] sm:text-sm text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
           />
 
           <div className="mt-3 max-h-72 space-y-1.5 overflow-y-auto">
@@ -4451,9 +5651,9 @@ function MessengerWorkspaceInner({
               <div className="flex justify-center py-8 text-on-surface-variant">
                 <Loader2 className="h-5 w-5 animate-spin" />
               </div>
-            ) : userSearch.trim().length < 2 ? (
+            ) : userSearch.trim().length < 1 ? (
               <p className="py-6 text-center text-xs text-on-surface-variant">
-                Type at least 2 characters (name or email) to find people.
+                Type a name or email (even 1+ letters, typo-tolerant) to find people.
               </p>
             ) : userDirectory.length === 0 ? (
               <p className="py-6 text-center text-xs text-on-surface-variant">
@@ -4469,9 +5669,11 @@ function MessengerWorkspaceInner({
                       ? { label: "Request Sent", cls: "bg-amber-500/15 text-amber-500" }
                       : u.connectionStatus === "pending_received"
                         ? { label: "Respond", cls: "bg-stitch-primary/15 text-stitch-primary" }
-                        : u.connectionStatus === "blocked"
-                          ? { label: "Blocked", cls: "bg-error-container text-on-error-container" }
-                          : { label: "Send Request", cls: "bg-primary-container/60 text-on-primary-container" };
+                        : u.connectionStatus === "declined"
+                          ? { label: "Rejected", cls: "bg-surface-container-highest text-on-surface-variant" }
+                          : u.connectionStatus === "blocked"
+                            ? { label: "Blocked", cls: "bg-error-container text-on-error-container" }
+                            : { label: "Send Request", cls: "bg-primary-container/60 text-on-primary-container" };
 
                 return (
                   <button
@@ -4563,9 +5765,9 @@ function MessengerWorkspaceInner({
               className="mb-2 w-full rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-1.5 text-xs text-on-surface"
             />
             <div className="max-h-52 space-y-1 overflow-y-auto">
-              {userSearch.trim().length < 2 ? (
+              {userSearch.trim().length < 1 ? (
                 <p className="py-4 text-center text-xs text-on-surface-variant">
-                  Type at least 2 characters to search people to add.
+                  Type a name or email to search people to add.
                 </p>
               ) : loadingUsers ? (
                 <div className="flex justify-center py-4 text-on-surface-variant">
@@ -4956,9 +6158,9 @@ function MessengerWorkspaceInner({
                   />
                 </div>
                 <div className="max-h-32 space-y-1 overflow-y-auto">
-                  {addMemberSearch.trim().length < 2 ? (
+                  {addMemberSearch.trim().length < 1 ? (
                     <p className="py-3 text-center text-[11px] text-on-surface-variant">
-                      Type at least 2 characters to search users to add.
+                      Type a name or email to search users to add.
                     </p>
                   ) : loadingUsers ? (
                     <div className="flex justify-center py-3 text-on-surface-variant">
@@ -5073,7 +6275,65 @@ function MessengerWorkspaceInner({
               </span>
             </div>
 
+            {/* E2EE Safety & Verification Card */}
+            <div className="rounded-2xl border border-outline-variant/40 bg-surface-container p-3.5 text-xs space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 font-semibold text-on-surface">
+                  <Lock
+                    className={`h-3.5 w-3.5 ${
+                      selectedConversation.isEncrypted
+                        ? "text-emerald-500"
+                        : "text-on-surface-variant"
+                    }`}
+                  />
+                  <span>End-to-End Secret Chat</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleUpdateConversationPrivacy(selectedConversation.id, {
+                      isEncrypted: !selectedConversation.isEncrypted,
+                    })
+                  }
+                  className={`rounded-xl px-2.5 py-1 text-[11px] font-semibold transition ${
+                    selectedConversation.isEncrypted
+                      ? "bg-emerald-600 text-white"
+                      : "border border-outline-variant/60 bg-surface-container-high text-on-surface"
+                  }`}
+                >
+                  {selectedConversation.isEncrypted ? "Enabled" : "Enable"}
+                </button>
+              </div>
+              {e2eeFingerprint ? (
+                <div className="rounded-xl bg-surface-container-high px-3 py-2">
+                  <p className="flex items-center gap-1 text-[10px] font-semibold text-emerald-500">
+                    <CheckCircle2 className="h-3 w-3" />
+                    <span>Safety Number (Verify with {directPeer.name})</span>
+                  </p>
+                  <p className="mt-1 font-mono text-[11px] tracking-wider text-on-surface">
+                    {e2eeFingerprint}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-[11px] text-on-surface-variant">
+                  Peer will register their E2EE key automatically when they next open Messages.
+                </p>
+              )}
+            </div>
+
             <div className="space-y-2 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setContactInfoOpen(false);
+                  openThemeCustomizer(selectedConversation);
+                }}
+                className="flex w-full items-center justify-between rounded-2xl border border-outline-variant/40 bg-surface-container px-4 py-2.5 font-medium text-on-surface hover:bg-surface-container-highest"
+              >
+                <span>Chat Theme & Wallpaper</span>
+                <Palette className="h-4 w-4 text-stitch-primary" />
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -5250,6 +6510,52 @@ function MessengerWorkspaceInner({
             >
               <X className="h-4 w-4" />
             </button>
+          </div>
+
+          {/* Profile Photo Management (Remove custom photo cleanly) */}
+          <div className="rounded-2xl border border-outline-variant/40 bg-surface-container p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <CommAvatar
+                  name={currentUser.name}
+                  userId={currentUser.id}
+                  avatarUrl={
+                    avatarRemovedOverride ? undefined : currentUser.avatarUrl
+                  }
+                  size="md"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-on-surface">
+                    {currentUser.name}
+                  </p>
+                  <p className="truncate text-[11px] text-on-surface-variant">
+                    Displayed in chats, groups & calls
+                  </p>
+                </div>
+              </div>
+              {!avatarRemovedOverride &&
+                currentUser.avatarUrl &&
+                !currentUser.avatarUrl.startsWith("preset:") && (
+                  <button
+                    type="button"
+                    disabled={removingAvatar}
+                    onClick={() => void handleRemoveProfileAvatar()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-error/40 bg-error-container/50 px-2.5 py-1.5 text-[11px] font-semibold text-on-error-container hover:opacity-90 disabled:opacity-50"
+                  >
+                    {removingAvatar ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3 w-3" />
+                    )}
+                    <span>Remove Photo</span>
+                  </button>
+                )}
+            </div>
+            {avatarNotice && (
+              <p className="mt-2 rounded-xl bg-surface-container-high px-2.5 py-1 text-[11px] text-on-surface">
+                {avatarNotice}
+              </p>
+            )}
           </div>
 
           <div>
@@ -5429,7 +6735,7 @@ function MessengerWorkspaceInner({
                 value={blockedSearchQuery}
                 onChange={(e) => setBlockedSearchQuery(e.target.value)}
                 placeholder="Search blocked users by name or email..."
-                className="w-full rounded-xl border border-outline-variant/60 bg-surface-container py-1.5 pl-8 pr-3 text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
+                className="w-full rounded-xl border border-outline-variant/60 bg-surface-container py-1.5 pl-8 pr-3 text-[16px] sm:text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
               />
             </div>
             {blockedUsers.length === 0 ? (
@@ -5666,6 +6972,202 @@ function MessengerWorkspaceInner({
               <span>{isJoiningCall ? "Joining..." : "Join"}</span>
             </button>
           </form>
+        </div>
+      </dialog>
+
+      {/* DIALOG 7: CHAT THEME & WALLPAPER CUSTOMIZER */}
+      <dialog
+        ref={themeDialogRef}
+        aria-label="Chat Theme and Wallpaper"
+        onCancel={(e) => {
+          e.preventDefault();
+          setThemeModalOpen(false);
+        }}
+        className="m-auto w-[min(92vw,440px)] rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm overscroll-contain"
+      >
+        <div className="space-y-4 p-5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Palette className="h-4 w-4 text-stitch-primary" />
+              <h3 className="text-base font-bold text-on-surface">
+                Chat Theme & Wallpaper
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setThemeModalOpen(false)}
+              className="rounded-full p-1.5 text-on-surface-variant hover:bg-surface-container-highest"
+              aria-label="Close theme customizer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+              Curated Presets
+            </p>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              {(
+                Object.entries(CHAT_THEME_PRESETS) as Array<
+                  [
+                    Exclude<CommConversationTheme["preset"], "custom">,
+                    (typeof CHAT_THEME_PRESETS)["default"],
+                  ]
+                >
+              ).map(([presetId, preset]) => {
+                const selected = draftThemePreset === presetId;
+                return (
+                  <button
+                    key={presetId}
+                    type="button"
+                    onClick={() => {
+                      setDraftThemePreset(presetId);
+                      setDraftThemeAccent(preset.accentColor || "#2563eb");
+                      setDraftThemeUseTint(Boolean(preset.bgGradient));
+                      setDraftThemePattern(preset.bgPattern);
+                    }}
+                    className={`flex items-center gap-2.5 rounded-2xl border px-3 py-2 text-left transition ${
+                      selected
+                        ? "border-stitch-primary bg-primary-container/50"
+                        : "border-outline-variant/40 bg-surface-container hover:bg-surface-container-highest"
+                    }`}
+                  >
+                    <span
+                      className="h-5 w-5 shrink-0 rounded-full border border-outline-variant/60"
+                      style={{
+                        backgroundColor: preset.accentColor || "var(--color-primary, #38bdf8)",
+                      }}
+                    />
+                    <span className="truncate font-semibold text-on-surface">
+                      {preset.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-3 rounded-2xl border border-outline-variant/40 bg-surface-container p-3 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-on-surface">Custom Bubble Accent</span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  aria-label="Pick custom accent color"
+                  value={draftThemeAccent}
+                  onChange={(e) => {
+                    setDraftThemePreset("custom");
+                    setDraftThemeAccent(e.target.value);
+                  }}
+                  className="h-7 w-10 cursor-pointer rounded border border-outline-variant/60 bg-transparent"
+                />
+                <span className="font-mono text-[11px] text-on-surface-variant">
+                  {draftThemeAccent}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <label className="flex items-center gap-2 font-semibold text-on-surface">
+                <input
+                  type="checkbox"
+                  checked={draftThemeUseTint}
+                  onChange={(e) => {
+                    setDraftThemePreset("custom");
+                    setDraftThemeUseTint(e.target.checked);
+                  }}
+                  className="h-4 w-4 accent-stitch-primary"
+                />
+                <span>Soft Backdrop Tint</span>
+              </label>
+              {draftThemeUseTint && (
+                <input
+                  type="color"
+                  aria-label="Pick custom backdrop tint"
+                  value={draftThemeBgTint}
+                  onChange={(e) => {
+                    setDraftThemePreset("custom");
+                    setDraftThemeBgTint(e.target.value);
+                  }}
+                  className="h-7 w-10 cursor-pointer rounded border border-outline-variant/60 bg-transparent"
+                />
+              )}
+            </div>
+
+            <div>
+              <p className="mb-1.5 font-semibold text-on-surface">Wallpaper Pattern</p>
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-container-low p-1 text-[11px] font-semibold">
+                {(["dots", "grid", "none"] as const).map((pat) => (
+                  <button
+                    key={pat}
+                    type="button"
+                    onClick={() => setDraftThemePattern(pat)}
+                    className={`rounded-lg py-1 capitalize transition ${
+                      draftThemePattern === pat
+                        ? "bg-stitch-primary text-on-primary"
+                        : "text-on-surface-variant hover:text-on-surface"
+                    }`}
+                  >
+                    {pat}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <button
+              type="button"
+              disabled={savingTheme}
+              onClick={() =>
+                void handleSaveTheme({ preset: "default", bgPattern: "dots" })
+              }
+              className="rounded-xl border border-outline-variant/60 px-3 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container"
+            >
+              Reset Default
+            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setThemeModalOpen(false)}
+                className="rounded-xl border border-outline-variant/60 px-3 py-2 text-xs font-semibold text-on-surface"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingTheme}
+                onClick={() => {
+                  const presetSpec =
+                    draftThemePreset !== "custom"
+                      ? CHAT_THEME_PRESETS[draftThemePreset]
+                      : null;
+                  const customGrad = draftThemeUseTint
+                    ? `linear-gradient(160deg, ${draftThemeBgTint}28 0%, ${draftThemeAccent}18 100%)`
+                    : "";
+                  void handleSaveTheme({
+                    preset: draftThemePreset,
+                    accentColor:
+                      draftThemePreset === "default"
+                        ? ""
+                        : draftThemeAccent || presetSpec?.accentColor || "",
+                    bgGradient:
+                      draftThemePreset === "custom"
+                        ? customGrad
+                        : draftThemeUseTint
+                          ? presetSpec?.bgGradient || customGrad
+                          : "",
+                    bgPattern: draftThemePattern,
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-stitch-primary px-4 py-2 text-xs font-semibold text-on-primary disabled:opacity-50"
+              >
+                {savingTheme && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>Apply Theme</span>
+              </button>
+            </div>
+          </div>
         </div>
       </dialog>
 

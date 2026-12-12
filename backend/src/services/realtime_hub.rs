@@ -52,6 +52,15 @@ fn default_true() -> bool {
     true
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallPeerSummary {
+    pub user_id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar_url: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub struct CallRoom {
     pub call_id: String,
@@ -73,6 +82,7 @@ pub struct CallRoom {
     pub last_activity_at: i64,
     pub empty_since: Option<i64>,
     pub invited_user_ids: Vec<String>,
+    pub invited_peers: Vec<CallPeerSummary>,
     pub participants: HashMap<String, CallParticipant>,
 }
 
@@ -271,10 +281,19 @@ impl RealtimeHub {
             "calleeOnline": callee_online,
             "participants": participants,
             "invitedUserIds": room.invited_user_ids,
+            "invitedPeers": room.invited_peers,
         })
     }
 
     pub async fn gc_stale_calls(&self, db: &Db) {
+        let now_dt = now_bson();
+        let _ = db
+            .col("chatmessages")
+            .delete_many(doc! {
+                "expiresAt": { "$lte": now_dt, "$ne": Bson::Null }
+            })
+            .await;
+
         let now = Utc::now().timestamp_millis();
         let mut to_close: Vec<(String, String)> = Vec::new();
         for entry in self.active_calls.iter() {
@@ -396,19 +415,67 @@ pub fn generate_room_code() -> String {
 }
 
 pub fn get_default_avatar(seed: &str) -> String {
-    let _ = seed;
-    "preset:aurora".to_string()
+    let presets = ["aurora", "ember", "forest", "violet", "ocean", "sunset"];
+    let hash: usize = seed.bytes().fold(0usize, |acc, b| acc.wrapping_add(b as usize));
+    format!("preset:{}", presets[hash % presets.len()])
 }
 
 pub fn resolve_user_avatar_url(doc: &Document) -> String {
-    let custom_url = doc.get_str("avatarUrl").unwrap_or("").trim();
-    if !custom_url.is_empty() {
-        return custom_url.to_string();
-    }
     let pub_id = doc.get_str("avatarPublicId").unwrap_or("").trim();
     if !pub_id.is_empty() {
         return format!("/api/assets/{}", urlencoding::encode(pub_id).replace("%2F", "/"));
     }
+    let custom_url = doc.get_str("avatarUrl").unwrap_or("").trim();
+    if !custom_url.is_empty() {
+        return custom_url.to_string();
+    }
+    let oauth_img = doc.get_str("image").unwrap_or("").trim();
+    if !oauth_img.is_empty() {
+        return oauth_img.to_string();
+    }
     let seed = crate::bson_helpers::get_id_string(doc, "_id").unwrap_or_default();
     get_default_avatar(&seed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mongodb::bson::{doc, oid::ObjectId};
+
+    #[test]
+    fn resolve_user_avatar_url_prioritizes_proxy_public_id_over_raw_url() {
+        let oid = ObjectId::new();
+        let with_public_id = doc! {
+            "_id": oid,
+            "avatarPublicId": "manageo/avatars/pic_1",
+            "avatarUrl": "https://res.cloudinary.com/demo/image/authenticated/s--bad--/manageo/avatars/pic_1.png",
+            "image": "https://lh3.googleusercontent.com/oauth.png"
+        };
+        assert_eq!(
+            resolve_user_avatar_url(&with_public_id),
+            "/api/assets/manageo/avatars/pic_1"
+        );
+
+        let with_custom = doc! {
+            "_id": oid,
+            "avatarUrl": "https://cdn.example.com/me.png",
+            "image": "https://lh3.googleusercontent.com/oauth.png"
+        };
+        assert_eq!(
+            resolve_user_avatar_url(&with_custom),
+            "https://cdn.example.com/me.png"
+        );
+
+        let with_oauth = doc! {
+            "_id": oid,
+            "image": "https://lh3.googleusercontent.com/oauth.png"
+        };
+        assert_eq!(
+            resolve_user_avatar_url(&with_oauth),
+            "https://lh3.googleusercontent.com/oauth.png"
+        );
+
+        let fallback = doc! { "_id": oid };
+        assert!(resolve_user_avatar_url(&fallback).starts_with("preset:"));
+    }
 }

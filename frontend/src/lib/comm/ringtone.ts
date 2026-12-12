@@ -66,12 +66,13 @@ const STORAGE_KEY = "manageo_comm_settings";
 
 const DEFAULT_CONFIG: RingtoneRuntimeConfig = {
   ringtone: "manageo_chime",
-  ringtoneVolume: 0.8,
+  ringtoneVolume: 1.0,
   muteMessageChime: false,
 };
 
 class CommRingtoneManager {
   private audioCtx: AudioContext | null = null;
+  private masterCompressor: DynamicsCompressorNode | null = null;
   private customAudioEl: HTMLAudioElement | null = null;
   private loopTimer: number | null = null;
   private previewTimer: number | null = null;
@@ -218,35 +219,67 @@ class CommRingtoneManager {
     }
   }
 
+  private getDestinationNode(ctx: AudioContext): AudioNode {
+    if (!this.masterCompressor || this.masterCompressor.context !== ctx) {
+      try {
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.setValueAtTime(-14, ctx.currentTime);
+        comp.knee.setValueAtTime(18, ctx.currentTime);
+        comp.ratio.setValueAtTime(6, ctx.currentTime);
+        comp.attack.setValueAtTime(0.005, ctx.currentTime);
+        comp.release.setValueAtTime(0.18, ctx.currentTime);
+        comp.connect(ctx.destination);
+        this.masterCompressor = comp;
+      } catch {
+        return ctx.destination;
+      }
+    }
+    return this.masterCompressor;
+  }
+
   private playTone(
     freq: number,
     durationSec: number,
     delaySec = 0,
-    peakGain = 0.08,
+    peakGain = 0.25,
     type: OscillatorType = "sine"
   ): void {
     const ctx = this.getContext();
     if (!ctx) return;
     try {
-      const scaledGain = Math.max(0.0005, peakGain);
+      const scaledGain = Math.min(0.85, Math.max(0.001, peakGain));
       const now = ctx.currentTime + delaySec;
       const osc = ctx.createOscillator();
+      const harmonic = ctx.createOscillator();
       const gain = ctx.createGain();
+      const harmonicGain = ctx.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(freq, now);
 
+      // Subtle octave harmonic adds clarity through small phone/laptop speakers
+      harmonic.type = "triangle";
+      harmonic.frequency.setValueAtTime(freq * 2, now);
+      harmonicGain.gain.setValueAtTime(0.22, now);
+
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(scaledGain, now + 0.025);
+      gain.gain.exponentialRampToValueAtTime(scaledGain, now + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
 
+      const dest = this.getDestinationNode(ctx);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      harmonic.connect(harmonicGain);
+      harmonicGain.connect(gain);
+      gain.connect(dest);
 
       osc.start(now);
-      osc.stop(now + durationSec + 0.02);
+      harmonic.start(now);
+      osc.stop(now + durationSec + 0.025);
+      harmonic.stop(now + durationSec + 0.025);
       osc.onended = () => {
         try {
           osc.disconnect();
+          harmonic.disconnect();
+          harmonicGain.disconnect();
           gain.disconnect();
         } catch {
           // Ignore
@@ -261,7 +294,7 @@ class CommRingtoneManager {
     const v = Math.min(1, Math.max(0, volume));
     if (preset === "silent" || v <= 0.01) return;
 
-    const amp = 0.1 * v;
+    const amp = 0.42 * v;
     switch (preset) {
       case "classic_ring":
         for (let i = 0; i < 6; i++) {
@@ -348,8 +381,8 @@ class CommRingtoneManager {
     this.stopAllTones();
     this.activeMode = "incident";
 
-    const vol = Math.max(0.45, this.config.ringtoneVolume);
-    const amp = 0.11 * vol;
+    const vol = Math.max(0.6, this.config.ringtoneVolume);
+    const amp = 0.46 * vol;
     const burst = () => {
       if (this.activeMode !== "incident") return;
       this.playTone(740, 0.18, 0, amp, "triangle");
@@ -369,11 +402,11 @@ class CommRingtoneManager {
     this.stopAllTones();
     this.activeMode = "outgoing";
 
-    const vol = Math.max(0.25, this.config.ringtoneVolume);
+    const vol = Math.max(0.45, this.config.ringtoneVolume);
     const burst = () => {
       if (this.activeMode !== "outgoing") return;
-      this.playTone(440, 0.55, 0, 0.05 * vol, "sine");
-      this.playTone(480, 0.55, 0.02, 0.045 * vol, "sine");
+      this.playTone(440, 0.55, 0, 0.22 * vol, "sine");
+      this.playTone(480, 0.55, 0.02, 0.2 * vol, "sine");
     };
 
     burst();
@@ -384,13 +417,14 @@ class CommRingtoneManager {
     if (typeof window === "undefined") return;
     this.ensureConfigLoaded();
     if (this.config.muteMessageChime || this.config.ringtone === "silent") return;
-    const amp = 0.055 * Math.max(0.2, this.config.ringtoneVolume);
+    const amp = 0.28 * Math.max(0.4, this.config.ringtoneVolume);
     this.playTone(659.25, 0.12, 0, amp, "sine");
-    this.playTone(880, 0.18, 0.11, amp * 0.9, "sine");
+    this.playTone(880, 0.18, 0.11, amp * 0.95, "sine");
   }
 
   stopAllTones(): void {
     this.activeMode = null;
+    this.masterCompressor = null;
     this.stopCustomAudio();
     if (this.previewTimer !== null && typeof window !== "undefined") {
       window.clearTimeout(this.previewTimer);

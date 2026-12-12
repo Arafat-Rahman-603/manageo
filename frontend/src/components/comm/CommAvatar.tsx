@@ -160,7 +160,8 @@ export function CommAvatar({
   isGroup = false,
   className = "",
 }: CommAvatarProps) {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const imgFailed = Boolean(avatarUrl && failedUrl === avatarUrl);
 
   const radiusClass =
     shape === "squircle"
@@ -193,7 +194,7 @@ export function CommAvatar({
           <img
             src={effectiveUrl}
             alt={name}
-            onError={() => setImgFailed(true)}
+            onError={() => setFailedUrl(avatarUrl || null)}
             className="h-full w-full object-cover"
           />
         )}

@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
-  Sparkles,
   Plug,
   KeyRound,
   Copy,
@@ -335,27 +334,47 @@ export default function AiAndMcpSettings({
 
       if (res.ok) {
         const engineTag = res.headers.get("x-tts-engine") || "";
-        const buf = await res.arrayBuffer();
-        const ctx = getSharedVoiceAudioContext();
-        if (ctx && buf.byteLength > 0 && previewRunIdRef.current === runId) {
-          const decoded = await ctx.decodeAudioData(buf.slice(0));
-          if (previewRunIdRef.current !== runId) return;
-          const src = ctx.createBufferSource();
-          src.buffer = decoded;
-          if (engineTag === "google-fallback") {
-            src.playbackRate.value = VOICE_SPEED_MULTIPLIER[aiSettings.voiceSpeed];
-            if (aiSettings.voiceGender === "male" && "detune" in src) {
-              src.detune.value = -165;
+        const shouldPreferNativeMale =
+          engineTag === "google-fallback" &&
+          aiSettings.voiceGender === "male" &&
+          typeof window !== "undefined" &&
+          "speechSynthesis" in window &&
+          (() => {
+            const v = selectBestSpeechVoice(
+              window.speechSynthesis.getVoices?.() || [],
+              aiSettings.voiceLang,
+              "male"
+            );
+            return Boolean(
+              v &&
+                /\b(guy|andrew|christopher|eric|roger|steffan|david|mark|daniel|george|ryan|arthur|rishi|pradeep|bhashkar|tanmay|male|man)\b/i.test(
+                  v.name
+                )
+            );
+          })();
+        if (!shouldPreferNativeMale) {
+          const buf = await res.arrayBuffer();
+          const ctx = getSharedVoiceAudioContext();
+          if (ctx && buf.byteLength > 0 && previewRunIdRef.current === runId) {
+            const decoded = await ctx.decodeAudioData(buf.slice(0));
+            if (previewRunIdRef.current !== runId) return;
+            const src = ctx.createBufferSource();
+            src.buffer = decoded;
+            if (engineTag === "google-fallback") {
+              src.playbackRate.value = VOICE_SPEED_MULTIPLIER[aiSettings.voiceSpeed];
+              if (aiSettings.voiceGender === "male" && "detune" in src) {
+                src.detune.value = -340;
+              }
             }
+            src.connect(ctx.destination);
+            previewSourceRef.current = src;
+            src.onended = () => {
+              if (previewSourceRef.current === src) previewSourceRef.current = null;
+              if (previewRunIdRef.current === runId) setPreviewingVoice(false);
+            };
+            src.start(0);
+            return;
           }
-          src.connect(ctx.destination);
-          previewSourceRef.current = src;
-          src.onended = () => {
-            if (previewSourceRef.current === src) previewSourceRef.current = null;
-            if (previewRunIdRef.current === runId) setPreviewingVoice(false);
-          };
-          src.start(0);
-          return;
         }
       }
     } catch {
@@ -379,10 +398,12 @@ export default function AiAndMcpSettings({
       utter.rate = VOICE_SPEED_MULTIPLIER[aiSettings.voiceSpeed];
       utter.pitch =
         aiSettings.voiceGender === "male"
-          ? 0.88
+          ? 0.78
           : aiSettings.voiceTone === "energetic"
-          ? 1.08
-          : 1.02;
+          ? 1.12
+          : aiSettings.voiceTone === "calm"
+          ? 0.96
+          : 1.04;
       utter.onend = () => {
         if (previewRunIdRef.current === runId) setPreviewingVoice(false);
       };
@@ -525,7 +546,7 @@ export default function AiAndMcpSettings({
     <div className="space-y-8 min-w-0">
       <div className="border-b border-surface-container-high pb-5">
         <div className="flex items-center gap-2 text-stitch-primary text-xs font-semibold uppercase tracking-wider">
-          <Sparkles className="w-3.5 h-3.5" /> AI Engine &amp; MCP Connector
+          <Cpu className="w-3.5 h-3.5" /> AI Engine &amp; MCP Connector
         </div>
         <h3 className="text-xl font-bold text-on-surface mt-1">AI &amp; MCP Connector</h3>
         <p className="text-xs text-on-surface-variant mt-1">
@@ -850,9 +871,13 @@ export default function AiAndMcpSettings({
                   key={opt.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() =>
-                    setAiSettings((prev) => ({ ...prev, voiceGender: opt.id }))
-                  }
+                  onClick={() => {
+                    const next = { ...aiSettings, voiceGender: opt.id };
+                    setAiSettings(next);
+                    void updateAiSettings({ voiceGender: opt.id }).then(() => {
+                      window.dispatchEvent(new CustomEvent("manageo:ai-settings-updated"));
+                    });
+                  }}
                   className={`text-left rounded-xl p-3.5 min-h-11 border transition-all ${
                     active
                       ? "border-stitch-primary bg-stitch-primary/10"
@@ -891,9 +916,13 @@ export default function AiAndMcpSettings({
                   key={toneOpt.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() =>
-                    setAiSettings((prev) => ({ ...prev, voiceTone: toneOpt.id }))
-                  }
+                  onClick={() => {
+                    const next = { ...aiSettings, voiceTone: toneOpt.id };
+                    setAiSettings(next);
+                    void updateAiSettings({ voiceTone: toneOpt.id }).then(() => {
+                      window.dispatchEvent(new CustomEvent("manageo:ai-settings-updated"));
+                    });
+                  }}
                   className={`text-left rounded-xl px-3 py-2.5 min-h-11 border transition-all ${
                     active
                       ? "border-stitch-primary bg-stitch-primary/10"
@@ -932,9 +961,13 @@ export default function AiAndMcpSettings({
                     key={sp.id}
                     type="button"
                     aria-pressed={active}
-                    onClick={() =>
-                      setAiSettings((prev) => ({ ...prev, voiceSpeed: sp.id }))
-                    }
+                    onClick={() => {
+                      const next = { ...aiSettings, voiceSpeed: sp.id };
+                      setAiSettings(next);
+                      void updateAiSettings({ voiceSpeed: sp.id }).then(() => {
+                        window.dispatchEvent(new CustomEvent("manageo:ai-settings-updated"));
+                      });
+                    }}
                     className={`rounded-xl px-3 py-2 min-h-11 sm:min-h-9 text-xs font-semibold border transition-all ${
                       active
                         ? "border-stitch-primary bg-stitch-primary text-on-primary"
@@ -969,9 +1002,13 @@ export default function AiAndMcpSettings({
                     key={langOpt.id}
                     type="button"
                     aria-pressed={active}
-                    onClick={() =>
-                      setAiSettings((prev) => ({ ...prev, voiceLang: langOpt.id }))
-                    }
+                    onClick={() => {
+                      const next = { ...aiSettings, voiceLang: langOpt.id };
+                      setAiSettings(next);
+                      void updateAiSettings({ voiceLang: langOpt.id }).then(() => {
+                        window.dispatchEvent(new CustomEvent("manageo:ai-settings-updated"));
+                      });
+                    }}
                     className={`rounded-xl px-3 py-2 min-h-11 sm:min-h-9 text-xs font-semibold border transition-all ${
                       active
                         ? "border-stitch-primary bg-stitch-primary text-on-primary"

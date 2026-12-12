@@ -263,11 +263,16 @@ export function VoiceModeStage({
 
   useEffect(() => {
     voiceGenderRef.current = voiceGender;
-  }, [voiceGender]);
-
-  useEffect(() => {
     voiceToneRef.current = voiceTone;
-  }, [voiceTone]);
+    liveVoiceRef.current =
+      voiceGender === "male"
+        ? voiceTone === "professional" || voiceTone === "calm"
+          ? "Charon"
+          : "Puck"
+        : voiceTone === "professional"
+        ? "Kore"
+        : "Aoede";
+  }, [voiceGender, voiceTone]);
 
   useEffect(() => {
     voiceSpeedRef.current = voiceSpeed;
@@ -625,10 +630,12 @@ export function VoiceModeStage({
           utter.rate = VOICE_SPEED_MULTIPLIER[voiceSpeedRef.current];
           utter.pitch =
             voiceGenderRef.current === "male"
-              ? 0.88
+              ? 0.78
               : voiceToneRef.current === "energetic"
-              ? 1.08
-              : 1.02;
+              ? 1.12
+              : voiceToneRef.current === "calm"
+              ? 0.96
+              : 1.04;
 
           let settled = false;
           const advance = () => {
@@ -727,6 +734,24 @@ export function VoiceModeStage({
 
           if (ttsRes.ok) {
             const engineTag = ttsRes.headers.get("x-tts-engine") || "";
+            if (
+              engineTag === "google-fallback" &&
+              voiceGenderRef.current === "male" &&
+              typeof window !== "undefined" &&
+              "speechSynthesis" in window
+            ) {
+              const voices = window.speechSynthesis.getVoices?.() || [];
+              const nativeMale = selectBestSpeechVoice(voices, targetLang, "male");
+              if (
+                nativeMale &&
+                /\b(guy|andrew|christopher|eric|roger|steffan|david|mark|daniel|george|ryan|arthur|rishi|pradeep|bhashkar|tanmay|male|man)\b/i.test(
+                  nativeMale.name
+                )
+              ) {
+                speakViaBrowserTts(spoken, targetLang, gen, runId, onDone);
+                return;
+              }
+            }
             const audioBuf = await ttsRes.arrayBuffer();
             const ctx = ensureOutputChain();
             if (ctx && audioBuf.byteLength > 0) {
@@ -744,7 +769,7 @@ export function VoiceModeStage({
               if (engineTag === "google-fallback") {
                 src.playbackRate.value = VOICE_SPEED_MULTIPLIER[voiceSpeedRef.current];
                 if (voiceGenderRef.current === "male" && "detune" in src) {
-                  src.detune.value = -165;
+                  src.detune.value = -340;
                 }
               }
               src.connect(outputGainRef.current || ctx.destination);

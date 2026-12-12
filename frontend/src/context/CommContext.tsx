@@ -40,6 +40,15 @@ export interface IncomingMessageToastItem {
   createdAt: string;
 }
 
+export interface ChatHeadPeer {
+  conversationId: string;
+  senderId: string;
+  senderName: string;
+  senderAvatarUrl?: string;
+  preview: string;
+  createdAt: string;
+}
+
 interface QueuedRtcSignal {
   fromUserId: string;
   signalType: "offer" | "answer" | "ice";
@@ -69,6 +78,10 @@ interface CommContextValue {
   incomingMessageToasts: IncomingMessageToastItem[];
   dismissMessageToast: (id: string) => void;
   setActiveConversationId: (id: string | null) => void;
+  chatHeadPeer: ChatHeadPeer | null;
+  dismissChatHead: () => void;
+  autoPopChatHeadEnabled: boolean;
+  setAutoPopChatHeadEnabled: (enabled: boolean) => void;
   miniChatOpen: boolean;
   miniChatConversationId: string | null;
   openMiniChat: (conversationId?: string | null) => void;
@@ -175,6 +188,23 @@ export function CommProvider({
   const [miniChatConversationId, setMiniChatConversationId] = useState<string | null>(
     null
   );
+  const [chatHeadPeer, setChatHeadPeer] = useState<ChatHeadPeer | null>(null);
+  const [autoPopChatHeadEnabled, setAutoPopChatHeadEnabledState] = useState<boolean>(true);
+  const autoPopChatHeadRef = useRef(true);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const saved = window.localStorage.getItem("manageo_chat_head_autopop") !== "0";
+      autoPopChatHeadRef.current = saved;
+      if (!saved) {
+        const timer = window.setTimeout(() => setAutoPopChatHeadEnabledState(false), 0);
+        return () => window.clearTimeout(timer);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
   const [browserNotificationPermission, setBrowserNotificationPermission] = useState<
     NotificationPermission | "unsupported"
   >(() =>
@@ -207,11 +237,32 @@ export function CommProvider({
     setMiniChatOpen(true);
     if (conversationId !== undefined) {
       setMiniChatConversationId(conversationId);
+      if (conversationId) {
+        setChatHeadPeer((cur) =>
+          cur && cur.conversationId === conversationId ? null : cur
+        );
+      }
     }
   }, []);
 
   const closeMiniChat = useCallback(() => {
     setMiniChatOpen(false);
+  }, []);
+
+  const dismissChatHead = useCallback(() => {
+    setChatHeadPeer(null);
+  }, []);
+
+  const setAutoPopChatHeadEnabled = useCallback((enabled: boolean) => {
+    autoPopChatHeadRef.current = enabled;
+    setAutoPopChatHeadEnabledState(enabled);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("manageo_chat_head_autopop", enabled ? "1" : "0");
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
   }, []);
 
   const dismissMessageToast = useCallback((id: string) => {
@@ -588,6 +639,16 @@ export function CommProvider({
                 const withoutDup = prev.filter((t) => t.id !== toastItem.id);
                 return [toastItem, ...withoutDup].slice(0, 3);
               });
+              if (autoPopChatHeadRef.current) {
+                setChatHeadPeer({
+                  conversationId: ev.conversationId,
+                  senderId: ev.message.senderId,
+                  senderName: ev.message.senderName,
+                  senderAvatarUrl: ev.message.senderAvatarUrl,
+                  preview: previewText,
+                  createdAt: ev.message.createdAt,
+                });
+              }
               window.setTimeout(() => {
                 setIncomingMessageToasts((prev) =>
                   prev.filter((t) => t.id !== toastItem.id)
@@ -1542,6 +1603,10 @@ export function CommProvider({
         incomingMessageToasts,
         dismissMessageToast,
         setActiveConversationId,
+        chatHeadPeer,
+        dismissChatHead,
+        autoPopChatHeadEnabled,
+        setAutoPopChatHeadEnabled,
         miniChatOpen,
         miniChatConversationId,
         openMiniChat,

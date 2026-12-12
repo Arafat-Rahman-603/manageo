@@ -22,8 +22,37 @@ use crate::routes::comm::{
 };
 use crate::routes::notifications::send_push_to_users;
 use crate::services::realtime_hub::{
-    generate_room_code, resolve_user_avatar_url, CallParticipant, CallRoom, MAX_MESH_PARTICIPANTS,
+    generate_room_code, resolve_user_avatar_url, CallParticipant, CallPeerSummary, CallRoom,
+    MAX_MESH_PARTICIPANTS,
 };
+
+async fn load_call_peer_summaries(db: &Db, user_ids: &[String]) -> Vec<CallPeerSummary> {
+    let oids: Vec<ObjectId> = user_ids.iter().filter_map(|s| parse_oid(s)).collect();
+    if oids.is_empty() {
+        return Vec::new();
+    }
+    let Ok(cursor) = db
+        .col("users")
+        .find(doc! { "_id": { "$in": oids } })
+        .projection(doc! { "name": 1, "avatarUrl": 1, "avatarPublicId": 1, "image": 1 })
+        .await
+    else {
+        return Vec::new();
+    };
+    let docs: Vec<Document> = cursor.try_collect().await.unwrap_or_default();
+    docs.into_iter()
+        .filter_map(|u| {
+            let uid = get_id_string(&u, "_id")?;
+            let name = u.get_str("name").unwrap_or("Manageo User").to_string();
+            let avatar = resolve_user_avatar_url(&u);
+            Some(CallPeerSummary {
+                user_id: uid,
+                name,
+                avatar_url: Some(avatar),
+            })
+        })
+        .collect()
+}
 use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
@@ -382,7 +411,7 @@ async fn create_call(
         .db
         .col("users")
         .find_one(doc! { "_id": user_oid })
-        .projection(doc! { "name": 1, "avatarUrl": 1, "avatarPublicId": 1 })
+        .projection(doc! { "name": 1, "avatarUrl": 1, "avatarPublicId": 1, "image": 1 })
         .await?;
     let host_name = current_user
         .as_ref()
@@ -660,6 +689,12 @@ async fn create_call(
         );
     }
 
+    let mut peer_lookup_ids = other_participants.clone();
+    if !peer_lookup_ids.contains(&user_id) {
+        peer_lookup_ids.push(user_id.clone());
+    }
+    let invited_peers = load_call_peer_summaries(&state.db, &peer_lookup_ids).await;
+
     let room = CallRoom {
         call_id: call_id.clone(),
         room_code: room_code.clone(),
@@ -687,6 +722,7 @@ async fn create_call(
         last_activity_at: now_ms,
         empty_since: None,
         invited_user_ids: other_participants.clone(),
+        invited_peers,
         participants: room_participants,
     };
 
@@ -784,12 +820,12 @@ async fn create_call(
             None,
         );
 
-        let offline_invited: Vec<String> = other_participants
+        let push_invited: Vec<String> = other_participants
             .iter()
-            .filter(|uid| *uid != &user_id && !state.hub.is_sse_connected(uid))
+            .filter(|uid| *uid != &user_id)
             .cloned()
             .collect();
-        if !offline_invited.is_empty() {
+        if !push_invited.is_empty() {
             let state_clone = state.clone();
             let push_title = format!(
                 "Incoming {} Call",
@@ -804,7 +840,7 @@ async fn create_call(
                     &state_clone.http,
                     &state_clone.config,
                     &state_clone.db,
-                    &offline_invited,
+                    &push_invited,
                     &push_title,
                     &push_body,
                     Some(&meet_url),
@@ -957,7 +993,7 @@ async fn call_action(
             .db
             .col("users")
             .find_one(doc! { "_id": user_oid })
-            .projection(doc! { "name": 1, "avatarUrl": 1, "avatarPublicId": 1 })
+            .projection(doc! { "name": 1, "avatarUrl": 1, "avatarPublicId": 1, "image": 1 })
             .await?;
         let user_name = user_doc
             .as_ref()
@@ -988,6 +1024,12 @@ async fn call_action(
                 .and_then(|h| h.get_str("name").ok())
                 .unwrap_or("Host")
                 .to_string();
+            let mut peer_lookup_ids = invited_ids.clone();
+            if !peer_lookup_ids.contains(&host_id) {
+                peer_lookup_ids.push(host_id.clone());
+            }
+            let invited_peers = load_call_peer_summaries(&state.db, &peer_lookup_ids).await;
+
             let now_ms = Utc::now().timestamp_millis();
             let reopened = CallRoom {
                 call_id: resolved_call_id.clone(),
@@ -1015,6 +1057,7 @@ async fn call_action(
                 last_activity_at: now_ms,
                 empty_since: None,
                 invited_user_ids: invited_ids.clone(),
+                invited_peers,
                 participants: HashMap::new(),
             };
             state

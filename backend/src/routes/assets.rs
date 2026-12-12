@@ -26,6 +26,320 @@ use crate::services::workspace::{verify_workspace_access, Role};
 use crate::state::AppState;
 
 const MAX_SAMPLE_SIZE: usize = 50;
+const MAX_UPLOAD_BYTES: usize = 25 * 1024 * 1024;
+const BLOCKED_UPLOAD_EXTENSIONS: &[&str] = &[
+    ".html", ".htm", ".exe", ".bat", ".cmd", ".sh", ".ps1", ".js", ".mjs", ".php", ".vbs",
+];
+
+fn validate_upload_folder(raw: &str) -> AppResult<String> {
+    let trimmed = raw.trim().trim_matches('/');
+    if trimmed.is_empty() {
+        return Ok("manageo/general".to_string());
+    }
+    if trimmed.contains("..") || trimmed.len() > 120 {
+        return Err(AppError::bad_request("Invalid upload folder"));
+    }
+    if !trimmed.starts_with("manageo/") && trimmed != "manageo" {
+        return Err(AppError::bad_request("Upload folder must stay inside manageo/"));
+    }
+    if !trimmed
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '/' || c == '_' || c == '-')
+    {
+        return Err(AppError::bad_request("Invalid characters in upload folder"));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn validate_upload_file(file_name: &str, bytes_len: usize) -> AppResult<()> {
+    if bytes_len == 0 {
+        return Err(AppError::bad_request("Uploaded file cannot be empty"));
+    }
+    if bytes_len > MAX_UPLOAD_BYTES {
+        return Err(AppError::bad_request("File exceeds 25 MB upload limit"));
+    }
+    let lower = file_name.trim().to_lowercase();
+    if BLOCKED_UPLOAD_EXTENSIONS.iter().any(|ext| lower.ends_with(ext)) {
+        return Err(AppError::bad_request(
+            "This file type is blocked for security reasons",
+        ));
+    }
+    Ok(())
+}
+
+async fn record_draft_upload_ownership(
+    state: &AppState,
+    user: &AuthUser,
+    public_id: &str,
+    folder: &str,
+    resource_type: &str,
+) {
+    let mut doc = doc! {
+        "publicId": public_id,
+        "folder": folder,
+        "resourceType": resource_type,
+        "createdAt": Bson::DateTime(mongodb::bson::DateTime::from_millis(Utc::now().timestamp_millis())),
+    };
+    if let Some(uoid) = parse_oid(&user.id) {
+        doc.insert("userId", uoid);
+    } else {
+        doc.insert("userId", &user.id);
+    }
+    let _ = state.db.col("assetuploads").insert_one(doc).await;
+}
+
+async fn authorize_asset_access(
+    state: &AppState,
+    user: &AuthUser,
+    public_id: &str,
+    allow_avatar_any_user: bool,
+) -> AppResult<()> {
+    let user_id = user.id.clone();
+    let user_oid = parse_oid(&user_id);
+    let user_vals = oid_or_str_values(&user_id);
+
+    // 1. Avatars (Readable by any authenticated user; deletion/mutation restricted to owner)
+    if allow_avatar_any_user
+        && (public_id.starts_with("manageo/avatars/")
+            || state
+                .db
+                .col("users")
+                .find_one(doc! { "avatarPublicId": public_id })
+                .projection(doc! { "_id": 1 })
+                .await?
+                .is_some())
+    {
+        return Ok(());
+    }
+
+    if let Some(uoid) = user_oid {
+        if state
+            .db
+            .col("users")
+            .find_one(doc! {
+                "_id": uoid,
+                "$or": [
+                    { "avatarPublicId": public_id },
+                    { "preferences.commSettings.customRingtonePublicId": public_id },
+                ]
+            })
+            .projection(doc! { "_id": 1 })
+            .await?
+            .is_some()
+        {
+            return Ok(());
+        }
+    }
+
+    // 2. Personal Vault, Finance & Cloud Documents
+    if state
+        .db
+        .col("vaultitems")
+        .find_one(doc! {
+            "userId": { "$in": &user_vals },
+            "$or": [
+                { "imageId": public_id },
+                { "attachments.publicId": public_id },
+            ]
+        })
+        .projection(doc! { "_id": 1 })
+        .await?
+        .is_some()
+    {
+        return Ok(());
+    }
+
+    if state
+        .db
+        .col("transactions")
+        .find_one(doc! {
+            "userId": { "$in": &user_vals },
+            "$or": [
+                { "receiptPublicId": public_id },
+                { "attachments.publicId": public_id },
+            ]
+        })
+        .projection(doc! { "_id": 1 })
+        .await?
+        .is_some()
+    {
+        return Ok(());
+    }
+
+    if state
+        .db
+        .col("invoices")
+        .find_one(doc! {
+            "userId": { "$in": &user_vals },
+            "pdfPublicId": public_id,
+        })
+        .projection(doc! { "_id": 1 })
+        .await?
+        .is_some()
+    {
+        return Ok(());
+    }
+
+    if state
+        .db
+        .col("documents")
+        .find_one(doc! {
+            "userId": { "$in": &user_vals },
+            "publicId": public_id,
+        })
+        .projection(doc! { "_id": 1 })
+        .await?
+        .is_some()
+    {
+        return Ok(());
+    }
+
+    // 3. Workspace-scoped Models (Tasks, Notes, Ideas)
+    for col_name in ["tasks", "notes", "ideas"] {
+        if let Some(rec) = state
+            .db
+            .col(col_name)
+            .find_one(doc! { "attachments.publicId": public_id })
+            .projection(doc! { "workspaceId": 1, "userId": 1 })
+            .await?
+        {
+            if get_id_string(&rec, "userId").as_deref() == Some(user_id.as_str()) {
+                return Ok(());
+            }
+            if let Some(ws_id) = get_id_string(&rec, "workspaceId") {
+                if verify_workspace_access(&state.db, &user_id, &ws_id, Role::Viewer, None)
+                    .await
+                    .is_ok()
+                {
+                    return Ok(());
+                }
+            }
+        }
+    }
+
+    // 4. Custom Records
+    let mem_docs: Vec<Document> = state
+        .db
+        .col("workspacememberships")
+        .find(oid_or_str_doc("userId", &user_id))
+        .projection(doc! { "workspaceId": 1 })
+        .await?
+        .try_collect()
+        .await?;
+
+    let ws_vals: Vec<Bson> = mem_docs
+        .iter()
+        .filter_map(|m| m.get("workspaceId").cloned())
+        .collect();
+
+    if !ws_vals.is_empty() {
+        let custom_records: Vec<Document> = state
+            .db
+            .col("customrecords")
+            .find(doc! { "workspaceId": { "$in": ws_vals } })
+            .projection(doc! { "data": 1 })
+            .await?
+            .try_collect()
+            .await?;
+        for cr in custom_records {
+            if let Some(data_bson) = cr.get("data") {
+                let serialized = bson_to_json(data_bson).to_string();
+                if serialized.contains(public_id) {
+                    return Ok(());
+                }
+            }
+        }
+    }
+
+    // 4b. Support ticket attachments (owner or support/admin staff)
+    let ticket_col = state.db.col("supporttickets");
+    if ticket_col
+        .find_one(doc! {
+            "messages.attachments.publicId": public_id,
+            "userId": { "$in": &user_vals },
+        })
+        .projection(doc! { "_id": 1 })
+        .await?
+        .is_some()
+    {
+        return Ok(());
+    }
+
+    let is_staff = if let Some(uoid) = user_oid {
+        state
+            .db
+            .col("users")
+            .find_one(doc! { "_id": uoid })
+            .projection(doc! { "isPlatformAdmin": 1, "isSupportTeam": 1 })
+            .await?
+            .map(|u| {
+                u.get_bool("isPlatformAdmin").unwrap_or(false)
+                    || u.get_bool("isSupportTeam").unwrap_or(false)
+            })
+            .unwrap_or(false)
+    } else {
+        user.is_platform_admin || user.is_support_team
+    };
+    if is_staff
+        && ticket_col
+            .find_one(doc! { "messages.attachments.publicId": public_id })
+            .projection(doc! { "_id": 1 })
+            .await?
+            .is_some()
+    {
+        return Ok(());
+    }
+
+    // 4c. Chat message attachments (scoped strictly to conversation participants)
+    if let Some(chat_msg) = state
+        .db
+        .col("chatmessages")
+        .find_one(doc! {
+            "attachments.publicId": public_id,
+            "isDeleted": { "$ne": true },
+        })
+        .projection(doc! { "conversationId": 1 })
+        .await?
+    {
+        if let Ok(conv_oid) = chat_msg.get_object_id("conversationId") {
+            let is_member = state
+                .db
+                .col("chatconversations")
+                .find_one(doc! {
+                    "_id": conv_oid,
+                    "participants.userId": { "$in": &user_vals },
+                })
+                .projection(doc! { "_id": 1 })
+                .await?
+                .is_some();
+            if is_member {
+                return Ok(());
+            }
+            return Err(AppError::forbidden(
+                "Forbidden: You do not have permission to access this asset.",
+            ));
+        }
+    }
+
+    // 5. Strict uploader ownership check for pending unsaved drafts
+    if state
+        .db
+        .col("assetuploads")
+        .find_one(doc! {
+            "publicId": public_id,
+            "userId": { "$in": &user_vals },
+        })
+        .projection(doc! { "_id": 1 })
+        .await?
+        .is_some()
+    {
+        return Ok(());
+    }
+
+    Err(AppError::forbidden(
+        "Forbidden: You do not have permission to access this asset.",
+    ))
+}
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -69,280 +383,7 @@ async fn serve_asset_redirect(
 
     let normalized_rt =
         normalize_asset_resource_type(query.resource_type.as_deref(), &public_id);
-    let user_id = user.id.clone();
-    let user_oid = parse_oid(&user_id);
-    let user_vals = oid_or_str_values(&user_id);
-
-    let mut is_authorized = false;
-
-    // 1. Avatars (Readable by any authenticated user)
-    if state
-        .db
-        .col("users")
-        .find_one(doc! { "avatarPublicId": &public_id })
-        .projection(doc! { "_id": 1 })
-        .await?
-        .is_some()
-    {
-        is_authorized = true;
-    }
-
-    // 1b. Personal custom ringtones (strictly owner-only)
-    if !is_authorized {
-        if let Some(uoid) = user_oid {
-            if state
-                .db
-                .col("users")
-                .find_one(doc! {
-                    "_id": uoid,
-                    "preferences.commSettings.customRingtonePublicId": &public_id,
-                })
-                .projection(doc! { "_id": 1 })
-                .await?
-                .is_some()
-            {
-                is_authorized = true;
-            }
-        }
-    }
-
-    // 2. Personal Vault, Finance & Cloud Documents
-    if !is_authorized {
-        let vault_hit = state
-            .db
-            .col("vaultitems")
-            .find_one(doc! {
-                "userId": { "$in": &user_vals },
-                "$or": [
-                    { "imageId": &public_id },
-                    { "attachments.publicId": &public_id },
-                ]
-            })
-            .projection(doc! { "_id": 1 })
-            .await?
-            .is_some();
-        if vault_hit {
-            is_authorized = true;
-        }
-    }
-
-    if !is_authorized {
-        let tx_hit = state
-            .db
-            .col("transactions")
-            .find_one(doc! {
-                "userId": { "$in": &user_vals },
-                "$or": [
-                    { "receiptPublicId": &public_id },
-                    { "attachments.publicId": &public_id },
-                ]
-            })
-            .projection(doc! { "_id": 1 })
-            .await?
-            .is_some();
-        if tx_hit {
-            is_authorized = true;
-        }
-    }
-
-    if !is_authorized {
-        let inv_hit = state
-            .db
-            .col("invoices")
-            .find_one(doc! {
-                "userId": { "$in": &user_vals },
-                "pdfPublicId": &public_id,
-            })
-            .projection(doc! { "_id": 1 })
-            .await?
-            .is_some();
-        if inv_hit {
-            is_authorized = true;
-        }
-    }
-
-    if !is_authorized {
-        let doc_hit = state
-            .db
-            .col("documents")
-            .find_one(doc! {
-                "userId": { "$in": &user_vals },
-                "publicId": &public_id,
-            })
-            .projection(doc! { "_id": 1 })
-            .await?
-            .is_some();
-        if doc_hit {
-            is_authorized = true;
-        }
-    }
-
-    // 3. Workspace-scoped Models (Tasks, Notes, Ideas)
-    if !is_authorized {
-        for col_name in ["tasks", "notes", "ideas"] {
-            if let Some(rec) = state
-                .db
-                .col(col_name)
-                .find_one(doc! { "attachments.publicId": &public_id })
-                .projection(doc! { "workspaceId": 1, "userId": 1 })
-                .await?
-            {
-                if get_id_string(&rec, "userId").as_deref() == Some(user_id.as_str()) {
-                    is_authorized = true;
-                    break;
-                }
-                if let Some(ws_id) = get_id_string(&rec, "workspaceId") {
-                    if verify_workspace_access(&state.db, &user_id, &ws_id, Role::Viewer, None)
-                        .await
-                        .is_ok()
-                    {
-                        is_authorized = true;
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    // 4. Custom Records (Check if publicId is within the user's accessible CustomRecords)
-    if !is_authorized {
-        let mem_docs: Vec<Document> = state
-            .db
-            .col("workspacememberships")
-            .find(oid_or_str_doc("userId", &user_id))
-            .projection(doc! { "workspaceId": 1 })
-            .await?
-            .try_collect()
-            .await?;
-
-        let ws_vals: Vec<Bson> = mem_docs
-            .iter()
-            .filter_map(|m| m.get("workspaceId").cloned())
-            .collect();
-
-        if !ws_vals.is_empty() {
-            let custom_records: Vec<Document> = state
-                .db
-                .col("customrecords")
-                .find(doc! { "workspaceId": { "$in": ws_vals } })
-                .projection(doc! { "data": 1 })
-                .await?
-                .try_collect()
-                .await?;
-            for cr in custom_records {
-                if let Some(data_bson) = cr.get("data") {
-                    let serialized = bson_to_json(data_bson).to_string();
-                    if serialized.contains(&public_id) {
-                        is_authorized = true;
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    // 4b. Support ticket attachments (owner or support/admin staff)
-    if !is_authorized {
-        let ticket_col = state.db.col("supporttickets");
-        if ticket_col
-            .find_one(doc! {
-                "messages.attachments.publicId": &public_id,
-                "userId": { "$in": &user_vals },
-            })
-            .projection(doc! { "_id": 1 })
-            .await?
-            .is_some()
-        {
-            is_authorized = true;
-        } else {
-            let is_staff = if let Some(uoid) = user_oid {
-                state
-                    .db
-                    .col("users")
-                    .find_one(doc! { "_id": uoid })
-                    .projection(doc! { "isPlatformAdmin": 1, "isSupportTeam": 1 })
-                    .await?
-                    .map(|u| {
-                        u.get_bool("isPlatformAdmin").unwrap_or(false)
-                            || u.get_bool("isSupportTeam").unwrap_or(false)
-                    })
-                    .unwrap_or(false)
-            } else {
-                user.is_platform_admin || user.is_support_team
-            };
-            if is_staff
-                && ticket_col
-                    .find_one(doc! { "messages.attachments.publicId": &public_id })
-                    .projection(doc! { "_id": 1 })
-                    .await?
-                    .is_some()
-            {
-                is_authorized = true;
-            }
-        }
-    }
-
-    // 4c. Chat message attachments (scoped strictly to conversation participants)
-    if !is_authorized {
-        if let Some(chat_msg) = state
-            .db
-            .col("chatmessages")
-            .find_one(doc! {
-                "attachments.publicId": &public_id,
-                "isDeleted": { "$ne": true },
-            })
-            .projection(doc! { "conversationId": 1 })
-            .await?
-        {
-            if let Ok(conv_oid) = chat_msg.get_object_id("conversationId") {
-                let is_member = state
-                    .db
-                    .col("chatconversations")
-                    .find_one(doc! {
-                        "_id": conv_oid,
-                        "participants.userId": { "$in": &user_vals },
-                    })
-                    .projection(doc! { "_id": 1 })
-                    .await?
-                    .is_some();
-                if is_member {
-                    is_authorized = true;
-                } else {
-                    return Err(AppError::forbidden(
-                        "Forbidden: You do not have permission to access this asset.",
-                    ));
-                }
-            }
-        }
-    }
-
-    // 5. Authenticated access for active drafts / uploads in allowed folders
-    if !is_authorized {
-        let allowed_draft_folders = [
-            "manageo/notes",
-            "manageo/tasks",
-            "manageo/ideas",
-            "manageo/general",
-            "manageo/avatars",
-            "manageo/support",
-            "manageo/custom",
-            "manageo/transactions",
-            "manageo/money",
-            "manageo/chat",
-        ];
-        if allowed_draft_folders
-            .iter()
-            .any(|folder| public_id.starts_with(folder))
-        {
-            is_authorized = true;
-        }
-    }
-
-    if !is_authorized {
-        return Err(AppError::forbidden(
-            "Forbidden: You do not have permission to access this asset.",
-        ));
-    }
+    authorize_asset_access(&state, &user, &public_id, true).await?;
 
     let signed_url = generate_signed_asset_url(
         &state.config,
@@ -356,7 +397,7 @@ async fn serve_asset_redirect(
 
 async fn cloudinary_upload(
     State(state): State<AppState>,
-    _user: AuthUser,
+    user: AuthUser,
     req: axum::extract::Request,
 ) -> AppResult<Json<Value>> {
     let content_type = req
@@ -411,18 +452,30 @@ async fn cloudinary_upload(
             }
         }
 
+        let safe_folder = validate_upload_folder(&folder)?;
         let bytes = file_bytes.ok_or_else(|| AppError::bad_request("No file provided"))?;
+        validate_upload_file(&file_name, bytes.len())?;
+
         let uploaded = upload_bytes_to_cloudinary(
             &state.http,
             &state.config,
             bytes,
             &file_name,
-            &folder,
+            &safe_folder,
             &resource_type,
             None,
             "authenticated",
         )
         .await?;
+
+        record_draft_upload_ownership(
+            &state,
+            &user,
+            &uploaded.public_id,
+            &safe_folder,
+            &uploaded.resource_type,
+        )
+        .await;
 
         return Ok(Json(json!({
             "success": true,
@@ -458,6 +511,7 @@ async fn cloudinary_upload(
         .and_then(|v| v.as_str())
         .filter(|s| !s.trim().is_empty())
         .unwrap_or("manageo/general");
+    let safe_folder = validate_upload_folder(folder)?;
     let resource_type = body
         .get("resourceType")
         .and_then(|v| v.as_str())
@@ -468,17 +522,28 @@ async fn cloudinary_upload(
         .and_then(|v| v.as_str())
         .unwrap_or("upload.png");
 
+    validate_upload_file(filename, bytes.len())?;
+
     let uploaded = upload_bytes_to_cloudinary(
         &state.http,
         &state.config,
         bytes,
         filename,
-        folder,
+        &safe_folder,
         resource_type,
         None,
         "authenticated",
     )
     .await?;
+
+    record_draft_upload_ownership(
+        &state,
+        &user,
+        &uploaded.public_id,
+        &safe_folder,
+        &uploaded.resource_type,
+    )
+    .await;
 
     Ok(Json(json!({
         "success": true,
@@ -506,29 +571,46 @@ struct CloudinaryDeleteBody {
 
 async fn cloudinary_delete(
     State(state): State<AppState>,
-    _user: AuthUser,
+    user: AuthUser,
     Json(body): Json<CloudinaryDeleteBody>,
 ) -> AppResult<Json<Value>> {
     if let Some(ref pid) = body.public_id {
-        if !pid.trim().is_empty() {
+        let trimmed = pid.trim();
+        if !trimmed.is_empty() {
+            authorize_asset_access(&state, &user, trimmed, false).await?;
             destroy_cloudinary_asset(
                 &state.http,
                 &state.config,
-                pid.trim(),
+                trimmed,
                 body.resource_type.as_deref(),
             )
             .await?;
+            let _ = state
+                .db
+                .col("assetuploads")
+                .delete_many(doc! { "publicId": trimmed })
+                .await;
         }
     }
 
     if let Some(ref atts) = body.attachments {
-        let refs: Vec<(&str, Option<&str>)> = atts
-            .iter()
-            .filter(|a| !a.public_id.trim().is_empty())
-            .map(|a| (a.public_id.trim(), a.resource_type.as_deref()))
-            .collect();
+        let mut refs: Vec<(&str, Option<&str>)> = Vec::new();
+        for a in atts {
+            let trimmed = a.public_id.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            authorize_asset_access(&state, &user, trimmed, false).await?;
+            refs.push((trimmed, a.resource_type.as_deref()));
+        }
         if !refs.is_empty() {
             delete_attachments_list(&state.http, &state.config, &refs).await;
+            let pids: Vec<&str> = refs.iter().map(|(p, _)| *p).collect();
+            let _ = state
+                .db
+                .col("assetuploads")
+                .delete_many(doc! { "publicId": { "$in": pids } })
+                .await;
         }
     }
 
@@ -545,13 +627,14 @@ struct SignedUrlBody {
 
 async fn cloudinary_signed_url(
     State(state): State<AppState>,
-    _user: AuthUser,
+    user: AuthUser,
     Json(body): Json<SignedUrlBody>,
 ) -> AppResult<Json<Value>> {
     let public_id = body.public_id.trim();
     if public_id.is_empty() {
         return Err(AppError::bad_request("publicId is required"));
     }
+    authorize_asset_access(&state, &user, public_id, true).await?;
     let rt = normalize_asset_resource_type(body.resource_type.as_deref(), public_id);
     let delivery_type = body.delivery_type.as_deref().unwrap_or("authenticated");
     let url = generate_signed_asset_url(&state.config, public_id, Some(&rt), delivery_type);
@@ -980,4 +1063,31 @@ async fn migrate_assets_execute(
     resp.insert("results".into(), json!(results));
 
     Ok((StatusCode::OK, Json(Value::Object(resp))).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_upload_folder_blocks_traversal_and_foreign_prefixes() {
+        assert_eq!(validate_upload_folder("").unwrap(), "manageo/general");
+        assert_eq!(validate_upload_folder("/manageo/chat/").unwrap(), "manageo/chat");
+        assert!(validate_upload_folder("../etc/passwd").is_err());
+        assert!(validate_upload_folder("manageo/../secret").is_err());
+        assert!(validate_upload_folder("public/uploads").is_err());
+        assert!(validate_upload_folder("manageo/bad folder!").is_err());
+    }
+
+    #[test]
+    fn validate_upload_file_blocks_executable_extensions_and_oversized_payloads() {
+        assert!(validate_upload_file("photo.png", 1024).is_ok());
+        assert!(validate_upload_file("voice.mp3", 2048).is_ok());
+        assert!(validate_upload_file("report.pdf", 4096).is_ok());
+        assert!(validate_upload_file("empty.png", 0).is_err());
+        assert!(validate_upload_file("huge.mp4", MAX_UPLOAD_BYTES + 1).is_err());
+        assert!(validate_upload_file("xss.html", 512).is_err());
+        assert!(validate_upload_file("payload.exe", 512).is_err());
+        assert!(validate_upload_file("script.js", 512).is_err());
+    }
 }

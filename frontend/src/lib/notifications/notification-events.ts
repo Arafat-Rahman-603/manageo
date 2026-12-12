@@ -8,13 +8,54 @@
 import type { CommRealtimeEvent } from "@/lib/comm/types";
 
 export const NOTIFICATION_EVENT_NAME = "manageo:notification-update";
+export const NOTIFICATION_PAYLOAD_EVENT_NAME = "manageo:notification-payload";
 export const COMM_EVENT_NAME = "manageo:comm-event";
 export const BROADCAST_CHANNEL_NAME = "manageo-notifications";
+
+export interface NotificationPushPayload {
+  notificationId?: string;
+  type?: string;
+  title?: string;
+  message?: string;
+  link?: string;
+  priority?: string;
+  timestamp?: number;
+}
 
 let broadcastChannelInstance: BroadcastChannel | null = null;
 let eventSourceInstance: EventSource | null = null;
 let sseReconnectTimer: NodeJS.Timeout | null = null;
 let sseReconnectAttempts = 0;
+let lifecycleListenersAttached = false;
+
+function ensureLifecycleListeners() {
+  if (typeof window === "undefined" || lifecycleListenersAttached) return;
+  lifecycleListenersAttached = true;
+
+  const wakeAndSync = () => {
+    if (
+      !eventSourceInstance ||
+      eventSourceInstance.readyState === EventSource.CLOSED
+    ) {
+      sseReconnectAttempts = 1;
+      initNotificationSSE();
+    } else if (eventSourceInstance.readyState === EventSource.OPEN) {
+      dispatchCommEventLocally({
+        type: "presence:update",
+        userId: "__self_reconnected__",
+        online: true,
+      });
+      notifyNotificationsChanged();
+    }
+  };
+
+  window.addEventListener("online", wakeAndSync);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      wakeAndSync();
+    }
+  });
+}
 
 /**
  * Initialize or reuse the singleton SSE connection for real-time notifications, chat, and calls.
@@ -22,6 +63,7 @@ let sseReconnectAttempts = 0;
  */
 export function initNotificationSSE() {
   if (typeof window === "undefined" || !("EventSource" in window)) return;
+  ensureLifecycleListeners();
 
   if (
     eventSourceInstance &&
@@ -52,7 +94,20 @@ export function initNotificationSSE() {
       }
     };
 
-    es.addEventListener("notification", () => {
+    es.addEventListener("notification", (event) => {
+      try {
+        const raw = (event as MessageEvent).data;
+        if (typeof raw === "string" && raw.trim().startsWith("{")) {
+          const parsed = JSON.parse(raw) as NotificationPushPayload;
+          if (parsed && (parsed.title || parsed.message)) {
+            window.dispatchEvent(
+              new CustomEvent(NOTIFICATION_PAYLOAD_EVENT_NAME, { detail: parsed })
+            );
+          }
+        }
+      } catch {
+        // Ignore malformed notification JSON
+      }
       notifyNotificationsChanged();
     });
 
@@ -173,6 +228,19 @@ export function subscribeToCommEvents(
       channel.removeEventListener("message", handleChannel);
     }
   };
+}
+
+export function subscribeToNotificationPayloads(
+  listener: (payload: NotificationPushPayload) => void
+): () => void {
+  if (typeof window === "undefined") return () => {};
+  initNotificationSSE();
+  const handler = (ev: Event) => {
+    const custom = ev as CustomEvent<NotificationPushPayload>;
+    if (custom.detail) listener(custom.detail);
+  };
+  window.addEventListener(NOTIFICATION_PAYLOAD_EVENT_NAME, handler);
+  return () => window.removeEventListener(NOTIFICATION_PAYLOAD_EVENT_NAME, handler);
 }
 
 export function notifyNotificationsChanged() {

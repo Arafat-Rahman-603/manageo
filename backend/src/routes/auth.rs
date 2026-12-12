@@ -156,6 +156,11 @@ async fn login(
     if !is_valid_email(&email) || password.is_empty() {
         return Err(AppError::bad_request("Email and password are required"));
     }
+    if !state.check_rate_limit(&format!("login:{email}"), 12, 300) {
+        return Err(AppError::too_many(
+            "Too many login attempts. Please wait a few minutes and try again.",
+        ));
+    }
 
     let user = state
         .db
@@ -372,6 +377,12 @@ async fn register_send_otp(
     if !is_valid_email(&email) {
         return err_response(StatusCode::BAD_REQUEST, "Please provide a valid email address");
     }
+    if !state.check_rate_limit(&format!("reg_otp:{email}"), 5, 900) {
+        return err_response(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many verification code requests. Please try again later.",
+        );
+    }
 
     match state
         .db
@@ -580,13 +591,36 @@ async fn register(
     match tokens_col
         .find_one(doc! {
             "email": &email,
-            "token": otp,
             "type": "verify",
             "expires": { "$gt": now }
         })
         .await
     {
-        Ok(Some(_)) => {}
+        Ok(Some(rec)) => {
+            let stored_token = rec.get_str("token").unwrap_or("");
+            if stored_token != otp {
+                let attempts = rec.get_i32("attempts").unwrap_or(0) + 1;
+                if let Ok(rec_oid) = rec.get_object_id("_id") {
+                    if attempts >= 5 {
+                        let _ = tokens_col.delete_one(doc! { "_id": rec_oid }).await;
+                        return err_response(
+                            StatusCode::TOO_MANY_REQUESTS,
+                            "Too many incorrect verification attempts. Please request a new code.",
+                        );
+                    }
+                    let _ = tokens_col
+                        .update_one(
+                            doc! { "_id": rec_oid },
+                            doc! { "$set": { "attempts": attempts } },
+                        )
+                        .await;
+                }
+                return err_response(
+                    StatusCode::BAD_REQUEST,
+                    "Invalid verification code. Please check and try again.",
+                );
+            }
+        }
         Ok(None) => {
             return err_response(
                 StatusCode::BAD_REQUEST,
@@ -756,6 +790,11 @@ async fn forgot_password(
     if email.is_empty() || !is_valid_email(&email) {
         return Err(AppError::bad_request("Email is required"));
     }
+    if !state.check_rate_limit(&format!("forgot:{email}"), 5, 900) {
+        return Err(AppError::too_many(
+            "Too many password reset requests. Please try again later.",
+        ));
+    }
 
     let user = state
         .db
@@ -863,6 +902,11 @@ async fn reset_password(
     if email.is_empty() || otp.is_empty() || new_password.is_empty() {
         return Err(AppError::bad_request("All fields are required"));
     }
+    if !state.check_rate_limit(&format!("reset_pw:{email}"), 10, 900) {
+        return Err(AppError::too_many(
+            "Too many reset attempts. Please wait and try again later.",
+        ));
+    }
     if new_password.len() < 6 {
         return Err(AppError::bad_request(
             "Password must be at least 6 characters",
@@ -875,15 +919,31 @@ async fn reset_password(
     let token_record = tokens_col
         .find_one(doc! {
             "email": &email,
-            "token": otp,
             "type": "reset",
             "expires": { "$gt": now }
         })
         .await?;
 
-    if token_record.is_none() {
+    let Some(rec) = token_record else {
         return Err(AppError::bad_request(
             "Invalid or expired code. Please request a new one.",
+        ));
+    };
+    if rec.get_str("token").unwrap_or("") != otp {
+        let attempts = rec.get_i32("attempts").unwrap_or(0) + 1;
+        if let Ok(rec_oid) = rec.get_object_id("_id") {
+            if attempts >= 5 {
+                let _ = tokens_col.delete_one(doc! { "_id": rec_oid }).await;
+                return Err(AppError::too_many(
+                    "Too many invalid attempts. Please request a new password reset code.",
+                ));
+            }
+            let _ = tokens_col
+                .update_one(doc! { "_id": rec_oid }, doc! { "$set": { "attempts": attempts } })
+                .await;
+        }
+        return Err(AppError::bad_request(
+            "Invalid code. Please check and try again.",
         ));
     }
 

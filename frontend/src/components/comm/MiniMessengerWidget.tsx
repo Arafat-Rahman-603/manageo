@@ -5,6 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ArrowLeft,
+  Bell,
+  BellOff,
+  Check,
+  CheckCheck,
   Loader2,
   Maximize2,
   MessageCircle,
@@ -39,6 +43,10 @@ export function MiniMessengerWidget() {
     isJoiningCall,
     presenceOverrides,
     unreadMessagesCount,
+    chatHeadPeer,
+    dismissChatHead,
+    autoPopChatHeadEnabled,
+    setAutoPopChatHeadEnabled,
     miniChatOpen,
     miniChatConversationId,
     openMiniChat,
@@ -202,6 +210,16 @@ export function MiniMessengerWidget() {
               : c
           )
         );
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.readBy.some((r) => r.userId === ev.userId)
+              ? m
+              : {
+                  ...m,
+                  readBy: [...m.readBy, { userId: ev.userId, readAt: ev.readAt }],
+                }
+          )
+        );
       }
     });
     return () => {
@@ -226,9 +244,31 @@ export function MiniMessengerWidget() {
     threadBottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length, miniChatOpen, selectedId]);
 
+  useEffect(() => {
+    if (!miniChatOpen || !selectedId || isOnMessagesPage) return;
+    const raf = window.requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [miniChatOpen, selectedId, isOnMessagesPage]);
+
   if (isOnMessagesPage) {
     return null;
   }
+
+  const lastSeenOutgoingMsgId = (() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (
+        m.senderId === currentUser.id &&
+        !m.isDeleted &&
+        m.readBy.some((r) => r.userId !== currentUser.id)
+      ) {
+        return m.id;
+      }
+    }
+    return null;
+  })();
 
   const selectedConversation =
     conversations.find((c) => c.id === selectedId) || null;
@@ -347,41 +387,93 @@ export function MiniMessengerWidget() {
 
   return (
     <>
-      {/* Minimal Floating Messenger Launcher (positioned cleanly left of the AI button) */}
-      <button
-        type="button"
-        onClick={() => {
-          if (miniChatOpen) {
-            closeMiniChat();
-          } else {
-            openMiniChat(selectedId);
-          }
-        }}
-        aria-label="Toggle Quick Messenger"
-        title="Quick Messenger"
-        className={`fixed bottom-20 md:bottom-6 right-[96px] md:right-[108px] z-40 items-center gap-2 rounded-full border border-outline-variant/60 bg-surface-container-high px-3.5 py-2.5 text-on-surface font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.28)] ring-1 ring-outline-variant/40 hover:bg-surface-container-highest active:scale-95 transition-all ${
-          miniChatOpen ? "hidden sm:flex" : "flex"
-        }`}
-      >
-        {miniChatOpen ? (
-          <X className="h-4 w-4 shrink-0" />
-        ) : (
-          <MessageCircle className="h-4 w-4 shrink-0 text-stitch-primary" />
-        )}
-        <span className="hidden sm:inline text-xs font-bold tracking-wide">
-          {miniChatOpen ? "Close" : "Chat"}
-        </span>
-        {unreadMessagesCount > 0 && !miniChatOpen && (
-          <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-stitch-primary px-1 text-[10px] font-bold text-on-primary">
-            {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
+      {/* Floating Messenger Chat-Head (Mobile & Desktop, auto-pops on new incoming messages) */}
+      {!miniChatOpen && chatHeadPeer ? (
+        <div className="fixed bottom-[84px] right-[84px] md:bottom-6 md:right-[108px] z-40 flex items-center gap-2 max-w-[min(78vw,320px)]">
+          <button
+            type="button"
+            onClick={() => openMiniChat(chatHeadPeer.conversationId)}
+            className="flex min-w-0 items-center gap-2 rounded-2xl border border-stitch-primary/40 bg-surface-container-high/95 px-3 py-1.5 text-left shadow-xl backdrop-blur-md transition hover:bg-surface-container-highest active:scale-95"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[11px] font-bold text-stitch-primary">
+                {chatHeadPeer.senderName}
+              </p>
+              <p className="truncate text-[11px] text-on-surface">
+                {chatHeadPeer.preview}
+              </p>
+            </div>
+          </button>
+
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => openMiniChat(chatHeadPeer.conversationId)}
+              aria-label={`Open chat with ${chatHeadPeer.senderName}`}
+              className="relative flex h-12 w-12 items-center justify-center rounded-full border-2 border-stitch-primary bg-surface-container-high shadow-[0_10px_28px_rgba(0,0,0,0.34)] transition-transform hover:scale-105 active:scale-95"
+            >
+              <CommAvatar
+                name={chatHeadPeer.senderName}
+                userId={chatHeadPeer.senderId}
+                avatarUrl={chatHeadPeer.senderAvatarUrl}
+                online={presenceOverrides[chatHeadPeer.senderId] ?? true}
+                size="md"
+              />
+              {unreadMessagesCount > 0 && (
+                <span className="absolute -bottom-1 -right-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-stitch-surface bg-stitch-primary px-1 text-[10px] font-bold text-on-primary">
+                  {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={(ev) => {
+                ev.stopPropagation();
+                dismissChatHead();
+              }}
+              aria-label="Dismiss chat head"
+              className="absolute -left-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container-highest text-on-surface shadow-sm hover:bg-error hover:text-on-error"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            if (miniChatOpen) {
+              closeMiniChat();
+            } else {
+              openMiniChat(selectedId);
+            }
+          }}
+          aria-label="Toggle Quick Messenger"
+          title="Quick Messenger"
+          className={`fixed bottom-[84px] right-[88px] md:bottom-6 md:right-[108px] z-40 items-center gap-2 rounded-full border border-outline-variant/60 bg-surface-container-high px-3.5 py-2.5 text-on-surface font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.28)] ring-1 ring-outline-variant/40 hover:bg-surface-container-highest active:scale-95 transition-all ${
+            miniChatOpen ? "hidden sm:flex" : "flex"
+          }`}
+        >
+          {miniChatOpen ? (
+            <X className="h-4 w-4 shrink-0" />
+          ) : (
+            <MessageCircle className="h-4 w-4 shrink-0 text-stitch-primary" />
+          )}
+          <span className="hidden sm:inline text-xs font-bold tracking-wide">
+            {miniChatOpen ? "Close" : "Chat"}
           </span>
-        )}
-      </button>
+          {unreadMessagesCount > 0 && !miniChatOpen && (
+            <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-stitch-primary px-1 text-[10px] font-bold text-on-primary">
+              {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
+            </span>
+          )}
+        </button>
+      )}
 
       {miniChatOpen && (
         <aside
           aria-label="Quick Messenger Window"
-          className="fixed inset-x-2.5 bottom-20 sm:inset-auto sm:bottom-20 sm:right-6 z-[45] flex h-[min(72dvh,490px)] w-auto sm:w-[360px] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-low text-on-surface shadow-2xl"
+          className="fixed inset-x-2.5 bottom-[84px] sm:inset-auto sm:bottom-20 sm:right-6 z-[45] flex h-[min(70dvh,500px)] w-auto sm:w-[360px] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-low text-on-surface shadow-2xl"
         >
           {/* Window Header */}
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-outline-variant/40 bg-surface-container px-3 py-2.5">
@@ -491,6 +583,27 @@ export function MiniMessengerWidget() {
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setAutoPopChatHeadEnabled(!autoPopChatHeadEnabled)}
+                    className={`flex h-8 w-8 items-center justify-center rounded-xl transition hover:bg-surface-container-highest ${
+                      autoPopChatHeadEnabled
+                        ? "text-stitch-primary"
+                        : "text-on-surface-variant"
+                    }`}
+                    title={
+                      autoPopChatHeadEnabled
+                        ? "Auto-pop Chat Head ON (tap to pause)"
+                        : "Auto-pop Chat Head OFF (tap to enable)"
+                    }
+                    aria-label="Toggle auto-pop chat head"
+                  >
+                    {autoPopChatHeadEnabled ? (
+                      <Bell className="h-3.5 w-3.5" />
+                    ) : (
+                      <BellOff className="h-3.5 w-3.5" />
+                    )}
+                  </button>
                   <Link
                     href="/dashboard/messages"
                     onClick={() => closeMiniChat()}
@@ -524,7 +637,7 @@ export function MiniMessengerWidget() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search chats..."
-                    className="w-full rounded-xl border border-outline-variant/50 bg-surface-container py-1.5 pl-8 pr-3 text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
+                    className="w-full rounded-xl border border-outline-variant/50 bg-surface-container py-1.5 pl-8 pr-3 text-[16px] sm:text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
                   />
                 </div>
               </div>
@@ -614,6 +727,10 @@ export function MiniMessengerWidget() {
                 ) : (
                   messages.map((msg) => {
                     const isMine = msg.senderId === currentUser.id;
+                    const isSeenByOther = msg.readBy.some(
+                      (r) => r.userId !== currentUser.id
+                    );
+                    const isLatestSeen = isMine && lastSeenOutgoingMsgId === msg.id;
                     return (
                       <div
                         key={msg.id}
@@ -625,7 +742,7 @@ export function MiniMessengerWidget() {
                           </span>
                         )}
                         <div
-                          className={`max-w-[82%] rounded-2xl px-3 py-1.5 text-xs shadow-xs ${
+                          className={`max-w-[82%] rounded-2xl px-3 py-1.5 text-[14px] sm:text-xs shadow-xs ${
                             isMine
                               ? "rounded-br-sm bg-stitch-primary text-on-primary"
                               : "rounded-bl-sm bg-surface-container-high text-on-surface"
@@ -649,10 +766,28 @@ export function MiniMessengerWidget() {
                               )}
                             </>
                           )}
-                          <span className="mt-0.5 block text-right text-[9px] opacity-70">
-                            {formatShortTime(msg.createdAt)}
-                          </span>
+                          <div className="mt-0.5 flex items-center justify-end gap-1 text-[9px] opacity-75">
+                            <span>{formatShortTime(msg.createdAt)}</span>
+                            {isMine && !msg.isDeleted && (
+                              isSeenByOther ? (
+                                <CheckCheck className="h-3 w-3 text-emerald-200" />
+                              ) : (
+                                <Check className="h-3 w-3" />
+                              )
+                            )}
+                          </div>
                         </div>
+                        {isLatestSeen && peer && (
+                          <div className="mt-0.5 pr-0.5" title={`Seen by ${peer.name}`}>
+                            <CommAvatar
+                              name={peer.name}
+                              userId={peer.userId}
+                              avatarUrl={peer.avatarUrl}
+                              size="xs"
+                              className="!h-3.5 !w-3.5 !text-[7px]"
+                            />
+                          </div>
+                        )}
                       </div>
                     );
                   })
@@ -718,7 +853,7 @@ export function MiniMessengerWidget() {
                       }
                     }}
                     placeholder="Write a message..."
-                    className="min-h-[36px] max-h-[104px] flex-1 resize-none bg-transparent px-1 py-1.5 text-xs leading-5 text-on-surface placeholder:text-on-surface-variant focus:outline-none"
+                    className="min-h-[36px] max-h-[104px] flex-1 resize-none bg-transparent px-1 py-1.5 text-[16px] sm:text-xs leading-5 text-on-surface placeholder:text-on-surface-variant focus:outline-none"
                   />
                 </div>
                 <button

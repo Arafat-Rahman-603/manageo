@@ -114,6 +114,7 @@ export function ChatThreadScreen({
   > | null>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingSentRef = useRef(0);
+  const composerInputRef = useRef<TextInput | null>(null);
 
   const peer =
     conversation.type === "direct"
@@ -782,11 +783,13 @@ export function ChatThreadScreen({
                   onReply={(m) => {
                     setEditingMsg(null);
                     setReplyTarget(m);
+                    setTimeout(() => composerInputRef.current?.focus(), 60);
                   }}
                   onEdit={(m) => {
                     setReplyTarget(null);
                     setEditingMsg(m);
                     setDraft(m.content);
+                    setTimeout(() => composerInputRef.current?.focus(), 60);
                   }}
                   onReact={(msgId, emoji) => void handleReact(msgId, emoji)}
                   onDelete={(msgId, scope) => void handleDeleteMessage(msgId, scope)}
@@ -954,6 +957,7 @@ export function ChatThreadScreen({
                 </Pressable>
 
                 <TextInput
+                  ref={composerInputRef}
                   value={draft}
                   onChangeText={handleDraftChange}
                   placeholder={editingMsg ? "Edit your message..." : "Message..."}

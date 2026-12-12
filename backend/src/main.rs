@@ -11,9 +11,10 @@ mod state;
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use axum::http::{header, HeaderName, HeaderValue, Method};
 use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
 use tower_http::compression::CompressionLayer;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
@@ -40,6 +41,23 @@ async fn main() {
         .await
         .expect("Failed to connect to MongoDB");
 
+    // Ensure TTL index on chatmessages.expiresAt for 24h/7d disappearing messages
+    let ttl_opts = mongodb::options::IndexOptions::builder()
+        .expire_after(Duration::from_secs(0))
+        .name("chatmessages_expires_at_ttl".to_string())
+        .build();
+    let ttl_index = mongodb::IndexModel::builder()
+        .keys(mongodb::bson::doc! { "expiresAt": 1 })
+        .options(ttl_opts)
+        .build();
+    if let Err(e) = db
+        .col("chatmessages")
+        .create_index(ttl_index)
+        .await
+    {
+        tracing::warn!("Could not ensure chatmessages expiresAt TTL index: {}", e);
+    }
+
     let state = AppState::new(config, db);
 
     // Background GC for timed-out ringing calls / abandoned rooms
@@ -52,10 +70,49 @@ async fn main() {
         }
     });
 
+    let mut allowed_origins: Vec<HeaderValue> = Vec::new();
+    let mut push_origin = |raw: &str| {
+        let trimmed = raw.trim().trim_end_matches('/');
+        if !trimmed.is_empty() {
+            if let Ok(hv) = HeaderValue::from_str(trimmed) {
+                if !allowed_origins.contains(&hv) {
+                    allowed_origins.push(hv);
+                }
+            }
+        }
+    };
+    push_origin(&state.config.app_url);
+    if let Ok(extra) = std::env::var("CORS_ALLOWED_ORIGINS") {
+        for part in extra.split(',') {
+            push_origin(part);
+        }
+    }
+    for dev_origin in [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:3002",
+        "http://localhost:8081",
+    ] {
+        push_origin(dev_origin);
+    }
+
     let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods(Any)
-        .allow_headers(Any);
+        .allow_origin(AllowOrigin::list(allowed_origins))
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([
+            header::AUTHORIZATION,
+            header::CONTENT_TYPE,
+            header::ACCEPT,
+            HeaderName::from_static("x-active-workspace-id"),
+            HeaderName::from_static("x-cron-secret"),
+        ]);
 
     // Never gzip-compress SSE event streams so real-time chat/call frames flush immediately
     let compression_predicate =

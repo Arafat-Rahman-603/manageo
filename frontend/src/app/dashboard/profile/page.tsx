@@ -3,7 +3,7 @@ import { formatDateLong } from "@/lib/dateUtils";
 
 import { useState, useEffect } from "react";
 import { signOut, useSession } from "next-auth/react";
-import { User as UserIcon, Mail, Calendar, ShieldCheck, Edit3, X, Check, Lock, Eye, EyeOff, LogOut, Loader2, ArrowRight, Clock, Coins, Crown } from "lucide-react";
+import { User as UserIcon, Mail, Calendar, ShieldCheck, Edit3, X, Check, Lock, Eye, EyeOff, LogOut, Loader2, ArrowRight, Clock, Coins, Crown, Trash2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import PWAInstallButton from "@/components/pwa/PWAInstallButton";
 import { ImageUpload } from "@/components/ui/ImageUpload";
@@ -367,16 +367,21 @@ export default function ProfilePage() {
     }
   };
 
-  const _handleAvatarRemove = async () => {
+  const handleAvatarRemove = async () => {
     try {
-      const res = await fetch("/api/user/profile", {
-        method: "PATCH",
+      const res = await fetch("/api/user/avatar", {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ avatarUrl: null, avatarPublicId: null }),
+        body: JSON.stringify({ remove: true }),
       });
-      const data = await res.json();
+      const data = (await res.json()) as { avatarUrl?: string; error?: string };
       if (res.ok) {
-        setUser(u => u ? { ...u, avatarUrl: undefined, avatarPublicId: undefined } : null);
+        setUser((u) =>
+          u ? { ...u, avatarUrl: data.avatarUrl, avatarPublicId: undefined } : null
+        );
+        if (updateSession) {
+          updateSession({ image: data.avatarUrl || undefined }).catch(() => {});
+        }
         showMessage("Profile picture removed");
       } else {
         showMessage(data.error || "Failed to remove profile picture", "error");
@@ -621,6 +626,16 @@ export default function ProfilePage() {
                 </button>
               );
             })}
+            {(user.avatarPublicId || (user.avatarUrl && !user.avatarUrl.startsWith("preset:"))) && (
+              <button
+                type="button"
+                onClick={() => void handleAvatarRemove()}
+                className="ml-1 inline-flex items-center gap-1 rounded-full border border-error/40 bg-error-container/50 px-2.5 py-1 text-[11px] font-semibold text-on-error-container transition hover:opacity-90"
+              >
+                <Trash2 className="h-3 w-3" />
+                <span>Remove Photo</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

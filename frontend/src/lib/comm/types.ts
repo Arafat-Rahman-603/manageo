@@ -39,7 +39,21 @@ export interface CommUserSummary {
   avatarUrl?: string;
   online: boolean;
   isTeammate?: boolean;
-  connectionStatus?: "none" | "pending_sent" | "pending_received" | "accepted" | "blocked";
+  connectionStatus?: "none" | "pending_sent" | "pending_received" | "accepted" | "declined" | "blocked";
+}
+
+export interface CommE2eePublicKeyJwk {
+  kty: "EC";
+  crv: "P-256";
+  x: string;
+  y: string;
+}
+
+export interface CommConversationTheme {
+  preset: "default" | "ocean" | "sunset" | "forest" | "violet" | "rose" | "custom";
+  accentColor?: string;
+  bgGradient?: string;
+  bgPattern?: "dots" | "grid" | "none";
 }
 
 export interface CommConversationParticipant {
@@ -52,6 +66,7 @@ export interface CommConversationParticipant {
   lastReadAt: string;
   muted: boolean;
   pinned: boolean;
+  e2eePublicKey?: CommE2eePublicKeyJwk;
 }
 
 export interface CommLastMessageSummary {
@@ -79,6 +94,10 @@ export interface CommConversationDTO {
   requestMessageCount: number;
   isBlockedByMe?: boolean;
   isBlockedByPeer?: boolean;
+  isArchived?: boolean;
+  disappearingSeconds?: number;
+  isEncrypted?: boolean;
+  theme?: CommConversationTheme;
   participants: CommConversationParticipant[];
   lastMessage?: CommLastMessageSummary;
   lastMessageAt: string;
@@ -122,6 +141,9 @@ export interface CommMessageDTO {
   viewOnce?: boolean;
   viewOnceOpened?: boolean;
   viewOnceMediaKind?: "image" | "video";
+  isEncrypted?: boolean;
+  encryptionIv?: string;
+  expiresAt?: string | null;
   isDeleted: boolean;
   createdAt: string;
 }
@@ -139,6 +161,12 @@ export interface CallParticipantDTO {
   avatarUrl?: string;
   joinedAt: number;
   media: CallParticipantMediaState;
+}
+
+export interface CallPeerSummaryDTO {
+  userId: string;
+  name: string;
+  avatarUrl?: string;
 }
 
 export interface ActiveCallDTO {
@@ -162,6 +190,7 @@ export interface ActiveCallDTO {
   calleeOnline?: boolean;
   participants: CallParticipantDTO[];
   invitedUserIds: string[];
+  invitedPeers?: CallPeerSummaryDTO[];
 }
 
 export interface CallHistoryDTO {

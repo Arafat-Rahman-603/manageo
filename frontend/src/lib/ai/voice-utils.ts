@@ -169,22 +169,23 @@ export function selectBestSpeechVoice(
 
     if (!exactMatch && !baseMatch) continue;
 
-    let score = exactMatch ? 15 : 5;
+    let score = exactMatch ? 18 : 6;
     const name = voice.name || "";
     if (/online|natural|neural/i.test(name)) {
-      score += 40;
+      score += 24;
     } else if (/google/i.test(name)) {
-      score += 30;
+      score += 18;
     } else if (/samantha|siri|karen|daniel|enhanced|premium/i.test(name)) {
-      score += 20;
+      score += 12;
     }
 
+    // Gender MUST take priority over brand/engine score so "male" never picks a female voice
     if (gender === "male") {
-      if (MALE_VOICE_NAME_RE.test(name)) score += 28;
-      else if (FEMALE_VOICE_NAME_RE.test(name)) score -= 18;
+      if (MALE_VOICE_NAME_RE.test(name)) score += 90;
+      else if (FEMALE_VOICE_NAME_RE.test(name)) score -= 90;
     } else {
-      if (FEMALE_VOICE_NAME_RE.test(name)) score += 28;
-      else if (MALE_VOICE_NAME_RE.test(name)) score -= 18;
+      if (FEMALE_VOICE_NAME_RE.test(name)) score += 90;
+      else if (MALE_VOICE_NAME_RE.test(name)) score -= 90;
     }
 
     if (score > bestScore) {
