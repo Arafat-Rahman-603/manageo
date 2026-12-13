@@ -20,15 +20,6 @@ import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { ManageoLogo } from "./src/components/ManageoLogo";
 import { StitchThemeProvider, useStitchTheme } from "./src/theme/stitch";
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
-
 export const PWA_APP_URL = "https://manageo.axiomixs.com/dashboard?pwa=true";
 const PRODUCTION_ORIGIN = "https://manageo.axiomixs.com";
 const INTERNAL_HOSTS = new Set([
@@ -149,9 +140,21 @@ function PwaShell() {
     }
   }, [pushPermissionToWebView]);
 
-  // Setup Android notification channels and request initial runtime permissions
+  // Setup foreground notification handler, Android channels, and initial runtime permissions
   useEffect(() => {
     let mounted = true;
+    try {
+      Notifications.setNotificationHandler({
+        handleNotification: async () => ({
+          shouldShowBanner: true,
+          shouldShowList: true,
+          shouldPlaySound: true,
+          shouldSetBadge: true,
+        }),
+      });
+    } catch {
+      // Ignore if notification handler initialization fails on unsupported platform
+    }
     (async () => {
       if (Platform.OS === "android") {
         await Notifications.setNotificationChannelAsync("messages", {
@@ -202,21 +205,28 @@ function PwaShell() {
 
   // Deep-link inside Manageo WebView when user taps an Android OS notification
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      const rawUrl = response.notification.request.content.data?.url;
-      if (typeof rawUrl !== "string" || !rawUrl.trim()) return;
-      const targetUrl = rawUrl.startsWith("/")
-        ? `${PRODUCTION_ORIGIN}${rawUrl}`
-        : rawUrl;
-      if (!isInternalManageoUrl(targetUrl)) return;
-      webViewRef.current?.injectJavaScript(`
-        try {
-          window.location.assign(${JSON.stringify(targetUrl)});
-        } catch (e) {}
-        true;
-      `);
-    });
-    return () => sub.remove();
+    let sub: Notifications.EventSubscription | null = null;
+    try {
+      sub = Notifications.addNotificationResponseReceivedListener((response) => {
+        const rawUrl = response.notification.request.content.data?.url;
+        if (typeof rawUrl !== "string" || !rawUrl.trim()) return;
+        const targetUrl = rawUrl.startsWith("/")
+          ? `${PRODUCTION_ORIGIN}${rawUrl}`
+          : rawUrl;
+        if (!isInternalManageoUrl(targetUrl)) return;
+        webViewRef.current?.injectJavaScript(`
+          try {
+            window.location.assign(${JSON.stringify(targetUrl)});
+          } catch (e) {}
+          true;
+        `);
+      });
+    } catch {
+      // Ignore if notification response listener cannot register
+    }
+    return () => {
+      sub?.remove();
+    };
   }, []);
 
   // Android hardware back button navigates inside Manageo PWA history first
@@ -267,9 +277,8 @@ function PwaShell() {
               body: parsed.body || "",
               sound: !parsed.silent,
               data: { url: parsed.url || "/dashboard" },
-              ...(Platform.OS === "android" ? { channelId } : {}),
             },
-            trigger: null,
+            trigger: Platform.OS === "android" ? { channelId } : null,
           }).catch(() => {});
           return;
         }
@@ -379,6 +388,7 @@ function PwaShell() {
             allowFileAccess
             allowsInlineMediaPlayback
             allowsFullscreenVideo
+            androidLayerType="hardware"
             mediaPlaybackRequiresUserAction={false}
             mediaCapturePermissionGrantType="grant"
             pullToRefreshEnabled
@@ -440,11 +450,61 @@ function PwaShell() {
   );
 }
 
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: "" };
+  }
+
+  static getDerivedStateFromError(error: unknown) {
+    return {
+      hasError: true,
+      message: error instanceof Error ? error.message : "Unexpected UI error",
+    };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <View style={[styles.errorContainer, { backgroundColor: "#0a0e1a" }]}>
+          <View
+            style={[
+              styles.errorCard,
+              { backgroundColor: "#111827", borderColor: "#1f2937" },
+            ]}
+          >
+            <ManageoLogo variant="icon" />
+            <Text style={[styles.errorTitle, { color: "#f8fafc" }]}>
+              Manageo Restart Needed
+            </Text>
+            <Text style={[styles.errorSubtitle, { color: "#94a3b8" }]}>
+              {this.state.message || "A startup issue occurred. Tap Retry to reload."}
+            </Text>
+            <Pressable
+              onPress={() => this.setState({ hasError: false, message: "" })}
+              style={[styles.retryBtn, { backgroundColor: "#7dd3fc" }]}
+            >
+              <Ionicons name="refresh" size={16} color="#0a0e1a" />
+              <Text style={[styles.retryText, { color: "#0a0e1a" }]}>Retry</Text>
+            </Pressable>
+          </View>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
       <StitchThemeProvider>
-        <PwaShell />
+        <AppErrorBoundary>
+          <PwaShell />
+        </AppErrorBoundary>
       </StitchThemeProvider>
     </SafeAreaProvider>
   );

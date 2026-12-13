@@ -203,6 +203,51 @@ jobs:
           rm -f Manageo-Android-raw.apk Manageo-Android-aligned.apk "$KEYSTORE_PATH"
           ls -lh Manageo-Android.apk
 
+      - name: Enable KVM for Android Emulator
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Smoke Test APK on Real Android Emulator (Install, Launch & Zero-Crash Check)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -euo pipefail
+            adb wait-for-device
+            adb logcat -c
+            adb install -r Manageo-Android.apk
+            adb shell am start -W -n app.manageo.messenger/.MainActivity
+            sleep 12
+            adb logcat -d -v time > emulator-logcat.txt || true
+            PID=$(adb shell pidof app.manageo.messenger | tr -d '\r\n ' || true)
+            echo "APP_PID=$PID"
+            CRASH_LINES=$(grep -E "FATAL EXCEPTION|Fatal signal|AndroidRuntime.*app\.manageo\.messenger|ReactNativeJS.*(Error|TypeError|ReferenceError)" emulator-logcat.txt || true)
+            if [ -n "$CRASH_LINES" ]; then
+              echo "$CRASH_LINES"
+            fi
+            if [ -z "$PID" ] || { grep -Eq "FATAL EXCEPTION|Fatal signal" emulator-logcat.txt && grep -q "app\.manageo\.messenger" emulator-logcat.txt; }; then
+              echo "::error::Manageo APK crashed during Android Emulator launch smoke test (PID=$PID)"
+              tail -n 120 emulator-logcat.txt || true
+              exit 1
+            fi
+            echo "Android Emulator smoke test passed with live PID=$PID"
+
+      - name: Upload Emulator Logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-emulator-logcat
+          path: emulator-logcat.txt
+          if-no-files-found: ignore
+
       - name: Upload APK Workflow Artifact
         uses: actions/upload-artifact@v4
         with:

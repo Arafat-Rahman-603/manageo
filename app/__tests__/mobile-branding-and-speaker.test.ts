@@ -61,9 +61,9 @@ describe("Production API Default, PWA Wrapper, Branding & Permissions", () => {
     expect(typeof getAdminOverview).toBe("function");
   });
 
-  it("configures valid PNG Manageo logos/icons, Old Arch WebView stability, audio/camera/notification permissions, and versionCode >= 8", () => {
+  it("configures valid PNG Manageo logos/icons, New Arch compatibility, audio/camera/notification permissions, and versionCode >= 9", () => {
     const expo = appConfig.expo;
-    expect(expo.newArchEnabled).toBe(false);
+    expect(expo.newArchEnabled).toBe(true);
     expect(expo.userInterfaceStyle).toBe("dark");
     expect(expo.icon).toBe("./assets/icon.png");
     expect(expo.splash?.image).toBe("./assets/icon.png");
@@ -78,7 +78,7 @@ describe("Production API Default, PWA Wrapper, Branding & Permissions", () => {
     expect(expo.android?.permissions).toContain("android.permission.RECORD_AUDIO");
     expect(expo.android?.permissions).toContain("android.permission.POST_NOTIFICATIONS");
     expect(expo.android?.permissions).not.toContain("android.permission.SYSTEM_ALERT_WINDOW");
-    expect(Number(expo.android?.versionCode)).toBeGreaterThanOrEqual(8);
+    expect(Number(expo.android?.versionCode)).toBeGreaterThanOrEqual(9);
 
     const assetsDir = path.resolve(__dirname, "../assets");
     const pngMagic = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
