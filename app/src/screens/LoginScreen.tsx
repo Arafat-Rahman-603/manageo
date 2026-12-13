@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { AnimatedScreenTransition } from "../components/AnimatedScreenTransition";
 import { ManageoLogo } from "../components/ManageoLogo";
 import {
   confirmPasswordReset,
@@ -19,7 +20,6 @@ import {
   registerAccount,
   requestPasswordReset,
   sendRegisterOtp,
-  setBaseUrl,
 } from "../services/api";
 import { getStitchPalette, type ThemeMode } from "../theme/stitch";
 import type { CommUser } from "../types/comm";
@@ -27,24 +27,18 @@ import type { CommUser } from "../types/comm";
 type AuthTab = "signin" | "signup" | "reset";
 
 interface LoginScreenProps {
-  initialServerUrl: string;
   themeMode: ThemeMode;
   onToggleTheme: () => void;
   onAuthenticated: (user: CommUser) => void;
-  onOpenOfflineChat?: () => void;
 }
 
 export function LoginScreen({
-  initialServerUrl,
   themeMode,
   onToggleTheme,
   onAuthenticated,
-  onOpenOfflineChat,
 }: LoginScreenProps) {
   const palette = getStitchPalette(themeMode);
   const [authTab, setAuthTab] = useState<AuthTab>("signin");
-  const [serverUrl, setServerUrl] = useState(initialServerUrl);
-  const [showServerConfig, setShowServerConfig] = useState(false);
 
   // Shared / Sign In fields
   const [email, setEmail] = useState("");
@@ -80,7 +74,6 @@ export function LoginScreen({
     setError(null);
     setInfoMessage(null);
     try {
-      await setBaseUrl(serverUrl);
       const result = await login(email.trim(), password);
       onAuthenticated(result.user);
     } catch (err) {
@@ -99,7 +92,6 @@ export function LoginScreen({
     setError(null);
     setInfoMessage(null);
     try {
-      await setBaseUrl(serverUrl);
       const res = await sendRegisterOtp(email.trim());
       setInfoMessage(res.message || "Verification code sent to your email.");
     } catch (err) {
@@ -118,7 +110,6 @@ export function LoginScreen({
     setError(null);
     setInfoMessage(null);
     try {
-      await setBaseUrl(serverUrl);
       await registerAccount({
         name: name.trim(),
         email: email.trim(),
@@ -143,7 +134,6 @@ export function LoginScreen({
     setError(null);
     setInfoMessage(null);
     try {
-      await setBaseUrl(serverUrl);
       const res = await requestPasswordReset(email.trim());
       setInfoMessage(res.message || "Password reset code sent to your email.");
     } catch (err) {
@@ -162,7 +152,6 @@ export function LoginScreen({
     setError(null);
     setInfoMessage(null);
     try {
-      await setBaseUrl(serverUrl);
       const res = await confirmPasswordReset({
         email: email.trim(),
         otp: resetOtp.trim(),
@@ -282,14 +271,16 @@ export function LoginScreen({
               })}
             </View>
 
-            <View style={[styles.logoOrb, { backgroundColor: palette.primaryContainer }]}>
-              <Ionicons name={headerMeta.icon} size={30} color={palette.primary} />
-            </View>
+            <AnimatedScreenTransition routeKey={authTab} direction="fade" duration={190}>
+              <View style={[styles.logoOrb, { backgroundColor: palette.primaryContainer, alignSelf: "center" }]}>
+                <Ionicons name={headerMeta.icon} size={30} color={palette.primary} />
+              </View>
 
-            <Text style={[styles.title, { color: palette.onSurface }]}>{headerMeta.title}</Text>
-            <Text style={[styles.subtitle, { color: palette.onSurfaceVariant }]}>
-              {headerMeta.subtitle}
-            </Text>
+              <Text style={[styles.title, { color: palette.onSurface }]}>{headerMeta.title}</Text>
+              <Text style={[styles.subtitle, { color: palette.onSurfaceVariant }]}>
+                {headerMeta.subtitle}
+              </Text>
+            </AnimatedScreenTransition>
 
             {error && (
               <View
@@ -539,48 +530,6 @@ export function LoginScreen({
             )}
 
             <Pressable
-              onPress={() => setShowServerConfig((v) => !v)}
-              style={styles.serverToggle}
-            >
-              <Ionicons name="server-outline" size={15} color={palette.primary} />
-              <Text style={[styles.serverToggleText, { color: palette.primary }]}>
-                {showServerConfig ? "Hide Server URL" : `Server: ${serverUrl}`}
-              </Text>
-            </Pressable>
-
-            {showServerConfig && (
-              <View style={styles.fieldGroup}>
-                <Text style={[styles.label, { color: palette.onSurfaceVariant }]}>
-                  Manageo Server URL
-                </Text>
-                <View
-                  style={[
-                    styles.inputWrap,
-                    {
-                      backgroundColor: palette.surfaceContainer,
-                      borderColor: palette.outlineVariant,
-                    },
-                  ]}
-                >
-                  <Ionicons name="globe-outline" size={18} color={palette.onSurfaceVariant} />
-                  <TextInput
-                    value={serverUrl}
-                    onChangeText={setServerUrl}
-                    placeholder="http://192.168.1.42:3000"
-                    placeholderTextColor={palette.onSurfaceVariant}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="url"
-                    style={[styles.input, { color: palette.onSurface }]}
-                  />
-                </View>
-                <Text style={[styles.hintText, { color: palette.onSurfaceVariant }]}>
-                  Use your computer&apos;s LAN IP when running on a physical device in Expo Go.
-                </Text>
-              </View>
-            )}
-
-            <Pressable
               onPress={() => {
                 if (authTab === "signin") void handleSignIn();
                 else if (authTab === "signup") void handleSignUp();
@@ -617,26 +566,6 @@ export function LoginScreen({
                 </>
               )}
             </Pressable>
-
-            {onOpenOfflineChat && (
-              <Pressable
-                onPress={onOpenOfflineChat}
-                style={[
-                  styles.submitBtn,
-                  {
-                    backgroundColor: palette.surfaceContainer,
-                    borderWidth: 1,
-                    borderColor: palette.outlineVariant,
-                    marginTop: 10,
-                  },
-                ]}
-              >
-                <Ionicons name="shield-checkmark-outline" size={18} color={palette.primary} />
-                <Text style={[styles.submitBtnText, { color: palette.onSurface }]}>
-                  Offline Encrypted Chat (No Internet)
-                </Text>
-              </Pressable>
-            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -762,20 +691,6 @@ const styles = StyleSheet.create({
   otpBtnText: {
     fontSize: 11,
     fontWeight: "800",
-  },
-  serverToggle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 4,
-  },
-  serverToggleText: {
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  hintText: {
-    fontSize: 11,
-    lineHeight: 16,
   },
   submitBtn: {
     marginTop: 6,

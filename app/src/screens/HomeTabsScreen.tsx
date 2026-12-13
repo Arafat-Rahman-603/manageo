@@ -45,7 +45,6 @@ interface HomeTabsScreenProps {
   onOpenCallStage: (call: ActiveCallDTO) => void;
   onOpenSoundSettings: () => void;
   onConversationsChanged: (next: CommConversationDTO[]) => void;
-  onOpenOfflineChat?: () => void;
 }
 
 export function HomeTabsScreen({
@@ -58,7 +57,6 @@ export function HomeTabsScreen({
   onOpenCallStage,
   onOpenSoundSettings,
   onConversationsChanged,
-  onOpenOfflineChat,
 }: HomeTabsScreenProps) {
   const [tab, setTab] = useState<HomeTabKey>("chats");
   const [search, setSearch] = useState("");
@@ -460,22 +458,6 @@ export function HomeTabsScreen({
         </View>
 
         <View style={styles.headerActions}>
-          {onOpenOfflineChat && (
-            <Pressable
-              onPress={onOpenOfflineChat}
-              accessibilityLabel="Offline encrypted chat"
-              style={[
-                styles.headerPillBtn,
-                {
-                  backgroundColor: palette.surfaceContainerHigh,
-                  borderColor: palette.outlineVariant,
-                },
-              ]}
-            >
-              <Ionicons name="shield-checkmark-outline" size={14} color={palette.primary} />
-              <Text style={[styles.headerPillText, { color: palette.onSurface }]}>Offline</Text>
-            </Pressable>
-          )}
           <Pressable
             onPress={() => setMeetModalOpen(true)}
             accessibilityLabel="Start instant meeting"

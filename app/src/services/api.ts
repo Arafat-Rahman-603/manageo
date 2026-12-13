@@ -12,6 +12,8 @@ import type {
   GroupPermissionsDTO,
 } from "../types/comm";
 import type {
+  AiConversationDTO,
+  AiMessageDTO,
   CustomFieldDTO,
   CustomRecordDTO,
   CustomSectionDTO,
@@ -28,6 +30,7 @@ import type {
   RoutineDTO,
   SupportTicketDTO,
   TaskDTO,
+  TrashItemDTO,
   UpgradeRequestDTO,
   VaultItemDTO,
   WorkspaceDTO,
@@ -36,18 +39,26 @@ import { extractMeetRoomCode } from "../utils/format";
 
 export { extractMeetRoomCode };
 
+export const PRODUCTION_API_URL = "https://manageo.axiomixs.com";
+
 const TOKEN_STORE_KEY = "manageo_mobile_jwt";
 const SERVER_URL_STORE_KEY = "manageo_mobile_api_url";
 const DEFAULT_BASE_URL =
-  (typeof process !== "undefined" && process.env?.EXPO_PUBLIC_API_URL) || "http://localhost:4000";
+  (typeof process !== "undefined" && process.env?.EXPO_PUBLIC_API_URL) || PRODUCTION_API_URL;
 
 const memoryStore = new Map<string, string>();
 let cachedToken: string | null = null;
 let cachedBaseUrl: string = normalizeBaseUrl(DEFAULT_BASE_URL);
 
+function isLocalOrLanUrl(url: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(
+    url
+  );
+}
+
 export function normalizeBaseUrl(raw?: string | null): string {
   const cleaned = (raw || "").trim().replace(/\/+$/, "");
-  if (!cleaned) return "http://localhost:4000";
+  if (!cleaned) return PRODUCTION_API_URL;
   if (/^https?:\/\//i.test(cleaned)) return cleaned;
   return `http://${cleaned}`;
 }
@@ -110,7 +121,15 @@ export async function hydrateAuthStorage(): Promise<{ token: string | null; base
   cachedToken = storedToken;
   cachedWorkspaceId = storedWs;
   if (storedUrl) {
-    cachedBaseUrl = normalizeBaseUrl(storedUrl);
+    const normalized = normalizeBaseUrl(storedUrl);
+    if (!isLocalOrLanUrl(normalized)) {
+      cachedBaseUrl = normalized;
+    } else {
+      cachedBaseUrl = normalizeBaseUrl(DEFAULT_BASE_URL);
+      void secureDelete(SERVER_URL_STORE_KEY);
+    }
+  } else {
+    cachedBaseUrl = normalizeBaseUrl(DEFAULT_BASE_URL);
   }
   return { token: cachedToken, baseUrl: cachedBaseUrl };
 }
@@ -1132,5 +1151,79 @@ export async function submitUpgradeRequest(payload: {
       requestedPlan: payload.requestedPlan,
       note: payload.note,
     }),
+  });
+}
+
+// ============================================================================
+// Trash & AI Assistant Parity
+// ============================================================================
+
+export async function getTrashItems(moduleName?: string): Promise<TrashItemDTO[]> {
+  const qs =
+    moduleName && moduleName !== "All"
+      ? `?module=${encodeURIComponent(moduleName)}`
+      : "";
+  const data = await apiFetch<{ items: TrashItemDTO[] }>(`/api/trash${qs}`);
+  return data.items || [];
+}
+
+export async function restoreTrashItem(id: string): Promise<void> {
+  await apiFetch(`/api/trash/${encodeURIComponent(id)}/restore`, {
+    method: "POST",
+  });
+}
+
+export async function permanentlyDeleteTrashItem(id: string): Promise<void> {
+  await apiFetch(`/api/trash/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function emptyTrash(moduleName?: string): Promise<void> {
+  const qs =
+    moduleName && moduleName !== "All"
+      ? `?module=${encodeURIComponent(moduleName)}`
+      : "";
+  await apiFetch(`/api/trash/empty${qs}`, { method: "DELETE" });
+}
+
+export async function listAiConversations(): Promise<AiConversationDTO[]> {
+  const data = await apiFetch<{ conversations: AiConversationDTO[] }>(
+    "/api/ai/conversations"
+  );
+  return data.conversations || [];
+}
+
+export async function getAiConversation(id: string): Promise<{
+  conversation: AiConversationDTO;
+  messages: AiMessageDTO[];
+}> {
+  return apiFetch(`/api/ai/conversations/${encodeURIComponent(id)}`);
+}
+
+export async function sendAiChatMessage(payload: {
+  conversationId?: string;
+  message: string;
+}): Promise<{
+  conversationId: string;
+  conversationTitle?: string;
+  messageId?: string;
+  reply: string;
+  executedActions?: AiMessageDTO["executedActions"];
+  mutated?: boolean;
+}> {
+  return apiFetch("/api/ai/chat", {
+    method: "POST",
+    body: JSON.stringify({
+      conversationId: payload.conversationId || undefined,
+      message: payload.message,
+      stream: false,
+    }),
+  });
+}
+
+export async function deleteAiConversation(id: string): Promise<void> {
+  await apiFetch(`/api/ai/conversations/${encodeURIComponent(id)}`, {
+    method: "DELETE",
   });
 }

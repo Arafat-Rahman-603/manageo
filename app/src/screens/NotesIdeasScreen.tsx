@@ -30,6 +30,7 @@ import type { IdeaDTO, NoteDTO, NoteGroupDTO } from "../types/manageo";
 
 export interface NotesIdeasScreenProps {
   palette?: StitchPalette;
+  initialTab?: SegmentTab;
   onBack?: () => void;
 }
 
@@ -56,12 +57,16 @@ function computeTargetDateForTimeframe(tf: TimeframeOption): string {
 
 export function NotesIdeasScreen({
   palette: propPalette,
+  initialTab,
   onBack,
 }: NotesIdeasScreenProps) {
   const { palette: ctxPalette } = useStitchTheme();
   const palette = propPalette || ctxPalette;
 
-  const [segment, setSegment] = useState<SegmentTab>("notes");
+  const [segment, setSegment] = useState<SegmentTab>(initialTab || "notes");
+  useEffect(() => {
+    if (initialTab) setSegment(initialTab);
+  }, [initialTab]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -477,7 +482,10 @@ export function NotesIdeasScreen({
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={["top"]}>
+    <SafeAreaView
+      style={[styles.safe, { backgroundColor: palette.background }]}
+      edges={onBack ? ["top"] : []}
+    >
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>

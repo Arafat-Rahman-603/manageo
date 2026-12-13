@@ -27,6 +27,7 @@ import type {
 
 export interface TodayDashboardScreenProps {
   userName?: string;
+  mode?: "overview" | "today";
   palette?: StitchPalette;
   onNavigateTab?: (tabKey: string) => void;
   onOpenModule?: (moduleKey: string) => void;
@@ -110,6 +111,7 @@ function formatDueDateShort(iso?: string): string {
 
 export function TodayDashboardScreen({
   userName,
+  mode = "today",
   palette: propPalette,
   onNavigateTab,
   onOpenModule,
@@ -254,7 +256,7 @@ export function TodayDashboardScreen({
         <View style={styles.headerRow}>
           <View style={styles.headerTextWrap}>
             <Text style={[styles.dateLabel, { color: palette.onSurfaceVariant }]}>
-              {formattedDate}
+              {mode === "overview" ? `Dashboard Overview · ${formattedDate}` : `Today Focus · ${formattedDate}`}
             </Text>
             <Text style={[styles.greetingTitle, { color: palette.onSurface }]}>
               {greeting}

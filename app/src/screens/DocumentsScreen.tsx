@@ -289,7 +289,10 @@ export function DocumentsScreen({ palette: propPalette, onBack }: DocumentsScree
   const authHeaders = getAssetAuthHeaders();
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={["top"]}>
+    <SafeAreaView
+      style={[styles.safe, { backgroundColor: palette.background }]}
+      edges={onBack ? ["top"] : []}
+    >
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>

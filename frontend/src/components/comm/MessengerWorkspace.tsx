@@ -2,7 +2,6 @@
 
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Archive,
@@ -60,7 +59,6 @@ import {
   UserPlus,
   Users,
   Video,
-  WifiOff,
   X,
 } from "lucide-react";
 import { useComm } from "@/context/CommContext";
@@ -3571,15 +3569,6 @@ function MessengerWorkspaceInner({
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
-              <Link
-                href="/offline-chat"
-                className="flex h-9 items-center gap-1 rounded-xl border border-outline-variant/60 bg-surface-container px-2.5 text-xs font-semibold text-on-surface transition hover:bg-surface-container-high"
-                title="Open separate encrypted Offline P2P Chat"
-              >
-                <WifiOff className="h-3.5 w-3.5 text-stitch-primary" />
-                <span>Offline</span>
-              </Link>
-
               <button
                 type="button"
                 onClick={() => openMeetLauncher({ category: "professional" })}
@@ -4585,14 +4574,6 @@ function MessengerWorkspaceInner({
                 <Users className="h-4 w-4" />
                 <span>Create Group</span>
               </button>
-              <Link
-                href="/offline-chat"
-                className="inline-flex items-center gap-2 rounded-2xl border border-outline-variant bg-surface-container px-4 py-2.5 text-sm font-semibold text-on-surface transition hover:bg-surface-container-high"
-                title="Open separate encrypted Offline P2P Chat"
-              >
-                <WifiOff className="h-4 w-4 text-stitch-primary" />
-                <span>Offline Chat</span>
-              </Link>
 
               <button
                 type="button"

@@ -1,13 +1,12 @@
 // Manageo Service Worker - v2.0
 
 // PWA CACHING
-const CACHE_VERSION = "manageo-v4";
+const CACHE_VERSION = "manageo-v5";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DYNAMIC_CACHE = `${CACHE_VERSION}-dynamic`;
 
 const STATIC_ASSETS = [
   "/offline",
-  "/offline-chat",
   "/manifest.json",
   "/icon-192x192.png",
   "/icon-512x512.png",

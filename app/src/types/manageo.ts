@@ -213,3 +213,40 @@ export interface UpgradeRequestDTO {
   reviewNote?: string;
   createdAt?: string;
 }
+
+export interface TrashItemDTO {
+  _id: string;
+  entityId: string;
+  title: string;
+  module: string;
+  entityType: string;
+  deletedAt?: string;
+  purgeAt?: string;
+  daysRemaining?: number;
+  hoursRemaining?: number;
+  expiresLabel?: string;
+  status?: string;
+}
+
+export interface AiConversationDTO {
+  id: string;
+  title: string;
+  messageCount: number;
+  lastMessageAt?: string | null;
+  isPinned?: boolean;
+  workspaceId?: string;
+}
+
+export interface AiMessageDTO {
+  id: string;
+  role: "user" | "assistant" | string;
+  content: string;
+  executedActions?: Array<{
+    tool?: string;
+    name?: string;
+    summary?: string;
+    success?: boolean;
+  }>;
+  pendingCalls?: Array<{ id?: string; name?: string }>;
+  createdAt?: string | null;
+}

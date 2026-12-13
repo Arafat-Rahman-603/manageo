@@ -695,7 +695,10 @@ export function CustomSectionsScreen({
 
   // --- Sections Overview List ---
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={["top"]}>
+    <SafeAreaView
+      style={[styles.safe, { backgroundColor: palette.background }]}
+      edges={onBack ? ["top"] : []}
+    >
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           {onBack ? (

@@ -7,7 +7,6 @@ import {
   CornerDownRight,
   MessageCircle,
   Smartphone,
-  WifiOff,
 } from "lucide-react";
 import { useComm } from "@/context/CommContext";
 
@@ -182,7 +181,7 @@ export default function MessagesSettings() {
         </div>
       </div>
 
-      {/* Quick Actions to Messages & Offline Chat */}
+      {/* Quick Action to Full Messenger */}
       <div className="flex flex-wrap items-center gap-3">
         <Link
           href="/dashboard/messages"
@@ -190,13 +189,6 @@ export default function MessagesSettings() {
         >
           <MessageCircle className="h-4 w-4" />
           <span>Open Full Messenger</span>
-        </Link>
-        <Link
-          href="/offline-chat"
-          className="inline-flex items-center gap-2 rounded-xl border border-outline-variant/60 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container-high"
-        >
-          <WifiOff className="h-4 w-4 text-stitch-primary" />
-          <span>Open Separate Offline E2EE Chat</span>
         </Link>
       </div>
     </div>

@@ -982,7 +982,10 @@ export function VaultScreen({ onBack }: VaultScreenProps = {}) {
   );
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
+    <SafeAreaView
+      style={[styles.safe, { backgroundColor: palette.background }]}
+      edges={onBack ? ["top"] : []}
+    >
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: palette.outlineVariant }]}>
         <View style={styles.headerLeft}>

@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   AppState,
   type AppStateStatus,
+  Easing,
   Modal,
   Pressable,
   ScrollView,
@@ -12,7 +14,6 @@ import {
 } from "react-native";
 import {
   SafeAreaProvider,
-  SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -20,7 +21,6 @@ import { Ionicons } from "@expo/vector-icons";
 import {
   callAction,
   getActiveWorkspaceId,
-  getBaseUrl,
   getCalls,
   getConversations,
   getIncidents,
@@ -31,8 +31,13 @@ import {
   hydrateAuthStorage,
   logout,
 } from "./src/services/api";
+import {
+  AnimatedScreenTransition,
+  type ScreenTransitionDirection,
+} from "./src/components/AnimatedScreenTransition";
 import { FloatingCallHead } from "./src/components/FloatingCallHead";
 import { ManageoLogo } from "./src/components/ManageoLogo";
+import { AiAssistantScreen } from "./src/screens/AiAssistantScreen";
 import { CallStageScreen, IncomingCallModal } from "./src/screens/CallStageScreen";
 import { ChatThreadScreen } from "./src/screens/ChatThreadScreen";
 import { CustomSectionsScreen } from "./src/screens/CustomSectionsScreen";
@@ -43,13 +48,13 @@ import { LoginScreen } from "./src/screens/LoginScreen";
 import { MoneyScreen } from "./src/screens/MoneyScreen";
 import { NotesIdeasScreen } from "./src/screens/NotesIdeasScreen";
 import { NotificationsScreen } from "./src/screens/NotificationsScreen";
-import { OfflineChatScreen } from "./src/screens/OfflineChatScreen";
 import { ProfileSettingsScreen } from "./src/screens/ProfileSettingsScreen";
 import { RoutinesScreen } from "./src/screens/RoutinesScreen";
 import { SoundSettingsModal } from "./src/screens/SoundSettingsModal";
 import { SupportScreen } from "./src/screens/SupportScreen";
 import { TasksScreen } from "./src/screens/TasksScreen";
 import { TodayDashboardScreen } from "./src/screens/TodayDashboardScreen";
+import { TrashScreen } from "./src/screens/TrashScreen";
 import { VaultScreen } from "./src/screens/VaultScreen";
 import { WorkspacesScreen } from "./src/screens/WorkspacesScreen";
 import { StitchThemeProvider, useStitchTheme } from "./src/theme/stitch";
@@ -68,115 +73,133 @@ const DEFAULT_SETTINGS: CommSettingsDTO = {
   muteMessageChime: false,
 };
 
-type PrimaryTabKey = "today" | "tasks" | "money" | "messages" | "more";
-type ModuleKey =
-  | "notes"
+export type AppRouteKey =
+  | "dashboard"
+  | "today"
+  | "tasks"
   | "routines"
+  | "ideas"
+  | "notes"
+  | "messages"
+  | "money"
   | "documents"
-  | "custom_sections"
   | "vault"
+  | "custom_sections"
+  | "trash"
   | "notifications"
   | "workspaces"
+  | "ai_assistant"
   | "support"
   | "profile"
-  | "offline_chat";
+  | "settings";
 
-interface MoreModuleItem {
-  key: ModuleKey;
-  title: string;
-  subtitle: string;
+interface DrawerNavItem {
+  key: AppRouteKey;
+  label: string;
   icon: keyof typeof Ionicons.glyphMap;
+  badgeKey?: "messages" | "notifications";
 }
 
-const MORE_MODULES: MoreModuleItem[] = [
+interface DrawerNavGroup {
+  title: string;
+  items: DrawerNavItem[];
+}
+
+const PWA_DRAWER_GROUPS: DrawerNavGroup[] = [
   {
-    key: "notes",
-    title: "Notes & Ideas",
-    subtitle: "Groups, pinned notes & ideas",
-    icon: "document-text-outline",
+    title: "System",
+    items: [
+      { key: "dashboard", label: "Dashboard", icon: "grid-outline" },
+      { key: "today", label: "Today", icon: "sunny-outline" },
+    ],
   },
   {
-    key: "routines",
-    title: "Routines",
-    subtitle: "Daily habits & streaks",
-    icon: "repeat-outline",
+    title: "Productivity",
+    items: [
+      { key: "tasks", label: "Tasks", icon: "checkbox-outline" },
+      { key: "routines", label: "Routines", icon: "repeat-outline" },
+      { key: "ideas", label: "Ideas", icon: "flash-outline" },
+      { key: "notes", label: "Notes", icon: "book-outline" },
+      {
+        key: "messages",
+        label: "Messages & Meet",
+        icon: "chatbubbles-outline",
+        badgeKey: "messages",
+      },
+    ],
   },
   {
-    key: "documents",
-    title: "Documents",
-    subtitle: "Cloud files & uploads",
-    icon: "folder-open-outline",
+    title: "Money",
+    items: [
+      { key: "money", label: "Money & Investments", icon: "wallet-outline" },
+    ],
   },
   {
-    key: "custom_sections",
-    title: "Custom Sections",
-    subtitle: "Databases, views & records",
-    icon: "grid-outline",
+    title: "Personal",
+    items: [
+      { key: "documents", label: "Documents", icon: "folder-open-outline" },
+      { key: "vault", label: "Vault", icon: "lock-closed-outline" },
+      { key: "custom_sections", label: "Custom Sections", icon: "layers-outline" },
+      { key: "trash", label: "Trash", icon: "trash-outline" },
+    ],
   },
   {
-    key: "vault",
-    title: "Vault",
-    subtitle: "Encrypted secrets & keys",
-    icon: "shield-checkmark-outline",
-  },
-  {
-    key: "notifications",
-    title: "Notifications",
-    subtitle: "Inbox & unread alerts",
-    icon: "notifications-outline",
-  },
-  {
-    key: "workspaces",
-    title: "Workspaces",
-    subtitle: "Personal & team switching",
-    icon: "briefcase-outline",
-  },
-  {
-    key: "support",
-    title: "Instant Support",
-    subtitle: "Support agent & tickets",
-    icon: "help-buoy-outline",
-  },
-  {
-    key: "profile",
-    title: "Profile & Settings",
-    subtitle: "Theme, language & plan",
-    icon: "person-circle-outline",
-  },
-  {
-    key: "offline_chat",
-    title: "Offline Encrypted Chat",
-    subtitle: "Zero-internet isolated E2EE chat",
-    icon: "shield-checkmark-outline",
+    title: "Workspace",
+    items: [
+      { key: "workspaces", label: "Workspaces & Team", icon: "briefcase-outline" },
+      {
+        key: "notifications",
+        label: "Notifications",
+        icon: "notifications-outline",
+        badgeKey: "notifications",
+      },
+    ],
   },
 ];
 
-const MODULE_TITLES: Record<ModuleKey, string> = {
-  notes: "Notes & Ideas",
-  routines: "Routines",
-  documents: "Documents",
-  custom_sections: "Custom Sections",
-  vault: "Vault",
-  notifications: "Notifications",
-  workspaces: "Workspaces",
-  support: "Instant Support",
-  profile: "Profile & Settings",
-  offline_chat: "Offline Encrypted Chat",
-};
+const ROUTE_ORDER: AppRouteKey[] = [
+  "dashboard",
+  "today",
+  "tasks",
+  "routines",
+  "ideas",
+  "notes",
+  "messages",
+  "money",
+  "documents",
+  "vault",
+  "custom_sections",
+  "trash",
+  "workspaces",
+  "notifications",
+  "ai_assistant",
+  "profile",
+  "settings",
+  "support",
+];
 
-function normalizeModuleKey(rawKey: string): ModuleKey | null {
+function normalizeRouteKey(rawKey: string): AppRouteKey | null {
   const k = rawKey.trim().toLowerCase();
-  if (k === "notes" || k === "ideas" || k === "notes_ideas") return "notes";
+  if (k === "dashboard" || k === "overview") return "dashboard";
+  if (k === "today") return "today";
+  if (k === "tasks") return "tasks";
   if (k === "routines") return "routines";
+  if (k === "ideas") return "ideas";
+  if (k === "notes" || k === "notes_ideas") return "notes";
+  if (k === "messages" || k === "chat") return "messages";
+  if (k === "money" || k === "finance" || k === "investments") return "money";
   if (k === "documents" || k === "docs") return "documents";
+  if (k === "vault") return "vault";
   if (k === "custom-sections" || k === "custom_sections" || k === "systems") {
     return "custom_sections";
   }
-  if (k === "vault") return "vault";
+  if (k === "trash") return "trash";
   if (k === "notifications") return "notifications";
   if (k === "workspaces") return "workspaces";
+  if (k === "ai" || k === "ai_assistant" || k === "assistant") return "ai_assistant";
   if (k === "support") return "support";
-  if (k === "profile" || k === "settings") return "profile";
+  if (k === "profile") return "profile";
+  if (k === "settings") return "settings";
   return null;
 }
 
@@ -185,20 +208,22 @@ function AppShell() {
   const insets = useSafeAreaInsets();
 
   const [hydrating, setHydrating] = useState(true);
-  const [initialServerUrl, setInitialServerUrl] = useState(getBaseUrl());
   const [currentUser, setCurrentUser] = useState<CommUser | null>(null);
   const [commSettings, setCommSettings] = useState<CommSettingsDTO>(DEFAULT_SETTINGS);
 
-  const [activeTab, setActiveTab] = useState<PrimaryTabKey>("today");
-  const [activeModule, setActiveModule] = useState<ModuleKey | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activeRoute, setActiveRoute] = useState<AppRouteKey>("dashboard");
+  const [navDirection, setNavDirection] = useState<ScreenTransitionDirection>("fade");
+  const [drawerMounted, setDrawerMounted] = useState(false);
+  const drawerSlideAnim = useRef(new Animated.Value(-300)).current;
+  const drawerFadeAnim = useRef(new Animated.Value(0)).current;
+  const tabBounceAnim = useRef(new Animated.Value(1)).current;
+
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [activeWorkspaceName, setActiveWorkspaceName] = useState("Personal");
   const [workspaceEpoch, setWorkspaceEpoch] = useState(0);
 
   const [conversations, setConversations] = useState<CommConversationDTO[]>([]);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
-  const [standaloneOfflineOpen, setStandaloneOfflineOpen] = useState(false);
 
   const [activeCalls, setActiveCalls] = useState<ActiveCallDTO[]>([]);
   const [incomingCall, setIncomingCall] = useState<ActiveCallDTO | null>(null);
@@ -216,6 +241,75 @@ function AppShell() {
   const dismissedCallIdsRef = useRef<Set<string>>(new Set());
   const dismissedIncidentIdsRef = useRef<Set<string>>(new Set());
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
+
+  const openDrawer = useCallback(() => {
+    setDrawerMounted(true);
+    drawerSlideAnim.setValue(-300);
+    drawerFadeAnim.setValue(0);
+    Animated.parallel([
+      Animated.timing(drawerSlideAnim, {
+        toValue: 0,
+        duration: 240,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(drawerFadeAnim, {
+        toValue: 1,
+        duration: 220,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [drawerFadeAnim, drawerSlideAnim]);
+
+  const closeDrawer = useCallback(
+    (afterClose?: () => void) => {
+      Animated.parallel([
+        Animated.timing(drawerSlideAnim, {
+          toValue: -300,
+          duration: 190,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(drawerFadeAnim, {
+          toValue: 0,
+          duration: 180,
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        setDrawerMounted(false);
+        afterClose?.();
+      });
+    },
+    [drawerFadeAnim, drawerSlideAnim]
+  );
+
+  const navigateTo = useCallback(
+    (nextRoute: AppRouteKey, explicitDirection?: ScreenTransitionDirection) => {
+      if (nextRoute === activeRoute && !selectedConversationId) return;
+      const curIdx = ROUTE_ORDER.indexOf(activeRoute);
+      const nextIdx = ROUTE_ORDER.indexOf(nextRoute);
+      const inferred: ScreenTransitionDirection =
+        explicitDirection ||
+        (nextIdx === curIdx
+          ? "fade"
+          : nextIdx > curIdx
+            ? "right"
+            : "left");
+
+      setNavDirection(inferred);
+      setSelectedConversationId(null);
+      setActiveRoute(nextRoute);
+
+      tabBounceAnim.setValue(0.86);
+      Animated.spring(tabBounceAnim, {
+        toValue: 1,
+        friction: 6,
+        tension: 180,
+        useNativeDriver: true,
+      }).start();
+    },
+    [activeRoute, selectedConversationId, tabBounceAnim]
+  );
 
   const refreshOsMeta = useCallback(async () => {
     if (!currentUser) return;
@@ -259,7 +353,9 @@ function AppShell() {
       setActiveCalls(liveCalls);
 
       if (stageCallRef.current) {
-        const matchedStage = liveCalls.find((c) => c.callId === stageCallRef.current!.callId);
+        const matchedStage = liveCalls.find(
+          (c) => c.callId === stageCallRef.current!.callId
+        );
         if (matchedStage) {
           setStageCall(matchedStage);
         } else {
@@ -268,15 +364,14 @@ function AppShell() {
         }
       }
 
-      // Check for ringing incoming calls we haven't joined or dismissed
-      const ringing = liveCalls.find(
+      const incoming = liveCalls.find(
         (c) =>
           c.status === "ringing" &&
           c.hostId !== currentUser.id &&
           !c.participants.some((p) => p.userId === currentUser.id) &&
           !dismissedCallIdsRef.current.has(c.callId)
       );
-      setIncomingCall(ringing || null);
+      setIncomingCall(incoming || null);
 
       const nextIncident = incidents.find(
         (inc) => !dismissedIncidentIdsRef.current.has(inc.incidentId)
@@ -291,14 +386,12 @@ function AppShell() {
     }
   }, [currentUser]);
 
-  // Initial token hydration
+  // Initial token hydration (always uses production URL unless non-local env/server is configured)
   useEffect(() => {
     let active = true;
     void hydrateAuthStorage()
-      .then(async ({ token, baseUrl }) => {
-        if (!active) return;
-        setInitialServerUrl(baseUrl);
-        if (!token) return;
+      .then(async ({ token }) => {
+        if (!active || !token) return;
         const me = await getMe();
         if (!active) return;
         setCurrentUser(me.user);
@@ -326,7 +419,7 @@ function AppShell() {
     void refreshOsMeta();
   }, [currentUser, refreshOsMeta]);
 
-  // AppState-aware smart sync loop (pauses when backgrounded to save battery)
+  // AppState-aware smart sync loop
   useEffect(() => {
     if (!currentUser) return;
     let timer: ReturnType<typeof setInterval> | null = null;
@@ -379,8 +472,8 @@ function AppShell() {
   }, [incomingCall, stageCall, commSettings]);
 
   const handleAuthenticated = (user: CommUser) => {
-    setActiveTab("today");
-    setActiveModule(null);
+    setNavDirection("fade");
+    setActiveRoute("dashboard");
     setCurrentUser(user);
     if (user.commSettings) setCommSettings(user.commSettings);
   };
@@ -389,14 +482,14 @@ function AppShell() {
     await mobileRingtone.stop();
     await logout();
     setSoundModalOpen(false);
+    setDrawerMounted(false);
     setSelectedConversationId(null);
     setStageCall(null);
     setStageMinimized(false);
     setIncomingCall(null);
     setActiveIncident(null);
     setConversations([]);
-    setActiveModule(null);
-    setActiveTab("today");
+    setActiveRoute("dashboard");
     setUnreadNotifications(0);
     setCurrentUser(null);
   };
@@ -434,46 +527,13 @@ function AppShell() {
     void callAction(call.callId, { action: "decline" }).catch(() => {});
   };
 
-  const handleNavigateTab = useCallback((rawTab: string) => {
-    const t = rawTab.trim().toLowerCase();
-    setActiveModule(null);
-    if (t === "today") setActiveTab("today");
-    else if (t === "tasks") setActiveTab("tasks");
-    else if (t === "money" || t === "finance") setActiveTab("money");
-    else if (t === "messages" || t === "chat") setActiveTab("messages");
-    else if (t === "more") setActiveTab("more");
-    else {
-      const mod = normalizeModuleKey(t);
-      if (mod) {
-        setActiveTab("more");
-        setActiveModule(mod);
-      }
-    }
-  }, []);
-
-  const handleOpenModule = useCallback((rawKey: string) => {
-    const lower = rawKey.trim().toLowerCase();
-    if (lower === "tasks") {
-      setActiveModule(null);
-      setActiveTab("tasks");
-      return;
-    }
-    if (lower === "finance" || lower === "money") {
-      setActiveModule(null);
-      setActiveTab("money");
-      return;
-    }
-    if (lower === "messages") {
-      setActiveModule(null);
-      setActiveTab("messages");
-      return;
-    }
-    const mod = normalizeModuleKey(lower);
-    if (mod) {
-      setActiveTab("more");
-      setActiveModule(mod);
-    }
-  }, []);
+  const handleNavigateString = useCallback(
+    (rawKey: string) => {
+      const resolved = normalizeRouteKey(rawKey);
+      if (resolved) navigateTo(resolved);
+    },
+    [navigateTo]
+  );
 
   const unreadMessagesCount = useMemo(
     () => conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0),
@@ -483,183 +543,24 @@ function AppShell() {
   const selectedConversation =
     conversations.find((c) => c.id === selectedConversationId) || null;
 
-  const renderMoreModuleScreen = (mod: ModuleKey) => {
-    if (mod === "notes") {
-      return <NotesIdeasScreen onBack={() => setActiveModule(null)} />;
-    }
-    if (mod === "routines") {
-      return <RoutinesScreen onBack={() => setActiveModule(null)} />;
-    }
-    if (mod === "documents") {
-      return <DocumentsScreen onBack={() => setActiveModule(null)} />;
-    }
-    if (mod === "custom_sections") {
-      return <CustomSectionsScreen onBack={() => setActiveModule(null)} />;
-    }
-    if (mod === "vault") {
-      return <VaultScreen onBack={() => setActiveModule(null)} />;
-    }
-    if (mod === "offline_chat") {
-      return <OfflineChatScreen onBack={() => setActiveModule(null)} />;
-    }
-
-    return (
-      <SafeAreaView
-        style={[styles.flex, { backgroundColor: palette.background }]}
-        edges={["top", "bottom"]}
-      >
-        <View
-          style={[
-            styles.moduleHeader,
-            {
-              backgroundColor: palette.surfaceContainerLow,
-              borderBottomColor: palette.outlineVariant,
-            },
-          ]}
-        >
-          <Pressable
-            onPress={() => setActiveModule(null)}
-            accessibilityLabel="Back to More"
-            style={[
-              styles.backBtn,
-              {
-                backgroundColor: palette.surfaceContainer,
-                borderColor: palette.outlineVariant,
-              },
-            ]}
-          >
-            <Ionicons name="arrow-back" size={20} color={palette.onSurface} />
-          </Pressable>
-          <Text style={[styles.moduleHeaderTitle, { color: palette.onSurface }]}>
-            {MODULE_TITLES[mod]}
-          </Text>
-          <View style={styles.backBtnPlaceholder} />
-        </View>
-
-        {mod === "notifications" && (
-          <NotificationsScreen onUnreadCountChange={setUnreadNotifications} />
-        )}
-        {mod === "workspaces" && (
-          <WorkspacesScreen
-            onWorkspaceSwitched={(ws) => {
-              setActiveWorkspaceName(ws.name);
-              setWorkspaceEpoch((n) => n + 1);
-              void syncWorkspace();
-              void refreshOsMeta();
-            }}
-          />
-        )}
-        {mod === "support" && <SupportScreen onOpenModule={handleOpenModule} />}
-        {mod === "profile" && (
-          <ProfileSettingsScreen
-            currentUser={currentUser}
-            onLogout={() => void handleLogout()}
-            onProfileUpdated={(updatedName) => {
-              setCurrentUser((prev) => (prev ? { ...prev, name: updatedName } : prev));
-            }}
-          />
-        )}
-      </SafeAreaView>
-    );
-  };
-
-  const renderMoreLauncher = () => (
-    <SafeAreaView
-      style={[styles.flex, { backgroundColor: palette.background }]}
-      edges={[]}
-    >
-      <ScrollView contentContainerStyle={styles.moreScroll}>
-        <View style={styles.moreIntroRow}>
-          <Text style={[styles.moreTitle, { color: palette.onSurface }]}>Modules</Text>
-          <Pressable
-            onPress={() => setActiveModule("workspaces")}
-            style={[
-              styles.wsBadge,
-              {
-                backgroundColor: palette.primaryContainer,
-                borderColor: palette.primary,
-              },
-            ]}
-          >
-            <Ionicons name="briefcase-outline" size={12} color={palette.primary} />
-            <Text
-              style={[styles.wsBadgeText, { color: palette.onPrimaryContainer }]}
-              numberOfLines={1}
-            >
-              {activeWorkspaceName}
-            </Text>
-          </Pressable>
-        </View>
-        <View style={styles.grid}>
-          {MORE_MODULES.map((item) => {
-            const showNotifBadge = item.key === "notifications" && unreadNotifications > 0;
-            return (
-              <Pressable
-                key={item.key}
-                onPress={() => setActiveModule(item.key)}
-                style={[
-                  styles.gridCard,
-                  {
-                    backgroundColor: palette.surfaceContainerLow,
-                    borderColor: palette.outlineVariant,
-                  },
-                ]}
-              >
-                <View style={styles.gridCardTop}>
-                  <View
-                    style={[
-                      styles.gridIconBox,
-                      { backgroundColor: palette.primaryContainer },
-                    ]}
-                  >
-                    <Ionicons name={item.icon} size={22} color={palette.primary} />
-                  </View>
-                  {showNotifBadge && (
-                    <View style={[styles.gridBadge, { backgroundColor: palette.error }]}>
-                      <Text style={[styles.gridBadgeText, { color: palette.onError }]}>
-                        {unreadNotifications}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={[styles.gridTitle, { color: palette.onSurface }]}>
-                  {item.title}
-                </Text>
-                <Text style={[styles.gridSub, { color: palette.onSurfaceVariant }]} numberOfLines={2}>
-                  {item.key === "workspaces" ? `Active: ${activeWorkspaceName}` : item.subtitle}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
-  );
-
-  const primaryTabs: Array<{
-    key: PrimaryTabKey;
+  const bottomTabs: Array<{
+    key: AppRouteKey;
     label: string;
     icon: keyof typeof Ionicons.glyphMap;
     activeIcon: keyof typeof Ionicons.glyphMap;
     badge?: number;
   }> = [
     {
-      key: "today",
-      label: "Today",
-      icon: "today-outline",
-      activeIcon: "today",
+      key: "dashboard",
+      label: "Overview",
+      icon: "grid-outline",
+      activeIcon: "grid",
     },
     {
       key: "tasks",
       label: "Tasks",
       icon: "checkbox-outline",
       activeIcon: "checkbox",
-    },
-    {
-      key: "money",
-      label: "Money",
-      icon: "wallet-outline",
-      activeIcon: "wallet",
     },
     {
       key: "messages",
@@ -669,71 +570,174 @@ function AppShell() {
       badge: unreadMessagesCount,
     },
     {
-      key: "more",
-      label: "More",
-      icon: "apps-outline",
-      activeIcon: "apps",
-      badge: unreadNotifications,
+      key: "ideas",
+      label: "Ideas",
+      icon: "flash-outline",
+      activeIcon: "flash",
+    },
+    {
+      key: "settings",
+      label: "Settings",
+      icon: "options-outline",
+      activeIcon: "options",
     },
   ];
+
+  const renderRouteScreen = () => {
+    switch (activeRoute) {
+      case "dashboard":
+      case "today":
+        return (
+          <TodayDashboardScreen
+            userName={currentUser?.name}
+            mode={activeRoute === "dashboard" ? "overview" : "today"}
+            palette={palette}
+            onNavigateTab={handleNavigateString}
+            onOpenModule={handleNavigateString}
+          />
+        );
+      case "tasks":
+        return <TasksScreen palette={palette} />;
+      case "routines":
+        return <RoutinesScreen palette={palette} />;
+      case "ideas":
+        return <NotesIdeasScreen palette={palette} initialTab="ideas" />;
+      case "notes":
+        return <NotesIdeasScreen palette={palette} initialTab="notes" />;
+      case "messages":
+        return (
+          <HomeTabsScreen
+            currentUser={currentUser!}
+            conversations={conversations}
+            activeCalls={activeCalls}
+            palette={palette}
+            onRefreshAll={syncWorkspace}
+            onOpenConversation={(conv) => setSelectedConversationId(conv.id)}
+            onOpenCallStage={(call) => {
+              setStageMinimized(false);
+              setStageCall(call);
+            }}
+            onOpenSoundSettings={() => setSoundModalOpen(true)}
+            onConversationsChanged={setConversations}
+          />
+        );
+      case "money":
+        return <MoneyScreen />;
+      case "documents":
+        return <DocumentsScreen palette={palette} />;
+      case "vault":
+        return <VaultScreen />;
+      case "custom_sections":
+        return <CustomSectionsScreen palette={palette} />;
+      case "trash":
+        return <TrashScreen />;
+      case "notifications":
+        return (
+          <NotificationsScreen onUnreadCountChange={setUnreadNotifications} />
+        );
+      case "workspaces":
+        return (
+          <WorkspacesScreen
+            onWorkspaceSwitched={(ws) => {
+              setActiveWorkspaceName(ws.name);
+              setWorkspaceEpoch((n) => n + 1);
+              void syncWorkspace();
+              void refreshOsMeta();
+            }}
+          />
+        );
+      case "ai_assistant":
+        return <AiAssistantScreen />;
+      case "support":
+        return <SupportScreen onOpenModule={handleNavigateString} />;
+      case "profile":
+      case "settings":
+        return (
+          <ProfileSettingsScreen
+            currentUser={currentUser}
+            initialSection={activeRoute === "settings" ? "settings" : "profile"}
+            onOpenSoundSettings={() => setSoundModalOpen(true)}
+            onLogout={() => void handleLogout()}
+            onProfileUpdated={(updatedName) => {
+              setCurrentUser((prev) =>
+                prev ? { ...prev, name: updatedName } : prev
+              );
+            }}
+          />
+        );
+      default:
+        return null;
+    }
+  };
 
   return (
     <View style={[styles.flex, { backgroundColor: palette.background }]}>
       <StatusBar style={themeMode === "dark" ? "light" : "dark"} />
       {hydrating ? (
         <View style={[styles.splash, { backgroundColor: palette.background }]}>
-          <ActivityIndicator size="large" color={palette.primary} />
+          <ManageoLogo variant="auth" />
+          <ActivityIndicator
+            size="large"
+            color={palette.primary}
+            style={{ marginTop: 18 }}
+          />
         </View>
-      ) : standaloneOfflineOpen ? (
-        <OfflineChatScreen onBack={() => setStandaloneOfflineOpen(false)} />
       ) : !currentUser ? (
-        <LoginScreen
-          initialServerUrl={initialServerUrl}
-          themeMode={themeMode}
-          onToggleTheme={toggleTheme}
-          onAuthenticated={handleAuthenticated}
-          onOpenOfflineChat={() => setStandaloneOfflineOpen(true)}
-        />
+        <AnimatedScreenTransition routeKey="auth" direction="fade">
+          <LoginScreen
+            themeMode={themeMode}
+            onToggleTheme={toggleTheme}
+            onAuthenticated={handleAuthenticated}
+          />
+        </AnimatedScreenTransition>
       ) : stageCall && !stageMinimized ? (
-        <CallStageScreen
-          call={stageCall}
-          currentUserId={currentUser.id}
-          palette={palette}
-          onCallUpdated={(next) => {
-            setStageCall(next);
-            if (!next) setStageMinimized(false);
-          }}
-          onMinimize={() => setStageMinimized(true)}
-          onCloseStage={() => {
-            setStageCall(null);
-            setStageMinimized(false);
-          }}
-        />
+        <AnimatedScreenTransition
+          routeKey={`call-${stageCall.callId}`}
+          direction="up"
+        >
+          <CallStageScreen
+            call={stageCall}
+            currentUserId={currentUser.id}
+            palette={palette}
+            onCallUpdated={(next) => {
+              setStageCall(next);
+              if (!next) setStageMinimized(false);
+            }}
+            onMinimize={() => setStageMinimized(true)}
+            onCloseStage={() => {
+              setStageCall(null);
+              setStageMinimized(false);
+            }}
+          />
+        </AnimatedScreenTransition>
       ) : selectedConversation ? (
-        <ChatThreadScreen
-          conversation={selectedConversation}
-          currentUser={currentUser}
-          palette={palette}
-          onBack={() => {
-            setSelectedConversationId(null);
-            void syncWorkspace();
-          }}
-          onConversationUpdated={(updated) => {
-            setConversations((prev) =>
-              prev.map((c) => (c.id === updated.id ? updated : c))
-            );
-          }}
-          onConversationRemoved={(removedId) => {
-            setConversations((prev) => prev.filter((c) => c.id !== removedId));
-            setSelectedConversationId(null);
-          }}
-          onOpenCallStage={(call) => {
-            setStageMinimized(false);
-            setStageCall(call);
-          }}
-        />
-      ) : activeModule !== null ? (
-        renderMoreModuleScreen(activeModule)
+        <AnimatedScreenTransition
+          routeKey={`chat-${selectedConversation.id}`}
+          direction="right"
+        >
+          <ChatThreadScreen
+            conversation={selectedConversation}
+            currentUser={currentUser}
+            palette={palette}
+            onBack={() => {
+              setSelectedConversationId(null);
+              void syncWorkspace();
+            }}
+            onConversationUpdated={(updated) => {
+              setConversations((prev) =>
+                prev.map((c) => (c.id === updated.id ? updated : c))
+              );
+            }}
+            onConversationRemoved={(removedId) => {
+              setConversations((prev) => prev.filter((c) => c.id !== removedId));
+              setSelectedConversationId(null);
+            }}
+            onOpenCallStage={(call) => {
+              setStageMinimized(false);
+              setStageCall(call);
+            }}
+          />
+        </AnimatedScreenTransition>
       ) : (
         <View style={styles.flex}>
           {/* Unified PWA Sticky Mobile Header */}
@@ -749,9 +753,14 @@ function AppShell() {
             ]}
           >
             <View style={styles.pwaHeaderLeft}>
-              <ManageoLogo variant="header" />
               <Pressable
-                onPress={() => setActiveModule("workspaces")}
+                onPress={() => navigateTo("dashboard", "fade")}
+                accessibilityLabel="Go to Dashboard Overview"
+              >
+                <ManageoLogo variant="header" />
+              </Pressable>
+              <Pressable
+                onPress={() => navigateTo("workspaces", "right")}
                 accessibilityLabel="Switch workspace"
                 style={[
                   styles.wsHeaderPill,
@@ -791,7 +800,7 @@ function AppShell() {
               </Pressable>
 
               <Pressable
-                onPress={() => setActiveModule("notifications")}
+                onPress={() => navigateTo("notifications", "right")}
                 accessibilityLabel="Open Notifications"
                 style={[
                   styles.headerIconBtn,
@@ -812,7 +821,7 @@ function AppShell() {
               </Pressable>
 
               <Pressable
-                onPress={() => setDrawerOpen(true)}
+                onPress={openDrawer}
                 accessibilityLabel="Open Navigation Drawer"
                 style={[
                   styles.headerIconBtn,
@@ -827,40 +836,41 @@ function AppShell() {
             </View>
           </View>
 
+          {/* Animated Route Viewport */}
           <View style={styles.flex} key={`ws-${workspaceEpoch}`}>
-            {activeTab === "today" ? (
-              <TodayDashboardScreen
-                userName={currentUser.name}
-                palette={palette}
-                onNavigateTab={handleNavigateTab}
-                onOpenModule={handleOpenModule}
-              />
-            ) : activeTab === "tasks" ? (
-              <TasksScreen palette={palette} />
-            ) : activeTab === "money" ? (
-              <MoneyScreen />
-            ) : activeTab === "messages" ? (
-              <HomeTabsScreen
-                currentUser={currentUser}
-                conversations={conversations}
-                activeCalls={activeCalls}
-                palette={palette}
-                onRefreshAll={syncWorkspace}
-                onOpenConversation={(conv) => setSelectedConversationId(conv.id)}
-                onOpenCallStage={(call) => {
-                  setStageMinimized(false);
-                  setStageCall(call);
-                }}
-                onOpenSoundSettings={() => setSoundModalOpen(true)}
-                onConversationsChanged={setConversations}
-                onOpenOfflineChat={() => setActiveModule("offline_chat")}
-              />
-            ) : (
-              renderMoreLauncher()
+            <AnimatedScreenTransition
+              routeKey={`${activeRoute}-${workspaceEpoch}`}
+              direction={navDirection}
+            >
+              {renderRouteScreen()}
+            </AnimatedScreenTransition>
+
+            {/* Floating Manageo AI Trigger (matches PWA bottom-right pill) */}
+            {activeRoute !== "messages" && activeRoute !== "ai_assistant" && (
+              <Pressable
+                onPress={() => navigateTo("ai_assistant", "up")}
+                accessibilityLabel="Open Manageo AI Assistant"
+                style={[
+                  styles.aiFab,
+                  {
+                    backgroundColor: palette.primary,
+                    shadowColor: palette.primary,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="hardware-chip-outline"
+                  size={16}
+                  color={palette.onPrimary}
+                />
+                <Text style={[styles.aiFabText, { color: palette.onPrimary }]}>
+                  AI
+                </Text>
+              </Pressable>
             )}
           </View>
 
-          {/* Unified 5-Tab Manageo OS Bottom Navigation */}
+          {/* Unified PWA 5-Tab Bottom Navigation Bar */}
           <View
             style={[
               styles.bottomNav,
@@ -871,19 +881,27 @@ function AppShell() {
               },
             ]}
           >
-            {primaryTabs.map((t) => {
-              const active = activeTab === t.key;
+            {bottomTabs.map((t) => {
+              const active =
+                activeRoute === t.key ||
+                (t.key === "dashboard" && activeRoute === "today") ||
+                (t.key === "ideas" && activeRoute === "notes") ||
+                (t.key === "settings" && activeRoute === "profile");
               return (
                 <Pressable
                   key={t.key}
-                  onPress={() => {
-                    setActiveModule(null);
-                    setActiveTab(t.key);
-                  }}
+                  onPress={() => navigateTo(t.key)}
                   style={styles.navItem}
                   accessibilityLabel={t.label}
                 >
-                  <View style={styles.navIconWrap}>
+                  <Animated.View
+                    style={[
+                      styles.navIconWrap,
+                      active
+                        ? { transform: [{ scale: tabBounceAnim }] }
+                        : undefined,
+                    ]}
+                  >
                     <Ionicons
                       name={active ? t.activeIcon : t.icon}
                       size={21}
@@ -896,7 +914,7 @@ function AppShell() {
                         </Text>
                       </View>
                     )}
-                  </View>
+                  </Animated.View>
                   <Text
                     style={[
                       styles.navLabel,
@@ -944,15 +962,29 @@ function AppShell() {
         }}
       />
 
-      {currentUser && (
+      {/* Animated PWA Slide-In Navigation Drawer */}
+      {currentUser && drawerMounted && (
         <Modal
-          visible={drawerOpen}
+          visible={drawerMounted}
           transparent
-          animationType="fade"
-          onRequestClose={() => setDrawerOpen(false)}
+          animationType="none"
+          onRequestClose={() => closeDrawer()}
         >
           <View style={styles.drawerBackdrop}>
-            <View
+            <Animated.View
+              style={[
+                styles.drawerScrimOverlay,
+                { opacity: drawerFadeAnim },
+              ]}
+            >
+              <Pressable
+                style={styles.flex}
+                onPress={() => closeDrawer()}
+                accessibilityLabel="Close menu backdrop"
+              />
+            </Animated.View>
+
+            <Animated.View
               style={[
                 styles.drawerPanel,
                 {
@@ -960,13 +992,14 @@ function AppShell() {
                   borderRightColor: palette.outlineVariant,
                   paddingTop: Math.max(insets.top, 14),
                   paddingBottom: Math.max(insets.bottom, 14),
+                  transform: [{ translateX: drawerSlideAnim }],
                 },
               ]}
             >
               <View style={[styles.drawerTop, { borderBottomColor: palette.outlineVariant }]}>
                 <ManageoLogo variant="header" />
                 <Pressable
-                  onPress={() => setDrawerOpen(false)}
+                  onPress={() => closeDrawer()}
                   accessibilityLabel="Close menu"
                   style={[
                     styles.headerIconBtn,
@@ -981,10 +1014,9 @@ function AppShell() {
               </View>
 
               <Pressable
-                onPress={() => {
-                  setDrawerOpen(false);
-                  setActiveModule("workspaces");
-                }}
+                onPress={() =>
+                  closeDrawer(() => navigateTo("workspaces", "right"))
+                }
                 style={[
                   styles.drawerUserCard,
                   {
@@ -1005,123 +1037,154 @@ function AppShell() {
               </Pressable>
 
               <ScrollView contentContainerStyle={styles.drawerScroll}>
-                <Text style={[styles.drawerGroupLabel, { color: palette.onSurfaceVariant }]}>
-                  WORKSPACE
-                </Text>
-                {primaryTabs
-                  .filter((t) => t.key !== "more")
-                  .map((t) => {
-                    const active = activeTab === t.key && activeModule === null;
-                    return (
-                      <Pressable
-                        key={t.key}
-                        onPress={() => {
-                          setDrawerOpen(false);
-                          setActiveModule(null);
-                          setActiveTab(t.key);
-                        }}
-                        style={[
-                          styles.drawerItem,
-                          {
-                            backgroundColor: active
-                              ? palette.primaryContainer
-                              : "transparent",
-                          },
-                        ]}
-                      >
-                        <Ionicons
-                          name={active ? t.activeIcon : t.icon}
-                          size={18}
-                          color={active ? palette.primary : palette.onSurfaceVariant}
-                        />
-                        <Text
+                {PWA_DRAWER_GROUPS.map((group) => (
+                  <View key={group.title} style={styles.drawerGroup}>
+                    <Text style={[styles.drawerGroupLabel, { color: palette.onSurfaceVariant }]}>
+                      {group.title.toUpperCase()}
+                    </Text>
+                    {group.items.map((item) => {
+                      const active = activeRoute === item.key;
+                      const badgeCount =
+                        item.badgeKey === "messages"
+                          ? unreadMessagesCount
+                          : item.badgeKey === "notifications"
+                            ? unreadNotifications
+                            : 0;
+                      return (
+                        <Pressable
+                          key={item.key}
+                          onPress={() =>
+                            closeDrawer(() => navigateTo(item.key, "right"))
+                          }
                           style={[
-                            styles.drawerItemText,
+                            styles.drawerItem,
                             {
-                              color: active
-                                ? palette.onPrimaryContainer
-                                : palette.onSurface,
+                              backgroundColor: active
+                                ? palette.primaryContainer
+                                : "transparent",
                             },
                           ]}
                         >
-                          {t.label}
-                        </Text>
-                        {Boolean(t.badge && t.badge > 0) && (
-                          <View style={[styles.gridBadge, { backgroundColor: palette.error }]}>
-                            <Text style={[styles.gridBadgeText, { color: palette.onError }]}>
-                              {t.badge! > 99 ? "99+" : t.badge}
-                            </Text>
-                          </View>
-                        )}
-                      </Pressable>
-                    );
-                  })}
-
-                <Text
-                  style={[
-                    styles.drawerGroupLabel,
-                    { color: palette.onSurfaceVariant, marginTop: 12 },
-                  ]}
-                >
-                  MODULES
-                </Text>
-                {MORE_MODULES.map((m) => (
-                  <Pressable
-                    key={m.key}
-                    onPress={() => {
-                      setDrawerOpen(false);
-                      setActiveTab("more");
-                      setActiveModule(m.key);
-                    }}
-                    style={[
-                      styles.drawerItem,
-                      {
-                        backgroundColor:
-                          activeModule === m.key ? palette.primaryContainer : "transparent",
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={m.icon}
-                      size={18}
-                      color={
-                        activeModule === m.key ? palette.primary : palette.onSurfaceVariant
-                      }
-                    />
-                    <Text
-                      style={[
-                        styles.drawerItemText,
-                        {
-                          color:
-                            activeModule === m.key
-                              ? palette.onPrimaryContainer
-                              : palette.onSurface,
-                        },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {m.title}
-                    </Text>
-                  </Pressable>
+                          <Ionicons
+                            name={item.icon}
+                            size={18}
+                            color={active ? palette.primary : palette.onSurfaceVariant}
+                          />
+                          <Text
+                            style={[
+                              styles.drawerItemText,
+                              {
+                                color: active
+                                  ? palette.onPrimaryContainer
+                                  : palette.onSurface,
+                              },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {item.label}
+                          </Text>
+                          {badgeCount > 0 && (
+                            <View style={[styles.gridBadge, { backgroundColor: palette.error }]}>
+                              <Text style={[styles.gridBadgeText, { color: palette.onError }]}>
+                                {badgeCount > 99 ? "99+" : badgeCount}
+                              </Text>
+                            </View>
+                          )}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                 ))}
               </ScrollView>
 
               <View style={[styles.drawerFooter, { borderTopColor: palette.outlineVariant }]}>
                 <Pressable
+                  onPress={toggleTheme}
+                  style={styles.drawerItem}
+                >
+                  <Ionicons
+                    name={themeMode === "dark" ? "sunny-outline" : "moon-outline"}
+                    size={18}
+                    color={palette.primary}
+                  />
+                  <Text style={[styles.drawerItemText, { color: palette.onSurface }]}>
+                    {themeMode === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() =>
+                    closeDrawer(() => navigateTo("ai_assistant", "right"))
+                  }
+                  style={[
+                    styles.drawerItem,
+                    {
+                      backgroundColor:
+                        activeRoute === "ai_assistant"
+                          ? palette.primaryContainer
+                          : "transparent",
+                    },
+                  ]}
+                >
+                  <Ionicons name="hardware-chip-outline" size={18} color={palette.primary} />
+                  <Text style={[styles.drawerItemText, { color: palette.onSurface }]}>
+                    Manageo AI Assistant
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() =>
+                    closeDrawer(() => navigateTo("profile", "right"))
+                  }
+                  style={[
+                    styles.drawerItem,
+                    {
+                      backgroundColor:
+                        activeRoute === "profile"
+                          ? palette.primaryContainer
+                          : "transparent",
+                    },
+                  ]}
+                >
+                  <Ionicons name="person-outline" size={18} color={palette.onSurfaceVariant} />
+                  <Text style={[styles.drawerItemText, { color: palette.onSurface }]}>
+                    Profile
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() =>
+                    closeDrawer(() => navigateTo("support", "right"))
+                  }
+                  style={[
+                    styles.drawerItem,
+                    {
+                      backgroundColor:
+                        activeRoute === "support"
+                          ? palette.primaryContainer
+                          : "transparent",
+                    },
+                  ]}
+                >
+                  <Ionicons name="help-buoy-outline" size={18} color={palette.onSurfaceVariant} />
+                  <Text style={[styles.drawerItemText, { color: palette.onSurface }]}>
+                    Support Desk
+                  </Text>
+                </Pressable>
+
+                <Pressable
                   onPress={() => {
-                    setDrawerOpen(false);
-                    void handleLogout();
+                    closeDrawer(() => void handleLogout());
                   }}
                   style={[styles.drawerLogoutBtn, { backgroundColor: palette.errorContainer }]}
                 >
                   <Ionicons name="log-out-outline" size={17} color={palette.error} />
                   <Text style={[styles.drawerLogoutText, { color: palette.error }]}>
-                    Sign Out
+                    Logout
                   </Text>
                 </Pressable>
               </View>
-            </View>
-            <Pressable style={styles.drawerScrim} onPress={() => setDrawerOpen(false)} />
+            </Animated.View>
           </View>
         </Modal>
       )}
@@ -1159,58 +1222,33 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  moduleHeader: {
+  pwaHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-  },
-  backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  backBtnPlaceholder: { width: 38 },
-  moduleHeaderTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-  },
-  moreHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
     borderBottomWidth: 1,
     gap: 10,
   },
-  moreHeaderLeft: {
+  pwaHeaderLeft: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
     flex: 1,
+    minWidth: 0,
   },
-  moreTitle: {
-    fontSize: 20,
-    fontWeight: "800",
-  },
-  wsBadge: {
+  wsHeaderPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 4,
     borderWidth: 1,
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    maxWidth: 140,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    maxWidth: 112,
   },
-  wsBadgeText: {
-    fontSize: 11,
+  wsHeaderPillText: {
+    fontSize: 10,
     fontWeight: "700",
   },
   moreHeaderActions: {
@@ -1242,57 +1280,41 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: "800",
   },
-  moreScroll: {
-    padding: 14,
-    paddingBottom: 28,
-  },
-  pwaHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 14,
-    borderBottomWidth: 1,
-    gap: 10,
-  },
-  pwaHeaderLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    flex: 1,
-    minWidth: 0,
-  },
-  wsHeaderPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    borderWidth: 1,
+  aiFab: {
+    position: "absolute",
+    right: 14,
+    bottom: 14,
+    height: 38,
+    paddingHorizontal: 13,
     borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    maxWidth: 112,
-  },
-  wsHeaderPillText: {
-    fontSize: 10,
-    fontWeight: "700",
-  },
-  moreIntroRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
+    gap: 5,
+    elevation: 5,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  aiFabText: {
+    fontSize: 12,
+    fontWeight: "800",
   },
   drawerBackdrop: {
     flex: 1,
-    flexDirection: "row",
+    position: "relative",
+  },
+  drawerScrimOverlay: {
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(0,0,0,0.52)",
   },
   drawerPanel: {
-    width: 286,
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: 288,
     maxWidth: "82%",
     borderRightWidth: 1,
-  },
-  drawerScrim: {
-    flex: 1,
   },
   drawerTop: {
     flexDirection: "row",
@@ -1319,7 +1341,11 @@ const styles = StyleSheet.create({
   drawerScroll: {
     paddingHorizontal: 12,
     paddingBottom: 16,
-    gap: 4,
+    gap: 6,
+  },
+  drawerGroup: {
+    gap: 2,
+    marginBottom: 6,
   },
   drawerGroupLabel: {
     fontSize: 10,
@@ -1334,7 +1360,7 @@ const styles = StyleSheet.create({
     gap: 10,
     borderRadius: 12,
     paddingHorizontal: 10,
-    paddingVertical: 10,
+    paddingVertical: 9,
   },
   drawerItemText: {
     flex: 1,
@@ -1343,10 +1369,12 @@ const styles = StyleSheet.create({
   },
   drawerFooter: {
     paddingHorizontal: 12,
-    paddingTop: 10,
+    paddingTop: 8,
     borderTopWidth: 1,
+    gap: 2,
   },
   drawerLogoutBtn: {
+    marginTop: 6,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -1357,30 +1385,6 @@ const styles = StyleSheet.create({
   drawerLogoutText: {
     fontSize: 13,
     fontWeight: "700",
-  },
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-  },
-  gridCard: {
-    width: "48%",
-    borderWidth: 1,
-    borderRadius: 18,
-    padding: 14,
-    gap: 8,
-  },
-  gridCardTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  gridIconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
   },
   gridBadge: {
     minWidth: 22,
@@ -1393,14 +1397,6 @@ const styles = StyleSheet.create({
   gridBadgeText: {
     fontSize: 11,
     fontWeight: "800",
-  },
-  gridTitle: {
-    fontSize: 15,
-    fontWeight: "800",
-  },
-  gridSub: {
-    fontSize: 12,
-    lineHeight: 16,
   },
   bottomNav: {
     flexDirection: "row",

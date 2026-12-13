@@ -38,6 +38,8 @@ interface ProfileUserShape {
 
 export interface ProfileSettingsScreenProps {
   currentUser?: CommUser | null;
+  initialSection?: "profile" | "settings";
+  onOpenSoundSettings?: () => void;
   onLogout?: () => void;
   onProfileUpdated?: (name: string) => void;
 }
@@ -47,10 +49,17 @@ const TIMEZONE_PRESETS = ["UTC", "Asia/Dhaka", "America/New_York", "Europe/Londo
 
 export function ProfileSettingsScreen({
   currentUser,
+  initialSection = "profile",
+  onOpenSoundSettings,
   onLogout,
   onProfileUpdated,
 }: ProfileSettingsScreenProps) {
   const { mode, palette, setMode } = useStitchTheme();
+  const [section, setSection] = useState<"profile" | "settings">(initialSection);
+
+  useEffect(() => {
+    setSection(initialSection);
+  }, [initialSection]);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -219,6 +228,39 @@ export function ProfileSettingsScreen({
         />
       }
     >
+      <View style={styles.toggleRow}>
+        {(
+          [
+            { key: "profile", label: "Profile & Plan" },
+            { key: "settings", label: "App & Sound Settings" },
+          ] as const
+        ).map((tab) => {
+          const active = section === tab.key;
+          return (
+            <Pressable
+              key={tab.key}
+              onPress={() => setSection(tab.key)}
+              style={[
+                styles.segmentBtn,
+                {
+                  backgroundColor: active ? palette.primary : palette.surfaceContainerLow,
+                  borderColor: active ? palette.primary : palette.outlineVariant,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.segmentText,
+                  { color: active ? palette.onPrimary : palette.onSurfaceVariant },
+                ]}
+              >
+                {tab.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
       {statusBanner && (
         <View
           style={[
@@ -259,6 +301,7 @@ export function ProfileSettingsScreen({
       )}
 
       {/* Profile Editor Card */}
+      {section === "profile" && (
       <View
         style={[
           styles.card,
@@ -395,8 +438,10 @@ export function ProfileSettingsScreen({
           )}
         </Pressable>
       </View>
+      )}
 
       {/* Appearance & Language Card */}
+      {section === "settings" && (
       <View
         style={[
           styles.card,
@@ -483,9 +528,29 @@ export function ProfileSettingsScreen({
             );
           })}
         </View>
+
+        {onOpenSoundSettings && (
+          <Pressable
+            onPress={onOpenSoundSettings}
+            style={[
+              styles.secondaryBtn,
+              {
+                backgroundColor: palette.primaryContainer,
+                borderColor: palette.primary,
+                marginTop: 6,
+              },
+            ]}
+          >
+            <Text style={[styles.secondaryBtnText, { color: palette.onPrimaryContainer }]}>
+              Call Ringtone &amp; Notification Sound
+            </Text>
+          </Pressable>
+        )}
       </View>
+      )}
 
       {/* Plan & Upgrade Request Card */}
+      {section === "profile" && (
       <View
         style={[
           styles.card,
@@ -627,6 +692,7 @@ export function ProfileSettingsScreen({
           )}
         </Pressable>
       </View>
+      )}
 
       {/* Log Out */}
       <Pressable
