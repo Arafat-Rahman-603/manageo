@@ -1758,6 +1758,8 @@ struct ConversationThemeInput {
     bg_image_public_id: Option<String>,
     bg_opacity: Option<f64>,
     bg_blur: Option<f64>,
+    bg_fit: Option<String>,
+    bg_position: Option<String>,
     quick_emoji: Option<String>,
 }
 
@@ -1969,6 +1971,18 @@ async fn update_conversation(
         }
         if let Some(bl) = theme_in.bg_blur.filter(|v| v.is_finite()) {
             tdoc.insert("bgBlur", bl.clamp(0.0, 16.0));
+        }
+        if let Some(ref fit) = theme_in.bg_fit {
+            let f = fit.trim();
+            if matches!(f, "cover" | "contain") {
+                tdoc.insert("bgFit", f);
+            }
+        }
+        if let Some(ref pos) = theme_in.bg_position {
+            let p = pos.trim();
+            if matches!(p, "top" | "center" | "bottom") {
+                tdoc.insert("bgPosition", p);
+            }
         }
         if let Some(ref qe) = theme_in.quick_emoji {
             let trimmed = qe.trim();

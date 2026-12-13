@@ -39,6 +39,8 @@ interface ProfileUserShape {
 export interface ProfileSettingsScreenProps {
   currentUser?: CommUser | null;
   initialSection?: "profile" | "settings";
+  floatingChatEnabled?: boolean;
+  onToggleFloatingChat?: (enabled: boolean) => void;
   onOpenSoundSettings?: () => void;
   onLogout?: () => void;
   onProfileUpdated?: (name: string) => void;
@@ -50,6 +52,8 @@ const TIMEZONE_PRESETS = ["UTC", "Asia/Dhaka", "America/New_York", "Europe/Londo
 export function ProfileSettingsScreen({
   currentUser,
   initialSection = "profile",
+  floatingChatEnabled = true,
+  onToggleFloatingChat,
   onOpenSoundSettings,
   onLogout,
   onProfileUpdated,
@@ -528,6 +532,46 @@ export function ProfileSettingsScreen({
             );
           })}
         </View>
+
+        {onToggleFloatingChat && (
+          <View style={{ marginTop: 8, gap: 6 }}>
+            <Text style={[styles.label, { color: palette.onSurfaceVariant }]}>
+              Floating Quick Chat Button
+            </Text>
+            <View style={styles.toggleRow}>
+              {(
+                [
+                  { val: true, label: "Show Floating Chat" },
+                  { val: false, label: "Hide Floating Chat" },
+                ] as const
+              ).map((opt) => {
+                const active = floatingChatEnabled === opt.val;
+                return (
+                  <Pressable
+                    key={String(opt.val)}
+                    onPress={() => onToggleFloatingChat(opt.val)}
+                    style={[
+                      styles.segmentBtn,
+                      {
+                        backgroundColor: active ? palette.primary : palette.surfaceContainer,
+                        borderColor: active ? palette.primary : palette.outlineVariant,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.segmentText,
+                        { color: active ? palette.onPrimary : palette.onSurface },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
 
         {onOpenSoundSettings && (
           <Pressable

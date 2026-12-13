@@ -322,6 +322,11 @@ export function MiniMessengerWidget() {
       bgImagePublicId: t?.bgImagePublicId || undefined,
       bgOpacity: typeof t?.bgOpacity === "number" ? t.bgOpacity : 0.45,
       bgBlur: typeof t?.bgBlur === "number" ? t.bgBlur : 0,
+      bgFit: t?.bgFit === "contain" ? ("contain" as const) : ("cover" as const),
+      bgPosition:
+        t?.bgPosition === "top" || t?.bgPosition === "bottom"
+          ? t.bgPosition
+          : ("center" as const),
     };
   })();
   const peer =
@@ -465,7 +470,7 @@ export function MiniMessengerWidget() {
   const anchorSideClass =
     floatingChatPosition === "left"
       ? "left-4 md:left-6"
-      : "right-[92px] md:right-[112px]";
+      : "right-[104px] md:right-[116px]";
   const windowSideClass =
     floatingChatPosition === "left"
       ? "sm:left-6 sm:right-auto"
@@ -541,7 +546,7 @@ export function MiniMessengerWidget() {
           }}
           aria-label="Toggle Quick Messenger"
           title="Quick Messenger"
-          className={`fixed bottom-20 md:bottom-6 ${anchorSideClass} z-40 h-11 items-center gap-2 rounded-full border border-outline-variant/60 bg-surface-container-high px-3.5 text-on-surface font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.28)] ring-1 ring-outline-variant/40 hover:bg-surface-container-highest active:scale-95 transition-all ${
+          className={`fixed bottom-20 md:bottom-6 ${anchorSideClass} z-40 h-11 items-center justify-center gap-2 rounded-full border border-outline-variant/60 bg-surface-container-high px-3.5 sm:px-4 text-on-surface font-bold leading-none shadow-[0_8px_24px_rgba(0,0,0,0.28)] ring-1 ring-outline-variant/40 hover:bg-surface-container-highest active:scale-95 transition-all ${
             miniChatOpen
               ? "hidden sm:flex"
               : floatingChatHideOnMobile
@@ -843,7 +848,15 @@ export function MiniMessengerWidget() {
                         transform:
                           miniTheme.bgBlur > 0 ? "scale(1.06)" : undefined,
                       }}
-                      className="h-full w-full object-cover"
+                      className={`h-full w-full ${
+                        miniTheme.bgFit === "contain" ? "object-contain" : "object-cover"
+                      } ${
+                        miniTheme.bgPosition === "top"
+                          ? "object-top"
+                          : miniTheme.bgPosition === "bottom"
+                            ? "object-bottom"
+                            : "object-center"
+                      }`}
                     />
                     <div className="absolute inset-0 bg-surface/35" />
                   </div>

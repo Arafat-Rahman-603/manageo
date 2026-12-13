@@ -17,6 +17,7 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
+import * as SecureStore from "expo-secure-store";
 import { Ionicons } from "@expo/vector-icons";
 import {
   callAction,
@@ -256,6 +257,7 @@ function AppShell() {
 
   const [activeIncident, setActiveIncident] = useState<AiIncidentCallDTO | null>(null);
   const [soundModalOpen, setSoundModalOpen] = useState(false);
+  const [floatingChatEnabled, setFloatingChatEnabled] = useState(true);
 
   const dismissedCallIdsRef = useRef<Set<string>>(new Set());
   const dismissedIncidentIdsRef = useRef<Set<string>>(new Set());
@@ -432,6 +434,23 @@ function AppShell() {
     return () => {
       active = false;
     };
+  }, []);
+
+  // Load persisted floating chat preference
+  useEffect(() => {
+    void SecureStore.getItemAsync("manageo_mobile_floating_chat")
+      .then((val) => {
+        if (val === "false") setFloatingChatEnabled(false);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleToggleFloatingChat = useCallback((nextVal: boolean) => {
+    setFloatingChatEnabled(nextVal);
+    void SecureStore.setItemAsync(
+      "manageo_mobile_floating_chat",
+      nextVal ? "true" : "false"
+    ).catch(() => {});
   }, []);
 
   // Load workspace & notification badges on login
@@ -700,6 +719,8 @@ function AppShell() {
           <ProfileSettingsScreen
             currentUser={currentUser}
             initialSection={activeRoute === "settings" ? "settings" : "profile"}
+            floatingChatEnabled={floatingChatEnabled}
+            onToggleFloatingChat={handleToggleFloatingChat}
             onOpenSoundSettings={() => setSoundModalOpen(true)}
             onLogout={() => void handleLogout()}
             onProfileUpdated={(updatedName) => {
@@ -889,28 +910,70 @@ function AppShell() {
               {renderRouteScreen()}
             </AnimatedScreenTransition>
 
-            {/* Floating Manageo AI Trigger (matches PWA bottom-right pill) */}
+            {/* Floating Chat + Manageo AI Dock (100% flush alignment) */}
             {activeRoute !== "messages" && activeRoute !== "ai_assistant" && (
-              <Pressable
-                onPress={() => navigateTo("ai_assistant", "up")}
-                accessibilityLabel="Open Manageo AI Assistant"
-                style={[
-                  styles.aiFab,
-                  {
-                    backgroundColor: palette.primary,
-                    shadowColor: palette.primary,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="hardware-chip-outline"
-                  size={16}
-                  color={palette.onPrimary}
-                />
-                <Text style={[styles.aiFabText, { color: palette.onPrimary }]}>
-                  AI
-                </Text>
-              </Pressable>
+              <View style={styles.floatingDock}>
+                {floatingChatEnabled && (
+                  <Pressable
+                    onPress={() => navigateTo("messages", "up")}
+                    accessibilityLabel="Open Quick Messages"
+                    style={[
+                      styles.floatingChatPill,
+                      {
+                        backgroundColor: palette.surfaceContainerHigh,
+                        borderColor: palette.outlineVariant,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="chatbubble-outline"
+                      size={16}
+                      color={palette.primary}
+                    />
+                    <Text style={[styles.aiFabText, { color: palette.onSurface }]}>
+                      Chat
+                    </Text>
+                    {unreadMessagesCount > 0 && (
+                      <View
+                        style={[
+                          styles.floatingChatBadge,
+                          { backgroundColor: palette.primary },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.floatingChatBadgeText,
+                            { color: palette.onPrimary },
+                          ]}
+                        >
+                          {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
+                        </Text>
+                      </View>
+                    )}
+                  </Pressable>
+                )}
+
+                <Pressable
+                  onPress={() => navigateTo("ai_assistant", "up")}
+                  accessibilityLabel="Open Manageo AI Assistant"
+                  style={[
+                    styles.aiFab,
+                    {
+                      backgroundColor: palette.primary,
+                      shadowColor: palette.primary,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="hardware-chip-outline"
+                    size={16}
+                    color={palette.onPrimary}
+                  />
+                  <Text style={[styles.aiFabText, { color: palette.onPrimary }]}>
+                    AI
+                  </Text>
+                </Pressable>
+              </View>
             )}
           </View>
 
@@ -1406,16 +1469,49 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: "800",
   },
-  aiFab: {
+  floatingDock: {
     position: "absolute",
     right: 14,
     bottom: 14,
-    height: 38,
-    paddingHorizontal: 13,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  floatingChatPill: {
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    elevation: 4,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+  },
+  floatingChatBadge: {
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+  floatingChatBadgeText: {
+    fontSize: 10,
+    fontWeight: "800",
+  },
+  aiFab: {
+    height: 40,
+    paddingHorizontal: 14,
     borderRadius: 999,
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    justifyContent: "center",
+    gap: 6,
     elevation: 5,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,

@@ -16,6 +16,7 @@ import {
   CheckCheck,
   CheckCircle2,
   Copy,
+  Crop,
   Edit3,
   Eraser,
   Eye,
@@ -66,6 +67,7 @@ import { CommAvatar } from "@/components/comm/CommAvatar";
 import { CommErrorBoundary } from "@/components/comm/CommErrorBoundary";
 import { EmojiPickerPopover } from "@/components/comm/EmojiPickerPopover";
 import { VoiceNotePlayer } from "@/components/comm/VoiceNotePlayer";
+import { WallpaperCropModal } from "@/components/comm/WallpaperCropModal";
 import { commRingtone, RINGTONE_PRESETS } from "@/lib/comm/ringtone";
 import {
   computeSafetyFingerprint,
@@ -1135,6 +1137,15 @@ function MessengerWorkspaceInner({
   const [draftThemeBgImagePublicId, setDraftThemeBgImagePublicId] = useState("");
   const [draftThemeBgOpacity, setDraftThemeBgOpacity] = useState(0.45);
   const [draftThemeBgBlur, setDraftThemeBgBlur] = useState(0);
+  const [draftThemeBgFit, setDraftThemeBgFit] = useState<"cover" | "contain">("cover");
+  const [draftThemeBgPosition, setDraftThemeBgPosition] = useState<
+    "top" | "center" | "bottom"
+  >("center");
+  const [pendingCropSource, setPendingCropSource] = useState<{
+    src: string;
+    fileName: string;
+    isObjectUrl: boolean;
+  } | null>(null);
   const [draftThemeQuickEmoji, setDraftThemeQuickEmoji] = useState("👍");
   const [uploadingThemeBg, setUploadingThemeBg] = useState(false);
   const [themeNotice, setThemeNotice] = useState<string | null>(null);
@@ -3065,6 +3076,12 @@ function MessengerWorkspaceInner({
       typeof current.bgOpacity === "number" ? current.bgOpacity : 0.45
     );
     setDraftThemeBgBlur(typeof current.bgBlur === "number" ? current.bgBlur : 0);
+    setDraftThemeBgFit(current.bgFit === "contain" ? "contain" : "cover");
+    setDraftThemeBgPosition(
+      current.bgPosition === "top" || current.bgPosition === "bottom"
+        ? current.bgPosition
+        : "center"
+    );
     setDraftThemeQuickEmoji(current.quickEmoji || "👍");
     setThemeModalOpen(true);
   };
@@ -3412,6 +3429,11 @@ function MessengerWorkspaceInner({
       bgImagePublicId: t?.bgImagePublicId || undefined,
       bgOpacity: typeof t?.bgOpacity === "number" ? t.bgOpacity : 0.45,
       bgBlur: typeof t?.bgBlur === "number" ? t.bgBlur : 0,
+      bgFit: t?.bgFit === "contain" ? ("contain" as const) : ("cover" as const),
+      bgPosition:
+        t?.bgPosition === "top" || t?.bgPosition === "bottom"
+          ? t.bgPosition
+          : ("center" as const),
       quickEmoji: t?.quickEmoji || "👍",
     };
   }, [selectedConversation?.theme]);
@@ -5370,7 +5392,15 @@ function MessengerWorkspaceInner({
                       transform:
                         activeThemeSpec.bgBlur > 0 ? "scale(1.06)" : undefined,
                     }}
-                    className="h-full w-full object-cover transition-[opacity,filter] duration-200"
+                    className={`h-full w-full transition-[opacity,filter] duration-200 ${
+                      activeThemeSpec.bgFit === "contain" ? "object-contain" : "object-cover"
+                    } ${
+                      activeThemeSpec.bgPosition === "top"
+                        ? "object-top"
+                        : activeThemeSpec.bgPosition === "bottom"
+                          ? "object-bottom"
+                          : "object-center"
+                    }`}
                   />
                   <div className="absolute inset-0 bg-surface/35" />
                 </div>
@@ -5607,7 +5637,15 @@ function MessengerWorkspaceInner({
                                 <img
                                   src={item.proxyUrl}
                                   alt={item.att.originalFilename || "Shared photo"}
-                                  className="h-full w-full object-cover"
+                                  className={`h-full w-full ${
+                          draftThemeBgFit === "contain" ? "object-contain" : "object-cover"
+                        } ${
+                          draftThemeBgPosition === "top"
+                            ? "object-top"
+                            : draftThemeBgPosition === "bottom"
+                              ? "object-bottom"
+                              : "object-center"
+                        }`}
                                 />
                               </button>
                             );
@@ -7685,7 +7723,15 @@ function MessengerWorkspaceInner({
                           transform:
                             draftThemeBgBlur > 0 ? "scale(1.06)" : undefined,
                         }}
-                        className="h-full w-full object-cover"
+                        className={`h-full w-full ${
+                          draftThemeBgFit === "contain" ? "object-contain" : "object-cover"
+                        } ${
+                          draftThemeBgPosition === "top"
+                            ? "object-top"
+                            : draftThemeBgPosition === "bottom"
+                              ? "object-bottom"
+                              : "object-center"
+                        }`}
                       />
                       <div className="absolute inset-0 bg-surface/35" />
                     </div>
@@ -7817,30 +7863,62 @@ function MessengerWorkspaceInner({
                     onChange={(ev) => {
                       const file = ev.target.files?.[0];
                       ev.target.value = "";
-                      if (file) void handleUploadThemeBackground(file);
+                      if (!file) return;
+                      if (!file.type.startsWith("image/")) {
+                        setThemeNotice("Please choose an image file (JPG, PNG, WebP).");
+                        return;
+                      }
+                      if (file.size > 15 * 1024 * 1024) {
+                        setThemeNotice("Background photo must be under 15 MB.");
+                        return;
+                      }
+                      setThemeNotice(null);
+                      const objectUrl = URL.createObjectURL(file);
+                      setPendingCropSource({
+                        src: objectUrl,
+                        fileName: file.name || `wallpaper-${Date.now()}.png`,
+                        isObjectUrl: true,
+                      });
                     }}
                   />
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     {previewBgSrc && (
-                      <button
-                        type="button"
-                        disabled={uploadingThemeBg || savingTheme}
-                        onClick={() => {
-                          if (
-                            draftUnsavedBgPublicIdRef.current &&
-                            draftUnsavedBgPublicIdRef.current ===
-                              draftThemeBgImagePublicId
-                          ) {
-                            discardDraftWallpaper(draftUnsavedBgPublicIdRef.current);
-                            draftUnsavedBgPublicIdRef.current = null;
+                      <>
+                        <button
+                          type="button"
+                          disabled={uploadingThemeBg || savingTheme}
+                          onClick={() =>
+                            setPendingCropSource({
+                              src: previewBgSrc,
+                              fileName: "chat-wallpaper.webp",
+                              isObjectUrl: false,
+                            })
                           }
-                          setDraftThemeBgImageUrl("");
-                          setDraftThemeBgImagePublicId("");
-                        }}
-                        className="rounded-xl border border-error/40 px-2.5 py-1.5 text-[11px] font-semibold text-error hover:bg-error-container/40 disabled:opacity-50"
-                      >
-                        Remove
-                      </button>
+                          className="inline-flex items-center gap-1 rounded-xl border border-outline-variant/60 px-2.5 py-1.5 text-[11px] font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-50"
+                        >
+                          <Crop className="h-3 w-3 text-stitch-primary" />
+                          <span>Crop</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={uploadingThemeBg || savingTheme}
+                          onClick={() => {
+                            if (
+                              draftUnsavedBgPublicIdRef.current &&
+                              draftUnsavedBgPublicIdRef.current ===
+                                draftThemeBgImagePublicId
+                            ) {
+                              discardDraftWallpaper(draftUnsavedBgPublicIdRef.current);
+                              draftUnsavedBgPublicIdRef.current = null;
+                            }
+                            setDraftThemeBgImageUrl("");
+                            setDraftThemeBgImagePublicId("");
+                          }}
+                          className="rounded-xl border border-error/40 px-2.5 py-1.5 text-[11px] font-semibold text-error hover:bg-error-container/40 disabled:opacity-50"
+                        >
+                          Remove
+                        </button>
+                      </>
                     )}
                     <button
                       type="button"
@@ -7859,37 +7937,90 @@ function MessengerWorkspaceInner({
                 </div>
 
                 {previewBgSrc && (
-                  <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
-                    <label className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-semibold text-on-surface">
-                        <span>Photo Visibility</span>
-                        <span>{Math.round(draftThemeBgOpacity * 100)}%</span>
+                  <div className="space-y-3 pt-1">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-on-surface">
+                          <span>Photo Visibility</span>
+                          <span>{Math.round(draftThemeBgOpacity * 100)}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={15}
+                          max={100}
+                          value={Math.round(draftThemeBgOpacity * 100)}
+                          onChange={(e) =>
+                            setDraftThemeBgOpacity(Number(e.target.value) / 100)
+                          }
+                          className="w-full accent-stitch-primary"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-on-surface">
+                          <span>Background Blur</span>
+                          <span>{draftThemeBgBlur}px</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={16}
+                          value={draftThemeBgBlur}
+                          onChange={(e) => setDraftThemeBgBlur(Number(e.target.value))}
+                          className="w-full accent-stitch-primary"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-on-surface-variant">
+                          Photo Sizing
+                        </span>
+                        <div className="flex gap-1.5">
+                          {(
+                            [
+                              { id: "cover", label: "Fill Frame" },
+                              { id: "contain", label: "Fit Whole" },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setDraftThemeBgFit(opt.id)}
+                              className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-semibold transition ${
+                                draftThemeBgFit === opt.id
+                                  ? "border-stitch-primary bg-primary-container text-on-primary-container"
+                                  : "border-outline-variant/60 bg-surface-container-low text-on-surface"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                      <input
-                        type="range"
-                        min={15}
-                        max={100}
-                        value={Math.round(draftThemeBgOpacity * 100)}
-                        onChange={(e) =>
-                          setDraftThemeBgOpacity(Number(e.target.value) / 100)
-                        }
-                        className="w-full accent-stitch-primary"
-                      />
-                    </label>
-                    <label className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-semibold text-on-surface">
-                        <span>Background Blur</span>
-                        <span>{draftThemeBgBlur}px</span>
+
+                      <div className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-on-surface-variant">
+                          Focus Position
+                        </span>
+                        <div className="flex gap-1.5">
+                          {(["top", "center", "bottom"] as const).map((pos) => (
+                            <button
+                              key={pos}
+                              type="button"
+                              onClick={() => setDraftThemeBgPosition(pos)}
+                              className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-semibold capitalize transition ${
+                                draftThemeBgPosition === pos
+                                  ? "border-stitch-primary bg-primary-container text-on-primary-container"
+                                  : "border-outline-variant/60 bg-surface-container-low text-on-surface"
+                              }`}
+                            >
+                              {pos}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={16}
-                        value={draftThemeBgBlur}
-                        onChange={(e) => setDraftThemeBgBlur(Number(e.target.value))}
-                        className="w-full accent-stitch-primary"
-                      />
-                    </label>
+                    </div>
                   </div>
                 )}
               </div>
@@ -8033,6 +8164,8 @@ function MessengerWorkspaceInner({
                       bgImagePublicId: "",
                       bgOpacity: 0.45,
                       bgBlur: 0,
+                      bgFit: "cover",
+                      bgPosition: "center",
                       quickEmoji: "👍",
                     })
                   }
@@ -8071,6 +8204,8 @@ function MessengerWorkspaceInner({
                         bgImagePublicId: draftThemeBgImagePublicId,
                         bgOpacity: draftThemeBgOpacity,
                         bgBlur: draftThemeBgBlur,
+                        bgFit: draftThemeBgFit,
+                        bgPosition: draftThemeBgPosition,
                         quickEmoji: draftThemeQuickEmoji || "👍",
                       });
                     }}
@@ -8085,6 +8220,30 @@ function MessengerWorkspaceInner({
           );
         })()}
       </dialog>
+
+      {/* Wallpaper Interactive Crop & Fit Modal */}
+      {pendingCropSource && (
+        <WallpaperCropModal
+          open={Boolean(pendingCropSource)}
+          imageSrc={pendingCropSource.src}
+          fileName={pendingCropSource.fileName}
+          initialFitMode={draftThemeBgFit}
+          onCancel={() => {
+            if (pendingCropSource.isObjectUrl) {
+              URL.revokeObjectURL(pendingCropSource.src);
+            }
+            setPendingCropSource(null);
+          }}
+          onConfirm={async (croppedFile, fitMode) => {
+            setDraftThemeBgFit(fitMode);
+            await handleUploadThemeBackground(croppedFile);
+            if (pendingCropSource.isObjectUrl) {
+              URL.revokeObjectURL(pendingCropSource.src);
+            }
+            setPendingCropSource(null);
+          }}
+        />
+      )}
 
       {/* File Preview Modal */}
       <FilePreviewModal

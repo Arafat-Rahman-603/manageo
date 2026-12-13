@@ -58,6 +58,8 @@ export interface CommConversationTheme {
   bgImagePublicId?: string;
   bgOpacity?: number;
   bgBlur?: number;
+  bgFit?: "cover" | "contain";
+  bgPosition?: "top" | "center" | "bottom";
   quickEmoji?: string;
 }
 

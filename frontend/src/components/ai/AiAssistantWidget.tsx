@@ -618,7 +618,7 @@ export function AiAssistantWidget({
         }}
         aria-label="Toggle Manageo AI Assistant"
         title="Manageo AI (Ctrl + J)"
-        className={`fixed bottom-20 md:bottom-6 right-4 md:right-6 z-40 items-center gap-2 rounded-full bg-stitch-primary text-on-primary px-4 py-2.5 font-bold shadow-[0_8px_24px_rgba(0,0,0,0.35)] ring-2 ring-surface-container-highest/80 hover:brightness-105 active:scale-95 transition-all ${
+        className={`fixed bottom-20 md:bottom-6 right-4 md:right-6 z-40 h-11 items-center justify-center gap-2 rounded-full border border-transparent bg-stitch-primary text-on-primary px-4 font-bold leading-none shadow-[0_8px_24px_rgba(0,0,0,0.35)] ring-1 ring-surface-container-highest/80 hover:brightness-105 active:scale-95 transition-all ${
           isOpen ? "hidden sm:flex" : "flex"
         }`}
       >
