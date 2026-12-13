@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { User, Layout, Layers, Database, Bell, Mail, Shield, Coins, Clock, Lock, Palette, Sparkles } from "lucide-react";
+import { User, Layout, Layers, Database, Bell, Mail, Shield, Coins, Clock, Lock, Palette, Sparkles, MessageCircle } from "lucide-react";
 import ModulesSettings from "./ModulesSettings";
+import MessagesSettings from "./MessagesSettings";
 import ThemeSettings from "./ThemeSettings";
 import AiAndMcpSettings from "./AiAndMcpSettings";
 import NavGroupBuilder from "./NavGroupBuilder";
@@ -108,6 +109,9 @@ export default function SettingsClient({
           <button onClick={() => setActiveTab("notifications")} className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-colors text-left ${activeTab === 'notifications' ? 'bg-stitch-primary/15 text-stitch-primary font-semibold' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'}`}>
             <Bell className="w-4 h-4 shrink-0" /> <span className="truncate">Notifications</span>
           </button>
+          <button onClick={() => setActiveTab("messages")} className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-colors text-left ${activeTab === 'messages' ? 'bg-stitch-primary/15 text-stitch-primary font-semibold' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'}`}>
+            <MessageCircle className="w-4 h-4 shrink-0" /> <span className="truncate">Messages &amp; Floating Chat</span>
+          </button>
           <button onClick={() => setActiveTab("vault")} className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-colors text-left ${activeTab === 'vault' ? 'bg-stitch-primary/15 text-stitch-primary font-semibold' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'}`}>
             <Shield className="w-4 h-4 shrink-0" /> <span className="truncate">Vault Security</span>
           </button>
@@ -147,6 +151,9 @@ export default function SettingsClient({
         )}
         {activeTab === "notifications" && (
           <NotificationSettings />
+        )}
+        {activeTab === "messages" && (
+          <MessagesSettings />
         )}
         {activeTab === "vault" && (
           <VaultSettings vaultSettings={user.preferences?.vaultSettings} />

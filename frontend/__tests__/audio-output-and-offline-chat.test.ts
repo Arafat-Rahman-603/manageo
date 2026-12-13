@@ -24,6 +24,16 @@ import {
   MAX_OFFLINE_FRAME_BYTES,
   validateOfflineWireFrame,
 } from "@/lib/offline-chat/p2p-transport";
+import {
+  buildOfflineSmsUri,
+  computeSmsPacketSafetyNumber,
+  createMeshDeduper,
+  decryptOfflineSmsPacket,
+  encryptOfflineSmsPacket,
+  forwardMeshRelayFrame,
+  MAX_MESH_HOPS,
+  OFFLINE_SMS_PACKET_PREFIX,
+} from "@/lib/offline-chat/long-range";
 
 beforeAll(() => {
   if (!globalThis.crypto || !globalThis.crypto.subtle) {
@@ -176,5 +186,93 @@ describe("Offline Chat Handshake & Frame Guards", () => {
     expect(limiter.allow(1001)).toBe(true);
     expect(limiter.allow(1002)).toBe(false);
     expect(limiter.allow(7000)).toBe(true);
+  });
+
+  it("encrypts, verifies, rejects replay/tamper, and builds SMS links for long-range MOE1 packets", () => {
+    const packet = encryptOfflineSmsPacket({
+      roomCode: "OFF-7C9A",
+      passphrase: "secret-pin-42",
+      senderName: "Arafat",
+      seq: 3,
+      text: "Reach me offline via carrier SMS.",
+    });
+    expect(packet.startsWith(OFFLINE_SMS_PACKET_PREFIX)).toBe(true);
+    expect(computeSmsPacketSafetyNumber("OFF-7C9A", "secret-pin-42")).toMatch(/^\d{3} \d{3}$/);
+
+    const decoded = decryptOfflineSmsPacket({
+      packet,
+      expectedRoomCode: "off-7c9a",
+      passphrase: "secret-pin-42",
+      minExpectedSeq: 2,
+    });
+    expect(decoded.roomCode).toBe("OFF-7C9A");
+    expect(decoded.senderName).toBe("Arafat");
+    expect(decoded.seq).toBe(3);
+    expect(decoded.text).toBe("Reach me offline via carrier SMS.");
+
+    expect(() =>
+      decryptOfflineSmsPacket({
+        packet,
+        expectedRoomCode: "OFF-7C9A",
+        passphrase: "secret-pin-42",
+        minExpectedSeq: 3,
+      })
+    ).toThrow(/Replayed/i);
+
+    expect(() =>
+      decryptOfflineSmsPacket({
+        packet,
+        expectedRoomCode: "OFF-7C9A",
+        passphrase: "wrong-pin",
+      })
+    ).toThrow(/Verification failed/i);
+
+    const tampered = packet.slice(0, -3) + (packet.endsWith("AAA") ? "BBB" : "AAA");
+    expect(() =>
+      decryptOfflineSmsPacket({
+        packet: tampered,
+        expectedRoomCode: "OFF-7C9A",
+        passphrase: "secret-pin-42",
+      })
+    ).toThrow();
+
+    const uri = buildOfflineSmsUri(packet, "+880 1711-000000");
+    expect(uri.startsWith("sms:+8801711000000?body=")).toBe(true);
+    expect(decodeURIComponent(uri.split("?body=")[1])).toBe(packet);
+  });
+
+  it("deduplicates and decrements TTL cleanly across multi-hop mesh relays", () => {
+    const deduper = createMeshDeduper(50);
+    expect(deduper.markAndCheckNew("msg-1")).toBe(true);
+    expect(deduper.markAndCheckNew("msg-1")).toBe(false);
+    expect(deduper.markAndCheckNew("msg-2")).toBe(true);
+
+    const hop1 = forwardMeshRelayFrame({
+      type: "mesh_relay",
+      ttl: 3,
+      hops: 0,
+      originId: "peer-a",
+      originName: "Arafat",
+      envelope: {
+        v: 1,
+        roomId: "room-mesh-1",
+        senderId: "peer-a",
+        seq: 1,
+        msgId: "msg-1",
+        iv: "iv",
+        ct: "ct",
+      },
+    });
+    expect(hop1).not.toBeNull();
+    expect(hop1!.ttl).toBe(2);
+    expect(hop1!.hops).toBe(1);
+
+    expect(
+      forwardMeshRelayFrame({
+        ...hop1!,
+        ttl: 1,
+        hops: MAX_MESH_HOPS,
+      })
+    ).toBeNull();
   });
 });

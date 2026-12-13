@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { ManageoLogo } from "../components/ManageoLogo";
 import {
   confirmPasswordReset,
   login,
@@ -209,12 +210,7 @@ export function LoginScreen({
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.topRow}>
-            <View style={[styles.brandBadge, { backgroundColor: palette.primaryContainer }]}>
-              <Ionicons name="apps" size={16} color={palette.primary} />
-              <Text style={[styles.brandBadgeText, { color: palette.onPrimaryContainer }]}>
-                Manageo OS
-              </Text>
-            </View>
+            <ManageoLogo variant="auth" />
 
             <Pressable
               onPress={onToggleTheme}

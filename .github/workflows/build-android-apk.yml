@@ -98,10 +98,11 @@ jobs:
               fs.writeFileSync(appGradlePath, appGradle, "utf8");
             }
 
-            // Ensure android:extractNativeLibs="true" and strip android:testOnly
+            // Ensure android:extractNativeLibs="true" and strip android:testOnly + dev-only permissions
             const manifestPath = "android/app/src/main/AndroidManifest.xml";
             let manifest = fs.readFileSync(manifestPath, "utf8");
             manifest = manifest.replace(/\s+android:testOnly="[^"]*"/g, "");
+            manifest = manifest.replace(/<uses-permission[^>]*android\.permission\.(SYSTEM_ALERT_WINDOW|WRITE_EXTERNAL_STORAGE)[^>]*\/>/g, "");
             if (manifest.includes("android:extractNativeLibs=")) {
               manifest = manifest.replace(/android:extractNativeLibs="[^"]*"/g, "android:extractNativeLibs=\"true\"");
             } else {

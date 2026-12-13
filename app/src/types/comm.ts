@@ -164,6 +164,7 @@ export interface CommConversationDTO {
   requestMessageCount: number;
   isBlockedByMe?: boolean;
   isBlockedByPeer?: boolean;
+  isArchived?: boolean;
   participants: CommConversationParticipant[];
   lastMessage?: CommLastMessageSummary;
   lastMessageAt: string;

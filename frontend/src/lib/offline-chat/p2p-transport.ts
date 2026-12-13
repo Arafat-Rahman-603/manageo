@@ -12,6 +12,12 @@ import {
   type OfflineCipherEnvelope,
   type OfflineSafetyFingerprint,
 } from "./crypto";
+import {
+  createMeshDeduper,
+  forwardMeshRelayFrame,
+  MAX_MESH_HOPS,
+  type MeshRelayEnvelope,
+} from "./long-range";
 
 export const OFFLINE_HANDSHAKE_PREFIX = "MO1:";
 export const MAX_HANDSHAKE_SIGNAL_CHARS = 16 * 1024;
@@ -34,6 +40,7 @@ export interface OfflineHandshakePayload {
 
 export type OfflineWireFrame =
   | { type: "msg"; envelope: OfflineCipherEnvelope }
+  | MeshRelayEnvelope
   | { type: "typing"; senderId: string; active: boolean }
   | { type: "ack"; senderId: string; msgId: string }
   | { type: "burn"; senderId: string }
@@ -181,6 +188,50 @@ export function validateOfflineWireFrame(raw: string): OfflineWireFrame | null {
         },
       };
     }
+    case "mesh_relay": {
+      const env = rec.envelope as Record<string, unknown> | undefined;
+      if (
+        !env ||
+        typeof env !== "object" ||
+        hasForbiddenPrototypeKeys(env) ||
+        env.v !== 1 ||
+        typeof env.roomId !== "string" ||
+        typeof env.senderId !== "string" ||
+        typeof env.seq !== "number" ||
+        !Number.isInteger(env.seq) ||
+        env.seq < 1 ||
+        typeof env.msgId !== "string" ||
+        typeof env.iv !== "string" ||
+        typeof env.ct !== "string" ||
+        typeof rec.ttl !== "number" ||
+        !Number.isInteger(rec.ttl) ||
+        rec.ttl < 1 ||
+        rec.ttl > MAX_MESH_HOPS ||
+        typeof rec.hops !== "number" ||
+        !Number.isInteger(rec.hops) ||
+        rec.hops < 0 ||
+        typeof rec.originId !== "string" ||
+        typeof rec.originName !== "string"
+      ) {
+        return null;
+      }
+      return {
+        type: "mesh_relay",
+        ttl: rec.ttl,
+        hops: rec.hops,
+        originId: rec.originId.slice(0, 80),
+        originName: rec.originName.slice(0, 60),
+        envelope: {
+          v: 1,
+          roomId: env.roomId,
+          senderId: env.senderId,
+          seq: env.seq,
+          msgId: env.msgId,
+          iv: env.iv,
+          ct: env.ct,
+        },
+      };
+    }
     case "typing":
       if (typeof rec.senderId !== "string" || typeof rec.active !== "boolean") {
         return null;
@@ -223,8 +274,10 @@ export interface OfflineSessionCallbacks {
     senderName: string;
     seq: number;
     text: string;
+    hops?: number;
     receivedAt: number;
   }) => void;
+  onMeshRelayForward?: (relay: MeshRelayEnvelope) => void;
   onTyping?: (senderId: string, active: boolean) => void;
   onAck?: (msgId: string) => void;
   onPeerBurn?: () => void;
@@ -265,6 +318,7 @@ export class OfflinePeerSession {
   private aesKey: CryptoKey | null = null;
   private seqOut = 0;
   private replayGuard = createReplayGuard();
+  private meshDeduper = createMeshDeduper();
   private rateLimiter = createRateLimiter(25, 5000);
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private peerName = "Offline Peer";
@@ -360,13 +414,14 @@ export class OfflinePeerSession {
       this.callbacks.onPeerBurn?.();
       return;
     }
-    if (frame.type === "msg") {
+    if (frame.type === "msg" || frame.type === "mesh_relay") {
       if (!this.aesKey) {
         this.callbacks.onError?.("Missing encryption key for incoming offline message");
         return;
       }
       const env = frame.envelope;
       if (env.roomId !== this.roomId) return;
+      if (!this.meshDeduper.markAndCheckNew(env.msgId)) return;
       if (!this.replayGuard.accept(env.senderId, env.seq, env.msgId)) {
         return;
       }
@@ -375,11 +430,18 @@ export class OfflinePeerSession {
         this.callbacks.onDecryptedMessage?.({
           msgId: env.msgId,
           senderId: env.senderId,
-          senderName: this.peerName,
+          senderName: frame.type === "mesh_relay" ? frame.originName : this.peerName,
           seq: env.seq,
           text: text.slice(0, MAX_OFFLINE_TEXT_CHARS),
+          hops: frame.type === "mesh_relay" ? frame.hops : 0,
           receivedAt: Date.now(),
         });
+        if (frame.type === "mesh_relay") {
+          const nextRelay = forwardMeshRelayFrame(frame);
+          if (nextRelay) {
+            this.callbacks.onMeshRelayForward?.(nextRelay);
+          }
+        }
         if (this.dc?.readyState === "open") {
           this.dc.send(
             JSON.stringify({
@@ -544,6 +606,15 @@ export class OfflinePeerSession {
       text: clean,
       createdAt: Date.now(),
     };
+  }
+
+  sendRawRelayFrame(relay: MeshRelayEnvelope) {
+    if (this.dc?.readyState !== "open") return;
+    try {
+      this.dc.send(JSON.stringify(relay));
+    } catch {
+      // Ignore relay forward error
+    }
   }
 
   sendTyping(active: boolean) {

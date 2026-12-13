@@ -1,3 +1,4 @@
+import appConfig from "../app.json";
 import { buildMobileCallAudioMode } from "../src/utils/callAudio";
 import {
   computeOfflineSafetyNumber,
@@ -119,5 +120,15 @@ describe("Mobile Offline E2EE Crypto (MOE1)", () => {
     ];
     expect(pruneMobileOfflineMessages(list, "1h", now)).toHaveLength(1);
     expect(pruneMobileOfflineMessages(list, "24h", now)).toHaveLength(2);
+  });
+
+  it("configures official Manageo branding and versionCode >= 3 in app.json", () => {
+    const expo = appConfig.expo;
+    expect(expo.icon).toBe("./assets/icon.png");
+    expect(expo.splash?.image).toBe("./assets/icon.png");
+    expect(expo.android?.adaptiveIcon?.foregroundImage).toBe(
+      "./assets/adaptive-icon.png"
+    );
+    expect(Number(expo.android?.versionCode)).toBeGreaterThanOrEqual(3);
   });
 });

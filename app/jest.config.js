@@ -23,5 +23,6 @@ module.exports = {
     "^react-native$": "<rootDir>/__tests__/__mocks__/react-native.ts",
     "^@expo/vector-icons$": "<rootDir>/__tests__/__mocks__/expo-vector-icons.ts",
     "^react-native-svg$": "<rootDir>/__tests__/__mocks__/react-native-svg.ts",
+    "\\.(png|jpg|jpeg|webp|gif)$": "<rootDir>/__tests__/__mocks__/fileMock.ts",
   },
 };

@@ -1267,7 +1267,7 @@ export function MoneyScreen({ onBack }: MoneyScreenProps = {}) {
   );
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={onBack ? ["top", "bottom"] : []}>
       <View style={[styles.header, { borderBottomColor: palette.outlineVariant }]}>
         <View style={styles.headerLeft}>
           {onBack && (

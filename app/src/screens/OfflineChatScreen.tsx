@@ -4,6 +4,7 @@ import {
   Clipboard,
   FlatList,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -69,6 +70,7 @@ export function OfflineChatScreen({ onBack }: OfflineChatScreenProps) {
 
   // Compose & Import Peer Packet
   const [draftText, setDraftText] = useState("");
+  const [smsPhone, setSmsPhone] = useState("");
   const [importOpen, setImportOpen] = useState(false);
   const [incomingPacket, setIncomingPacket] = useState("");
   const [lastPacket, setLastPacket] = useState<string | null>(null);
@@ -228,6 +230,16 @@ export function OfflineChatScreen({ onBack }: OfflineChatScreenProps) {
     }
   };
 
+  const handleSendViaOfflineSms = async (pkt: string) => {
+    const cleanPhone = smsPhone.replace(/[^\d+*#]/g, "");
+    const url = `sms:${cleanPhone}?body=${encodeURIComponent(pkt)}`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      await handleSharePacket(pkt);
+    }
+  };
+
   const handlePanicWipe = () => {
     Alert.alert(
       "Burn All Offline Chats?",
@@ -375,16 +387,46 @@ export function OfflineChatScreen({ onBack }: OfflineChatScreenProps) {
               </Text>
             </Pressable>
             {lastPacket && (
-              <Pressable
-                onPress={() => void handleSharePacket(lastPacket)}
-                style={[styles.stripBtn, { backgroundColor: palette.surfaceContainerHigh }]}
-              >
-                <Ionicons name="share-social-outline" size={15} color={palette.onSurface} />
-                <Text style={[styles.stripBtnText, { color: palette.onSurface }]}>
-                  Share Last Packet
-                </Text>
-              </Pressable>
+              <>
+                <Pressable
+                  onPress={() => void handleSendViaOfflineSms(lastPacket)}
+                  style={[styles.stripBtn, { backgroundColor: palette.primary }]}
+                >
+                  <Ionicons name="chatbox-ellipses-outline" size={15} color={palette.onPrimary} />
+                  <Text style={[styles.stripBtnText, { color: palette.onPrimary }]}>
+                    Send Offline SMS (Unlimited)
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void handleSharePacket(lastPacket)}
+                  style={[styles.stripBtn, { backgroundColor: palette.surfaceContainerHigh }]}
+                >
+                  <Ionicons name="share-social-outline" size={15} color={palette.onSurface} />
+                  <Text style={[styles.stripBtnText, { color: palette.onSurface }]}>
+                    Nearby / Share
+                  </Text>
+                </Pressable>
+              </>
             )}
+          </View>
+          <View
+            style={[
+              styles.smsPhoneBar,
+              {
+                backgroundColor: palette.surfaceContainerLow,
+                borderBottomColor: palette.outlineVariant,
+              },
+            ]}
+          >
+            <Ionicons name="call-outline" size={14} color={palette.onSurfaceVariant} />
+            <TextInput
+              value={smsPhone}
+              onChangeText={setSmsPhone}
+              placeholder="Optional recipient phone for 1-tap Offline SMS..."
+              placeholderTextColor={palette.onSurfaceVariant}
+              keyboardType="phone-pad"
+              style={[styles.smsPhoneInput, { color: palette.onSurface }]}
+            />
           </View>
 
           <FlatList
@@ -425,19 +467,34 @@ export function OfflineChatScreen({ onBack }: OfflineChatScreenProps) {
                     {item.text}
                   </Text>
                   {item.packet && (
-                    <Pressable
-                      onPress={() => void handleSharePacket(item.packet!)}
-                      style={styles.packetLink}
-                    >
-                      <Ionicons
-                        name="paper-plane-outline"
-                        size={12}
-                        color={palette.onPrimary}
-                      />
-                      <Text style={[styles.packetLinkText, { color: palette.onPrimary }]}>
-                        Tap to Share Offline Packet
-                      </Text>
-                    </Pressable>
+                    <View style={styles.packetActionsRow}>
+                      <Pressable
+                        onPress={() => void handleSendViaOfflineSms(item.packet!)}
+                        style={styles.packetLink}
+                      >
+                        <Ionicons
+                          name="chatbox-ellipses-outline"
+                          size={12}
+                          color={palette.onPrimary}
+                        />
+                        <Text style={[styles.packetLinkText, { color: palette.onPrimary }]}>
+                          Send via Offline SMS
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => void handleSharePacket(item.packet!)}
+                        style={styles.packetLink}
+                      >
+                        <Ionicons
+                          name="paper-plane-outline"
+                          size={12}
+                          color={palette.onPrimary}
+                        />
+                        <Text style={[styles.packetLinkText, { color: palette.onPrimary }]}>
+                          Bluetooth / Nearby
+                        </Text>
+                      </Pressable>
+                    </View>
                   )}
                 </View>
               </View>
@@ -719,8 +776,18 @@ const styles = StyleSheet.create({
   bubble: { maxWidth: "82%", borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
   bubbleSender: { fontSize: 10, fontWeight: "700", marginBottom: 3 },
   bubbleText: { fontSize: 14, lineHeight: 20 },
-  packetLink: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6, opacity: 0.9 },
+  packetActionsRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 6 },
+  packetLink: { flexDirection: "row", alignItems: "center", gap: 4, opacity: 0.92 },
   packetLinkText: { fontSize: 11, fontWeight: "600", textDecorationLine: "underline" },
+  smsPhoneBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+  },
+  smsPhoneInput: { flex: 1, fontSize: 12, paddingVertical: 2 },
   composer: {
     flexDirection: "row",
     alignItems: "center",

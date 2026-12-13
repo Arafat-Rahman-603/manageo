@@ -1065,6 +1065,12 @@ function MessengerWorkspaceInner({
     presenceOverrides,
     setUnreadMessagesCount,
     setActiveConversationId,
+    floatingChatEnabled,
+    setFloatingChatEnabled,
+    floatingChatPosition,
+    setFloatingChatPosition,
+    floatingChatHideOnMobile,
+    setFloatingChatHideOnMobile,
     browserNotificationPermission,
     requestBrowserNotificationPermission,
     commSettings,
@@ -1203,6 +1209,10 @@ function MessengerWorkspaceInner({
   }, [draft, editingMessage?.id, selectedId]);
   const [sending, setSending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [archiveNotice, setArchiveNotice] = useState<{
+    conv: CommConversationDTO;
+    archived: boolean;
+  } | null>(null);
   const [openReactionMsgId, setOpenReactionMsgId] = useState<string | null>(null);
   const [activeBubbleMenuId, setActiveBubbleMenuId] = useState<string | null>(null);
 
@@ -2939,12 +2949,49 @@ function MessengerWorkspaceInner({
     conv: CommConversationDTO,
     patch: { pinned?: boolean; muted?: boolean; archived?: boolean }
   ) => {
-    const res = await fetch(`/api/comm/conversations/${encodeURIComponent(conv.id)}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    if (res.ok) {
+    setActionError(null);
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (c.id !== conv.id) return c;
+        const nextParticipants =
+          patch.pinned !== undefined || patch.muted !== undefined
+            ? c.participants.map((p) =>
+                p.userId === currentUser.id
+                  ? {
+                      ...p,
+                      ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
+                      ...(patch.muted !== undefined ? { muted: patch.muted } : {}),
+                    }
+                  : p
+              )
+            : c.participants;
+        return {
+          ...c,
+          ...(patch.archived !== undefined ? { isArchived: patch.archived } : {}),
+          participants: nextParticipants,
+        };
+      })
+    );
+
+    if (patch.archived !== undefined) {
+      setArchiveNotice({ conv, archived: patch.archived });
+    }
+
+    try {
+      const res = await fetch(`/api/comm/conversations/${encodeURIComponent(conv.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      if (res.ok) {
+        await reloadConversations();
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(err.error || "Failed to update conversation.");
+        await reloadConversations();
+      }
+    } catch {
+      setActionError("Network error while updating conversation.");
       await reloadConversations();
     }
   };
@@ -3303,13 +3350,21 @@ function MessengerWorkspaceInner({
     [conversations]
   );
 
-  const archivedConversations = useMemo(
-    () =>
-      conversations.filter(
-        (c) => Boolean(c.isArchived) && c.requestStatus !== "declined"
-      ),
-    [conversations]
-  );
+  const archivedConversations = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return conversations.filter((c) => {
+      if (!c.isArchived || c.requestStatus === "declined") return false;
+      if (leftTab === "team" && !c.isWorkspaceChannel) return false;
+      if (leftTab === "groups" && c.type !== "group") return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        (c.workspaceName || "").toLowerCase().includes(q) ||
+        (c.lastMessage?.text || "").toLowerCase().includes(q) ||
+        c.participants.some((p) => p.name.toLowerCase().includes(q))
+      );
+    });
+  }, [conversations, leftTab, searchQuery]);
 
   const filteredConversations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -3494,35 +3549,35 @@ function MessengerWorkspaceInner({
     <div className="flex h-full w-full overflow-hidden bg-stitch-surface">
       {/* LEFT SIDEBAR: ALL / TEAM / REQUESTS / GROUPS / CALLS */}
       <aside
-        className={`flex w-full shrink-0 flex-col border-r border-outline-variant/40 bg-surface-container-low xl:w-80 2xl:w-96 ${
-          mobileShowThread ? "hidden xl:flex" : "flex"
+        className={`flex w-full shrink-0 flex-col border-r border-outline-variant/40 bg-surface-container-low lg:w-80 xl:w-96 ${
+          mobileShowThread ? "hidden lg:flex" : "flex"
         }`}
       >
         {/* Top Toolbar */}
-        <div className="border-b border-outline-variant/40 p-4">
-          <div className="flex items-center justify-between gap-2">
+        <div className="border-b border-outline-variant/40 p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-stitch-primary/30 bg-primary-container/60 text-on-primary-container shadow-inner">
-                <MessagesSquare className="h-5 w-5" />
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-stitch-primary/30 bg-primary-container/60 text-on-primary-container shadow-inner">
+                <MessagesSquare className="h-4.5 w-4.5" />
               </div>
               <div className="min-w-0">
-                <h1 className="truncate text-base font-bold text-on-surface">
+                <h1 className="truncate text-sm font-bold text-on-surface sm:text-base">
                   Messages & Meet
                 </h1>
                 <p className="truncate text-[11px] text-on-surface-variant">
-                  Chats, team channels, HD calls & voice notes
+                  Chats, channels &amp; HD calls
                 </p>
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1.5">
               <Link
                 href="/offline-chat"
                 className="flex h-9 items-center gap-1 rounded-xl border border-outline-variant/60 bg-surface-container px-2.5 text-xs font-semibold text-on-surface transition hover:bg-surface-container-high"
                 title="Open separate encrypted Offline P2P Chat"
               >
                 <WifiOff className="h-3.5 w-3.5 text-stitch-primary" />
-                <span className="hidden sm:inline">Offline</span>
+                <span>Offline</span>
               </Link>
 
               <button
@@ -3532,7 +3587,7 @@ function MessengerWorkspaceInner({
                 title="Start or schedule Meet"
               >
                 <Video className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Meet</span>
+                <span>Meet</span>
               </button>
 
               <button
@@ -3543,6 +3598,7 @@ function MessengerWorkspaceInner({
                 }}
                 className="flex h-9 w-9 items-center justify-center rounded-xl border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high"
                 title="New Direct Chat / Request"
+                aria-label="New Direct Chat"
               >
                 <MessageSquarePlus className="h-4 w-4" />
               </button>
@@ -3558,6 +3614,7 @@ function MessengerWorkspaceInner({
                 }}
                 className="flex h-9 w-9 items-center justify-center rounded-xl border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high"
                 title="New Group Chat"
+                aria-label="New Group Chat"
               >
                 <Users className="h-4 w-4" />
               </button>
@@ -3571,7 +3628,8 @@ function MessengerWorkspaceInner({
                   setSettingsModalOpen(true);
                 }}
                 className="flex h-9 w-9 items-center justify-center rounded-xl border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high"
-                title="Ringtone & Privacy Settings"
+                title="Ringtone, Floating Chat & Privacy Settings"
+                aria-label="Messenger Settings"
               >
                 <SlidersHorizontal className="h-4 w-4" />
               </button>
@@ -4122,6 +4180,94 @@ function MessengerWorkspaceInner({
             </div>
           ) : (
             <div className="space-y-1">
+              {/* Collapsible Archived Chats Banner at Top (WhatsApp-style) */}
+              {archivedConversations.length > 0 &&
+                (leftTab === "all" || leftTab === "team" || leftTab === "groups") && (
+                  <div className="mb-2 rounded-2xl border border-outline-variant/40 bg-surface-container/60 p-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowArchived((v) => !v)}
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Archive className="h-3.5 w-3.5 text-stitch-primary" />
+                        <span>Archived ({archivedConversations.length})</span>
+                      </span>
+                      <span className="text-[10px] text-stitch-primary">
+                        {showArchived ? "Hide" : "Open"}
+                      </span>
+                    </button>
+
+                    {showArchived && (
+                      <div className="mt-1 space-y-1 border-t border-outline-variant/30 pt-1">
+                        {archivedConversations.map((aconv) => {
+                          const aPeer =
+                            aconv.type === "direct"
+                              ? aconv.participants.find(
+                                  (p) => p.userId !== currentUser.id
+                                )
+                              : undefined;
+                          return (
+                            <div
+                              key={aconv.id}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => {
+                                setSelectedId(aconv.id);
+                                setMobileShowThread(true);
+                              }}
+                              onKeyDown={(ev) => {
+                                if (ev.key === "Enter" || ev.key === " ") {
+                                  ev.preventDefault();
+                                  setSelectedId(aconv.id);
+                                  setMobileShowThread(true);
+                                }
+                              }}
+                              className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left text-xs transition ${
+                                aconv.id === selectedId
+                                  ? "bg-primary-container/60"
+                                  : "hover:bg-surface-container"
+                              }`}
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <CommAvatar
+                                  name={aconv.name}
+                                  userId={aPeer?.userId || aconv.id}
+                                  avatarUrl={aPeer?.avatarUrl}
+                                  isGroup={aconv.type === "group"}
+                                  size="sm"
+                                />
+                                <div className="min-w-0">
+                                  <p className="truncate font-semibold text-on-surface">
+                                    {aconv.name}
+                                  </p>
+                                  <p className="truncate text-[11px] text-on-surface-variant">
+                                    {aconv.lastMessage?.text || "Archived chat"}
+                                  </p>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  void handleTogglePinOrMute(aconv, {
+                                    archived: false,
+                                  });
+                                }}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-outline-variant/60 bg-surface-container px-2 py-1 text-[10px] font-semibold text-on-surface hover:bg-surface-container-highest"
+                                title="Unarchive chat"
+                              >
+                                <ArchiveRestore className="h-3 w-3" />
+                                <span>Unarchive</span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
               {filteredConversations.map((conv, convIdx) => {
                 const flipRowMenuUp =
                   convIdx >= filteredConversations.length - 2 &&
@@ -4395,91 +4541,6 @@ function MessengerWorkspaceInner({
                   </div>
                 );
               })}
-
-              {/* Collapsible Archived Chats Section */}
-              {archivedConversations.length > 0 && leftTab === "all" && (
-                <div className="mt-3 border-t border-outline-variant/30 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowArchived((v) => !v)}
-                    className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Archive className="h-3.5 w-3.5" />
-                      <span>Archived ({archivedConversations.length})</span>
-                    </span>
-                    <span className="text-[10px]">
-                      {showArchived ? "Hide" : "Show"}
-                    </span>
-                  </button>
-
-                  {showArchived && (
-                    <div className="mt-1 space-y-1">
-                      {archivedConversations.map((aconv) => {
-                        const aPeer =
-                          aconv.type === "direct"
-                            ? aconv.participants.find((p) => p.userId !== currentUser.id)
-                            : undefined;
-                        return (
-                          <div
-                            key={aconv.id}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => {
-                              setSelectedId(aconv.id);
-                              setMobileShowThread(true);
-                            }}
-                            onKeyDown={(ev) => {
-                              if (ev.key === "Enter" || ev.key === " ") {
-                                ev.preventDefault();
-                                setSelectedId(aconv.id);
-                                setMobileShowThread(true);
-                              }
-                            }}
-                            className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left text-xs transition ${
-                              aconv.id === selectedId
-                                ? "bg-primary-container/60"
-                                : "hover:bg-surface-container"
-                            }`}
-                          >
-                            <div className="flex min-w-0 items-center gap-2.5">
-                              <CommAvatar
-                                name={aconv.name}
-                                userId={aPeer?.userId || aconv.id}
-                                avatarUrl={aPeer?.avatarUrl}
-                                isGroup={aconv.type === "group"}
-                                size="sm"
-                              />
-                              <div className="min-w-0">
-                                <p className="truncate font-semibold text-on-surface">
-                                  {aconv.name}
-                                </p>
-                                <p className="truncate text-[11px] text-on-surface-variant">
-                                  {aconv.lastMessage?.text || "Archived chat"}
-                                </p>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={(ev) => {
-                                ev.stopPropagation();
-                                void handleTogglePinOrMute(aconv, {
-                                  archived: false,
-                                });
-                              }}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-outline-variant/60 bg-surface-container px-2 py-1 text-[10px] font-semibold text-on-surface hover:bg-surface-container-highest"
-                              title="Unarchive chat"
-                            >
-                              <ArchiveRestore className="h-3 w-3" />
-                              <span>Unarchive</span>
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
           )}
         </div>
@@ -4488,7 +4549,7 @@ function MessengerWorkspaceInner({
       {/* RIGHT THREAD PANE */}
       <section
         className={`relative flex min-w-0 flex-1 flex-col bg-stitch-surface ${
-          mobileShowThread ? "flex" : "hidden xl:flex"
+          mobileShowThread ? "flex" : "hidden lg:flex"
         }`}
       >
         {!selectedConversation ? (
@@ -4551,7 +4612,7 @@ function MessengerWorkspaceInner({
                 <button
                   type="button"
                   onClick={() => setMobileShowThread(false)}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-on-surface hover:bg-surface-container xl:hidden"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-on-surface hover:bg-surface-container lg:hidden"
                   aria-label="Back to conversations"
                 >
                   <ArrowLeft className="h-4 w-4" />
@@ -5731,6 +5792,42 @@ function MessengerWorkspaceInner({
               )}
             </div>
 
+            {archiveNotice && (
+              <div className="flex items-center justify-between gap-2 border-t border-outline-variant/40 bg-surface-container px-4 py-2 text-xs text-on-surface">
+                <span className="flex items-center gap-2 truncate">
+                  <Archive className="h-3.5 w-3.5 shrink-0 text-stitch-primary" />
+                  <span className="truncate">
+                    {archiveNotice.archived
+                      ? `"${archiveNotice.conv.name}" moved to Archived.`
+                      : `"${archiveNotice.conv.name}" restored to Chats.`}
+                  </span>
+                </span>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = archiveNotice;
+                      setArchiveNotice(null);
+                      void handleTogglePinOrMute(target.conv, {
+                        archived: !target.archived,
+                      });
+                    }}
+                    className="rounded-lg bg-primary-container px-2.5 py-1 font-semibold text-on-primary-container hover:opacity-90"
+                  >
+                    Undo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setArchiveNotice(null)}
+                    className="rounded p-0.5 text-on-surface-variant hover:bg-surface-container-highest"
+                    aria-label="Dismiss notice"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             {actionError && (
               <div className="flex items-center justify-between gap-2 border-t border-error/30 bg-error-container px-4 py-2 text-xs text-on-error-container">
                 <span>{actionError}</span>
@@ -5925,7 +6022,7 @@ function MessengerWorkspaceInner({
                 onSubmit={handleSubmitComposer}
                 className="flex shrink-0 items-end gap-2 border-t border-outline-variant/40 bg-surface-container-low px-3 py-2.5 sm:px-4 sm:py-3"
               >
-                <div className="relative flex min-w-0 flex-1 items-end gap-1 rounded-[24px] border border-outline-variant/60 bg-surface-container px-2 py-1 focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20 transition">
+                <div className="relative flex min-h-[44px] min-w-0 flex-1 items-end gap-1 rounded-[22px] border border-outline-variant/60 bg-surface-container px-2 py-1 focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20 transition">
                   {composerEmojiOpen && (
                     <EmojiPickerPopover
                       position="top"
@@ -5994,7 +6091,7 @@ function MessengerWorkspaceInner({
                           ? "Write intro message..."
                           : "Write a message..."
                     }
-                    className="notranslate min-h-[36px] max-h-[132px] min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-[16px] sm:text-sm leading-5 text-on-surface placeholder:text-on-surface-variant focus:outline-none"
+                    className="notranslate min-h-[36px] max-h-[132px] min-w-0 flex-1 resize-none bg-transparent px-2 py-[7px] text-[16px] sm:text-sm leading-[22px] text-on-surface placeholder:text-on-surface-variant focus:outline-none"
                   />
 
                   {!editingMessage &&
@@ -6028,7 +6125,7 @@ function MessengerWorkspaceInner({
                       type="button"
                       disabled={sending || uploadingVoiceNote}
                       onClick={() => void handleStartVoiceRecording()}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high disabled:opacity-40"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high disabled:opacity-40"
                       title="Record Voice Note"
                       aria-label="Record Voice Note"
                     >
@@ -6061,7 +6158,7 @@ function MessengerWorkspaceInner({
                           cur === "composer" ? null : "composer"
                         );
                       }}
-                      className="notranslate flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container text-lg leading-none transition hover:scale-105 hover:bg-surface-container-high disabled:opacity-40"
+                      className="notranslate flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container text-lg leading-none transition hover:scale-105 hover:bg-surface-container-high disabled:opacity-40"
                       title={`Send quick ${activeThemeSpec.quickEmoji} · Right-click to change`}
                       aria-label={`Send quick ${activeThemeSpec.quickEmoji}`}
                     >
@@ -6077,7 +6174,7 @@ function MessengerWorkspaceInner({
                       uploadingVoiceNote ||
                       (!draft.trim() && attachments.length === 0)
                     }
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stitch-primary text-on-primary shadow-sm transition hover:opacity-90 disabled:opacity-40"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-stitch-primary text-on-primary shadow-sm transition hover:opacity-90 disabled:opacity-40"
                     aria-label={editingMessage ? "Save message edit" : "Send message"}
                   >
                     {sending ? (
@@ -6990,6 +7087,59 @@ function MessengerWorkspaceInner({
             >
               <X className="h-4 w-4" />
             </button>
+          </div>
+
+          {/* Floating Quick Chat Settings */}
+          <div className="space-y-2.5 rounded-2xl border border-outline-variant/40 bg-surface-container p-3 text-xs">
+            <p className="font-bold text-on-surface">Floating Chat Window</p>
+            <label className="flex items-center justify-between gap-2 font-medium text-on-surface">
+              <span>Show Floating Chat Bubble</span>
+              <input
+                type="checkbox"
+                checked={floatingChatEnabled}
+                onChange={(e) => setFloatingChatEnabled(e.target.checked)}
+                className="h-4 w-4 accent-stitch-primary"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 font-medium text-on-surface">
+              <span>Hide Floating Chat on Mobile</span>
+              <input
+                type="checkbox"
+                checked={floatingChatHideOnMobile}
+                disabled={!floatingChatEnabled}
+                onChange={(e) => setFloatingChatHideOnMobile(e.target.checked)}
+                className="h-4 w-4 accent-stitch-primary disabled:opacity-40"
+              />
+            </label>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-on-surface">Window Corner</span>
+              <div className="grid grid-cols-2 gap-1 rounded-xl border border-outline-variant/60 bg-surface-container-high p-0.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  disabled={!floatingChatEnabled}
+                  onClick={() => setFloatingChatPosition("left")}
+                  className={`rounded-lg px-2.5 py-1 transition disabled:opacity-40 ${
+                    floatingChatPosition === "left"
+                      ? "bg-stitch-primary text-on-primary"
+                      : "text-on-surface-variant"
+                  }`}
+                >
+                  Left
+                </button>
+                <button
+                  type="button"
+                  disabled={!floatingChatEnabled}
+                  onClick={() => setFloatingChatPosition("right")}
+                  className={`rounded-lg px-2.5 py-1 transition disabled:opacity-40 ${
+                    floatingChatPosition === "right"
+                      ? "bg-stitch-primary text-on-primary"
+                      : "text-on-surface-variant"
+                  }`}
+                >
+                  Right
+                </button>
+              </div>
+            </div>
           </div>
 
           {/* Profile Photo Management (Remove custom photo cleanly) */}

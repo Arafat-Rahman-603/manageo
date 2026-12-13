@@ -237,7 +237,7 @@ export function TodayDashboardScreen({
   const currency = dashSummary?.finance?.currency || "BDT";
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={["top"]}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={[]}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         refreshControl={

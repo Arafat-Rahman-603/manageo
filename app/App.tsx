@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   AppState,
   type AppStateStatus,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -31,6 +32,7 @@ import {
   logout,
 } from "./src/services/api";
 import { FloatingCallHead } from "./src/components/FloatingCallHead";
+import { ManageoLogo } from "./src/components/ManageoLogo";
 import { CallStageScreen, IncomingCallModal } from "./src/screens/CallStageScreen";
 import { ChatThreadScreen } from "./src/screens/ChatThreadScreen";
 import { CustomSectionsScreen } from "./src/screens/CustomSectionsScreen";
@@ -189,6 +191,7 @@ function AppShell() {
 
   const [activeTab, setActiveTab] = useState<PrimaryTabKey>("today");
   const [activeModule, setActiveModule] = useState<ModuleKey | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [activeWorkspaceName, setActiveWorkspaceName] = useState("Personal");
   const [workspaceEpoch, setWorkspaceEpoch] = useState(0);
@@ -563,19 +566,11 @@ function AppShell() {
   const renderMoreLauncher = () => (
     <SafeAreaView
       style={[styles.flex, { backgroundColor: palette.background }]}
-      edges={["top"]}
+      edges={[]}
     >
-      <View
-        style={[
-          styles.moreHeader,
-          {
-            backgroundColor: palette.surfaceContainerLow,
-            borderBottomColor: palette.outlineVariant,
-          },
-        ]}
-      >
-        <View style={styles.moreHeaderLeft}>
-          <Text style={[styles.moreTitle, { color: palette.onSurface }]}>Manageo OS</Text>
+      <ScrollView contentContainerStyle={styles.moreScroll}>
+        <View style={styles.moreIntroRow}>
+          <Text style={[styles.moreTitle, { color: palette.onSurface }]}>Modules</Text>
           <Pressable
             onPress={() => setActiveModule("workspaces")}
             style={[
@@ -595,50 +590,6 @@ function AppShell() {
             </Text>
           </Pressable>
         </View>
-
-        <View style={styles.moreHeaderActions}>
-          <Pressable
-            onPress={() => setActiveModule("notifications")}
-            accessibilityLabel="Open Notifications"
-            style={[
-              styles.headerIconBtn,
-              {
-                backgroundColor: palette.surfaceContainer,
-                borderColor: palette.outlineVariant,
-              },
-            ]}
-          >
-            <Ionicons name="notifications-outline" size={19} color={palette.onSurface} />
-            {unreadNotifications > 0 && (
-              <View style={[styles.badgeDot, { backgroundColor: palette.error }]}>
-                <Text style={[styles.badgeDotText, { color: palette.onError }]}>
-                  {unreadNotifications > 9 ? "9+" : unreadNotifications}
-                </Text>
-              </View>
-            )}
-          </Pressable>
-
-          <Pressable
-            onPress={toggleTheme}
-            accessibilityLabel="Toggle theme"
-            style={[
-              styles.headerIconBtn,
-              {
-                backgroundColor: palette.surfaceContainer,
-                borderColor: palette.outlineVariant,
-              },
-            ]}
-          >
-            <Ionicons
-              name={themeMode === "dark" ? "sunny" : "moon"}
-              size={18}
-              color={palette.primary}
-            />
-          </Pressable>
-        </View>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.moreScroll}>
         <View style={styles.grid}>
           {MORE_MODULES.map((item) => {
             const showNotifBadge = item.key === "notifications" && unreadNotifications > 0;
@@ -785,6 +736,97 @@ function AppShell() {
         renderMoreModuleScreen(activeModule)
       ) : (
         <View style={styles.flex}>
+          {/* Unified PWA Sticky Mobile Header */}
+          <View
+            style={[
+              styles.pwaHeader,
+              {
+                paddingTop: insets.top,
+                height: 56 + insets.top,
+                backgroundColor: palette.surfaceContainerLow,
+                borderBottomColor: palette.outlineVariant,
+              },
+            ]}
+          >
+            <View style={styles.pwaHeaderLeft}>
+              <ManageoLogo variant="header" />
+              <Pressable
+                onPress={() => setActiveModule("workspaces")}
+                accessibilityLabel="Switch workspace"
+                style={[
+                  styles.wsHeaderPill,
+                  {
+                    backgroundColor: palette.surfaceContainerHigh,
+                    borderColor: palette.outlineVariant,
+                  },
+                ]}
+              >
+                <Ionicons name="briefcase-outline" size={11} color={palette.primary} />
+                <Text
+                  style={[styles.wsHeaderPillText, { color: palette.onSurfaceVariant }]}
+                  numberOfLines={1}
+                >
+                  {activeWorkspaceName}
+                </Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.moreHeaderActions}>
+              <Pressable
+                onPress={toggleTheme}
+                accessibilityLabel="Toggle theme"
+                style={[
+                  styles.headerIconBtn,
+                  {
+                    backgroundColor: palette.surfaceContainer,
+                    borderColor: palette.outlineVariant,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name={themeMode === "dark" ? "sunny-outline" : "moon-outline"}
+                  size={18}
+                  color={palette.primary}
+                />
+              </Pressable>
+
+              <Pressable
+                onPress={() => setActiveModule("notifications")}
+                accessibilityLabel="Open Notifications"
+                style={[
+                  styles.headerIconBtn,
+                  {
+                    backgroundColor: palette.surfaceContainer,
+                    borderColor: palette.outlineVariant,
+                  },
+                ]}
+              >
+                <Ionicons name="notifications-outline" size={18} color={palette.onSurface} />
+                {unreadNotifications > 0 && (
+                  <View style={[styles.badgeDot, { backgroundColor: palette.error }]}>
+                    <Text style={[styles.badgeDotText, { color: palette.onError }]}>
+                      {unreadNotifications > 9 ? "9+" : unreadNotifications}
+                    </Text>
+                  </View>
+                )}
+              </Pressable>
+
+              <Pressable
+                onPress={() => setDrawerOpen(true)}
+                accessibilityLabel="Open Navigation Drawer"
+                style={[
+                  styles.headerIconBtn,
+                  {
+                    backgroundColor: palette.surfaceContainer,
+                    borderColor: palette.outlineVariant,
+                  },
+                ]}
+              >
+                <Ionicons name="menu-outline" size={20} color={palette.onSurface} />
+              </Pressable>
+            </View>
+          </View>
+
           <View style={styles.flex} key={`ws-${workspaceEpoch}`}>
             {activeTab === "today" ? (
               <TodayDashboardScreen
@@ -811,6 +853,7 @@ function AppShell() {
                 }}
                 onOpenSoundSettings={() => setSoundModalOpen(true)}
                 onConversationsChanged={setConversations}
+                onOpenOfflineChat={() => setActiveModule("offline_chat")}
               />
             ) : (
               renderMoreLauncher()
@@ -900,6 +943,188 @@ function AppShell() {
           setActiveIncident(null);
         }}
       />
+
+      {currentUser && (
+        <Modal
+          visible={drawerOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setDrawerOpen(false)}
+        >
+          <View style={styles.drawerBackdrop}>
+            <View
+              style={[
+                styles.drawerPanel,
+                {
+                  backgroundColor: palette.surfaceContainerLow,
+                  borderRightColor: palette.outlineVariant,
+                  paddingTop: Math.max(insets.top, 14),
+                  paddingBottom: Math.max(insets.bottom, 14),
+                },
+              ]}
+            >
+              <View style={[styles.drawerTop, { borderBottomColor: palette.outlineVariant }]}>
+                <ManageoLogo variant="header" />
+                <Pressable
+                  onPress={() => setDrawerOpen(false)}
+                  accessibilityLabel="Close menu"
+                  style={[
+                    styles.headerIconBtn,
+                    {
+                      backgroundColor: palette.surfaceContainer,
+                      borderColor: palette.outlineVariant,
+                    },
+                  ]}
+                >
+                  <Ionicons name="close" size={18} color={palette.onSurface} />
+                </Pressable>
+              </View>
+
+              <Pressable
+                onPress={() => {
+                  setDrawerOpen(false);
+                  setActiveModule("workspaces");
+                }}
+                style={[
+                  styles.drawerUserCard,
+                  {
+                    backgroundColor: palette.surfaceContainer,
+                    borderColor: palette.outlineVariant,
+                  },
+                ]}
+              >
+                <View style={styles.drawerUserMeta}>
+                  <Text style={[styles.drawerUserName, { color: palette.onSurface }]} numberOfLines={1}>
+                    {currentUser.name}
+                  </Text>
+                  <Text style={[styles.drawerWsText, { color: palette.primary }]} numberOfLines={1}>
+                    Workspace: {activeWorkspaceName}
+                  </Text>
+                </View>
+                <Ionicons name="swap-horizontal-outline" size={16} color={palette.onSurfaceVariant} />
+              </Pressable>
+
+              <ScrollView contentContainerStyle={styles.drawerScroll}>
+                <Text style={[styles.drawerGroupLabel, { color: palette.onSurfaceVariant }]}>
+                  WORKSPACE
+                </Text>
+                {primaryTabs
+                  .filter((t) => t.key !== "more")
+                  .map((t) => {
+                    const active = activeTab === t.key && activeModule === null;
+                    return (
+                      <Pressable
+                        key={t.key}
+                        onPress={() => {
+                          setDrawerOpen(false);
+                          setActiveModule(null);
+                          setActiveTab(t.key);
+                        }}
+                        style={[
+                          styles.drawerItem,
+                          {
+                            backgroundColor: active
+                              ? palette.primaryContainer
+                              : "transparent",
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name={active ? t.activeIcon : t.icon}
+                          size={18}
+                          color={active ? palette.primary : palette.onSurfaceVariant}
+                        />
+                        <Text
+                          style={[
+                            styles.drawerItemText,
+                            {
+                              color: active
+                                ? palette.onPrimaryContainer
+                                : palette.onSurface,
+                            },
+                          ]}
+                        >
+                          {t.label}
+                        </Text>
+                        {Boolean(t.badge && t.badge > 0) && (
+                          <View style={[styles.gridBadge, { backgroundColor: palette.error }]}>
+                            <Text style={[styles.gridBadgeText, { color: palette.onError }]}>
+                              {t.badge! > 99 ? "99+" : t.badge}
+                            </Text>
+                          </View>
+                        )}
+                      </Pressable>
+                    );
+                  })}
+
+                <Text
+                  style={[
+                    styles.drawerGroupLabel,
+                    { color: palette.onSurfaceVariant, marginTop: 12 },
+                  ]}
+                >
+                  MODULES
+                </Text>
+                {MORE_MODULES.map((m) => (
+                  <Pressable
+                    key={m.key}
+                    onPress={() => {
+                      setDrawerOpen(false);
+                      setActiveTab("more");
+                      setActiveModule(m.key);
+                    }}
+                    style={[
+                      styles.drawerItem,
+                      {
+                        backgroundColor:
+                          activeModule === m.key ? palette.primaryContainer : "transparent",
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={m.icon}
+                      size={18}
+                      color={
+                        activeModule === m.key ? palette.primary : palette.onSurfaceVariant
+                      }
+                    />
+                    <Text
+                      style={[
+                        styles.drawerItemText,
+                        {
+                          color:
+                            activeModule === m.key
+                              ? palette.onPrimaryContainer
+                              : palette.onSurface,
+                        },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {m.title}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+
+              <View style={[styles.drawerFooter, { borderTopColor: palette.outlineVariant }]}>
+                <Pressable
+                  onPress={() => {
+                    setDrawerOpen(false);
+                    void handleLogout();
+                  }}
+                  style={[styles.drawerLogoutBtn, { backgroundColor: palette.errorContainer }]}
+                >
+                  <Ionicons name="log-out-outline" size={17} color={palette.error} />
+                  <Text style={[styles.drawerLogoutText, { color: palette.error }]}>
+                    Sign Out
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+            <Pressable style={styles.drawerScrim} onPress={() => setDrawerOpen(false)} />
+          </View>
+        </Modal>
+      )}
 
       {currentUser && (
         <SoundSettingsModal
@@ -1020,6 +1245,118 @@ const styles = StyleSheet.create({
   moreScroll: {
     padding: 14,
     paddingBottom: 28,
+  },
+  pwaHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    borderBottomWidth: 1,
+    gap: 10,
+  },
+  pwaHeaderLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flex: 1,
+    minWidth: 0,
+  },
+  wsHeaderPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    maxWidth: 112,
+  },
+  wsHeaderPillText: {
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  moreIntroRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  drawerBackdrop: {
+    flex: 1,
+    flexDirection: "row",
+    backgroundColor: "rgba(0,0,0,0.52)",
+  },
+  drawerPanel: {
+    width: 286,
+    maxWidth: "82%",
+    borderRightWidth: 1,
+  },
+  drawerScrim: {
+    flex: 1,
+  },
+  drawerTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+  },
+  drawerUserCard: {
+    margin: 12,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  drawerUserMeta: { flex: 1, gap: 2 },
+  drawerUserName: { fontSize: 14, fontWeight: "700" },
+  drawerWsText: { fontSize: 11, fontWeight: "700" },
+  drawerScroll: {
+    paddingHorizontal: 12,
+    paddingBottom: 16,
+    gap: 4,
+  },
+  drawerGroupLabel: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  drawerItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+  },
+  drawerItemText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  drawerFooter: {
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+  },
+  drawerLogoutBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderRadius: 12,
+    paddingVertical: 11,
+  },
+  drawerLogoutText: {
+    fontSize: 13,
+    fontWeight: "700",
   },
   grid: {
     flexDirection: "row",

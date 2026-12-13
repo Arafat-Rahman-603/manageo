@@ -90,6 +90,12 @@ interface CommContextValue {
   dismissChatHead: () => void;
   autoPopChatHeadEnabled: boolean;
   setAutoPopChatHeadEnabled: (enabled: boolean) => void;
+  floatingChatEnabled: boolean;
+  setFloatingChatEnabled: (enabled: boolean) => void;
+  floatingChatPosition: "right" | "left";
+  setFloatingChatPosition: (pos: "right" | "left") => void;
+  floatingChatHideOnMobile: boolean;
+  setFloatingChatHideOnMobile: (hide: boolean) => void;
   miniChatOpen: boolean;
   miniChatConversationId: string | null;
   openMiniChat: (conversationId?: string | null) => void;
@@ -199,19 +205,80 @@ export function CommProvider({
   const [chatHeadPeer, setChatHeadPeer] = useState<ChatHeadPeer | null>(null);
   const [autoPopChatHeadEnabled, setAutoPopChatHeadEnabledState] = useState<boolean>(true);
   const autoPopChatHeadRef = useRef(true);
+  const [floatingChatEnabled, setFloatingChatEnabledState] = useState<boolean>(true);
+  const floatingChatEnabledRef = useRef(true);
+  const [floatingChatPosition, setFloatingChatPositionState] = useState<"right" | "left">("right");
+  const [floatingChatHideOnMobile, setFloatingChatHideOnMobileState] = useState<boolean>(false);
+
+  const FLOATING_CHAT_PREFS_KEY = "manageo_floating_chat_prefs_v1";
+
+  const persistFloatingPrefs = useCallback(
+    (patch: {
+      enabled?: boolean;
+      position?: "right" | "left";
+      hideOnMobile?: boolean;
+    }) => {
+      if (typeof window === "undefined") return;
+      try {
+        const curRaw = window.localStorage.getItem(FLOATING_CHAT_PREFS_KEY);
+        const cur = curRaw ? (JSON.parse(curRaw) as Record<string, unknown>) : {};
+        const next = {
+          enabled: patch.enabled ?? cur.enabled ?? true,
+          position: patch.position ?? cur.position ?? "right",
+          hideOnMobile: patch.hideOnMobile ?? cur.hideOnMobile ?? false,
+        };
+        window.localStorage.setItem(FLOATING_CHAT_PREFS_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      const saved = window.localStorage.getItem("manageo_chat_head_autopop") !== "0";
-      autoPopChatHeadRef.current = saved;
-      if (!saved) {
-        const timer = window.setTimeout(() => setAutoPopChatHeadEnabledState(false), 0);
-        return () => window.clearTimeout(timer);
+    const applyFromStorage = () => {
+      try {
+        const savedAuto = window.localStorage.getItem("manageo_chat_head_autopop") !== "0";
+        autoPopChatHeadRef.current = savedAuto;
+        const rawPrefs = window.localStorage.getItem(FLOATING_CHAT_PREFS_KEY);
+        const parsed = rawPrefs
+          ? (JSON.parse(rawPrefs) as {
+              enabled?: boolean;
+              position?: string;
+              hideOnMobile?: boolean;
+            })
+          : {};
+        const nextEnabled = parsed.enabled !== undefined ? Boolean(parsed.enabled) : true;
+        const nextPos = parsed.position === "left" ? "left" : "right";
+        const nextHideMob = Boolean(parsed.hideOnMobile);
+        floatingChatEnabledRef.current = nextEnabled;
+        setAutoPopChatHeadEnabledState(savedAuto);
+        setFloatingChatEnabledState(nextEnabled);
+        setFloatingChatPositionState(nextPos);
+        setFloatingChatHideOnMobileState(nextHideMob);
+        if (!nextEnabled) {
+          setMiniChatOpen(false);
+          setChatHeadPeer(null);
+        }
+      } catch {
+        // Ignore storage access errors
       }
-    } catch {
-      // Ignore storage access errors
-    }
+    };
+    const timer = window.setTimeout(applyFromStorage, 0);
+    const onStorage = (ev: StorageEvent) => {
+      if (
+        ev.key === FLOATING_CHAT_PREFS_KEY ||
+        ev.key === "manageo_chat_head_autopop"
+      ) {
+        applyFromStorage();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
   const [browserNotificationPermission, setBrowserNotificationPermission] = useState<
     NotificationPermission | "unsupported"
@@ -273,6 +340,35 @@ export function CommProvider({
       }
     }
   }, []);
+
+  const setFloatingChatEnabled = useCallback(
+    (enabled: boolean) => {
+      floatingChatEnabledRef.current = enabled;
+      setFloatingChatEnabledState(enabled);
+      if (!enabled) {
+        setMiniChatOpen(false);
+        setChatHeadPeer(null);
+      }
+      persistFloatingPrefs({ enabled });
+    },
+    [persistFloatingPrefs]
+  );
+
+  const setFloatingChatPosition = useCallback(
+    (pos: "right" | "left") => {
+      setFloatingChatPositionState(pos);
+      persistFloatingPrefs({ position: pos });
+    },
+    [persistFloatingPrefs]
+  );
+
+  const setFloatingChatHideOnMobile = useCallback(
+    (hide: boolean) => {
+      setFloatingChatHideOnMobileState(hide);
+      persistFloatingPrefs({ hideOnMobile: hide });
+    },
+    [persistFloatingPrefs]
+  );
 
   const dismissMessageToast = useCallback((id: string) => {
     setIncomingMessageToasts((prev) => prev.filter((item) => item.id !== id));
@@ -746,7 +842,7 @@ export function CommProvider({
                 const withoutDup = prev.filter((t) => t.id !== toastItem.id);
                 return [toastItem, ...withoutDup].slice(0, 3);
               });
-              if (autoPopChatHeadRef.current) {
+              if (floatingChatEnabledRef.current && autoPopChatHeadRef.current) {
                 setChatHeadPeer({
                   conversationId: ev.conversationId,
                   senderId: ev.message.senderId,
@@ -1740,6 +1836,12 @@ export function CommProvider({
         dismissChatHead,
         autoPopChatHeadEnabled,
         setAutoPopChatHeadEnabled,
+        floatingChatEnabled,
+        setFloatingChatEnabled,
+        floatingChatPosition,
+        setFloatingChatPosition,
+        floatingChatHideOnMobile,
+        setFloatingChatHideOnMobile,
         miniChatOpen,
         miniChatConversationId,
         openMiniChat,

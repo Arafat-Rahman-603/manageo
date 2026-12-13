@@ -304,7 +304,7 @@ export function TasksScreen({ palette: propPalette, onBack }: TasksScreenProps) 
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={["top"]}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={onBack ? ["top", "bottom"] : []}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>

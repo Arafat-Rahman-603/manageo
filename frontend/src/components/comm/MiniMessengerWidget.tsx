@@ -50,6 +50,9 @@ export function MiniMessengerWidget() {
     dismissChatHead,
     autoPopChatHeadEnabled,
     setAutoPopChatHeadEnabled,
+    floatingChatEnabled,
+    floatingChatPosition,
+    floatingChatHideOnMobile,
     miniChatOpen,
     miniChatConversationId,
     openMiniChat,
@@ -332,6 +335,7 @@ export function MiniMessengerWidget() {
     : false;
 
   const filteredConvs = conversations.filter((c) => {
+    if (c.isArchived || c.requestStatus === "declined") return false;
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -454,11 +458,29 @@ export function MiniMessengerWidget() {
 
   const activeTypingList = Object.values(typingNames);
 
+  if (!floatingChatEnabled || isOnMessagesPage) {
+    return null;
+  }
+
+  const anchorSideClass =
+    floatingChatPosition === "left"
+      ? "left-4 md:left-6"
+      : "right-[92px] md:right-[112px]";
+  const windowSideClass =
+    floatingChatPosition === "left"
+      ? "sm:left-6 sm:right-auto"
+      : "sm:right-6 sm:left-auto";
+  const mobileVisClass = floatingChatHideOnMobile ? "hidden md:flex" : "flex";
+
   return (
     <>
-      {/* Floating Messenger Chat-Head (Mobile & Desktop, auto-pops on new incoming messages) */}
+      {/* Floating Messenger Chat-Head (aligned cleanly with AI Assistant baseline) */}
       {!miniChatOpen && chatHeadPeer ? (
-        <div className="fixed bottom-[84px] right-[84px] md:bottom-6 md:right-[108px] z-40 flex items-center gap-2 max-w-[min(78vw,320px)]">
+        <div
+          className={`fixed bottom-20 md:bottom-6 ${anchorSideClass} ${mobileVisClass} z-40 items-center gap-2 max-w-[min(72vw,310px)] ${
+            floatingChatPosition === "left" ? "flex-row-reverse" : "flex-row"
+          }`}
+        >
           <button
             type="button"
             onClick={() => openMiniChat(chatHeadPeer.conversationId)}
@@ -479,14 +501,14 @@ export function MiniMessengerWidget() {
               type="button"
               onClick={() => openMiniChat(chatHeadPeer.conversationId)}
               aria-label={`Open chat with ${chatHeadPeer.senderName}`}
-              className="relative flex h-12 w-12 items-center justify-center rounded-full border-2 border-stitch-primary bg-surface-container-high shadow-[0_10px_28px_rgba(0,0,0,0.34)] transition-transform hover:scale-105 active:scale-95"
+              className="relative flex h-11 w-11 items-center justify-center rounded-full border-2 border-stitch-primary bg-surface-container-high shadow-[0_10px_28px_rgba(0,0,0,0.34)] transition-transform hover:scale-105 active:scale-95"
             >
               <CommAvatar
                 name={chatHeadPeer.senderName}
                 userId={chatHeadPeer.senderId}
                 avatarUrl={chatHeadPeer.senderAvatarUrl}
                 online={presenceOverrides[chatHeadPeer.senderId] ?? true}
-                size="md"
+                size="sm"
               />
               {unreadMessagesCount > 0 && (
                 <span className="absolute -bottom-1 -right-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-stitch-surface bg-stitch-primary px-1 text-[10px] font-bold text-on-primary">
@@ -519,8 +541,12 @@ export function MiniMessengerWidget() {
           }}
           aria-label="Toggle Quick Messenger"
           title="Quick Messenger"
-          className={`fixed bottom-[84px] right-[88px] md:bottom-6 md:right-[108px] z-40 items-center gap-2 rounded-full border border-outline-variant/60 bg-surface-container-high px-3.5 py-2.5 text-on-surface font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.28)] ring-1 ring-outline-variant/40 hover:bg-surface-container-highest active:scale-95 transition-all ${
-            miniChatOpen ? "hidden sm:flex" : "flex"
+          className={`fixed bottom-20 md:bottom-6 ${anchorSideClass} z-40 h-11 items-center gap-2 rounded-full border border-outline-variant/60 bg-surface-container-high px-3.5 text-on-surface font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.28)] ring-1 ring-outline-variant/40 hover:bg-surface-container-highest active:scale-95 transition-all ${
+            miniChatOpen
+              ? "hidden sm:flex"
+              : floatingChatHideOnMobile
+                ? "hidden md:flex"
+                : "flex"
           }`}
         >
           {miniChatOpen ? (
@@ -542,7 +568,7 @@ export function MiniMessengerWidget() {
       {miniChatOpen && (
         <aside
           aria-label="Quick Messenger Window"
-          className="fixed inset-x-2.5 bottom-[84px] sm:inset-auto sm:bottom-20 sm:right-6 z-[45] flex h-[min(70dvh,500px)] w-auto sm:w-[360px] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-low text-on-surface shadow-2xl"
+          className={`fixed inset-x-2.5 bottom-20 sm:inset-auto sm:bottom-20 ${windowSideClass} z-[45] flex h-[min(68dvh,calc(100dvh-160px))] w-auto sm:w-[360px] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-low text-on-surface shadow-2xl`}
         >
           {/* Window Header */}
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-outline-variant/40 bg-surface-container px-3 py-2.5">
@@ -924,7 +950,7 @@ export function MiniMessengerWidget() {
               {/* Compact Polished Pill Composer */}
               <form
                 onSubmit={(e) => void handleSendText(e)}
-                className="flex shrink-0 items-end gap-1.5 border-t border-outline-variant/40 bg-surface-container p-2"
+                className="flex shrink-0 items-center gap-1.5 border-t border-outline-variant/40 bg-surface-container p-2"
               >
                 <input
                   ref={fileInputRef}
@@ -937,7 +963,7 @@ export function MiniMessengerWidget() {
                     if (file) void handleUploadImageFile(file);
                   }}
                 />
-                <div className="relative flex min-w-0 flex-1 items-end gap-1 rounded-[22px] border border-outline-variant/60 bg-surface-container-high px-2 py-1 focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20">
+                <div className="relative flex min-h-[40px] min-w-0 flex-1 items-center gap-1 rounded-[22px] border border-outline-variant/60 bg-surface-container-high px-2 py-1 focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20">
                   {emojiPickerOpen && (
                     <EmojiPickerPopover
                       position="top"
@@ -951,7 +977,7 @@ export function MiniMessengerWidget() {
                     ref={emojiBtnRef}
                     type="button"
                     onClick={() => setEmojiPickerOpen((v) => !v)}
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition ${
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
                       emojiPickerOpen
                         ? "bg-primary-container/70 text-stitch-primary"
                         : "text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
@@ -959,20 +985,20 @@ export function MiniMessengerWidget() {
                     title="Insert emoji"
                     aria-label="Choose emoji"
                   >
-                    <Smile className="h-3.5 w-3.5" />
+                    <Smile className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
                     disabled={uploadingImage}
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface disabled:opacity-40"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface disabled:opacity-40"
                     title="Attach file"
                     aria-label="Attach file"
                   >
                     {uploadingImage ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
-                      <Paperclip className="h-3.5 w-3.5" />
+                      <Paperclip className="h-4 w-4" />
                     )}
                   </button>
                   <textarea
@@ -1003,13 +1029,13 @@ export function MiniMessengerWidget() {
                       }
                     }}
                     placeholder="Write a message..."
-                    className="notranslate min-h-[36px] max-h-[104px] flex-1 resize-none bg-transparent px-1 py-1.5 text-[16px] sm:text-xs leading-5 text-on-surface placeholder:text-on-surface-variant focus:outline-none"
+                    className="notranslate min-h-[32px] max-h-[104px] flex-1 resize-none bg-transparent px-1 py-1 text-[16px] sm:text-xs leading-5 text-on-surface placeholder:text-on-surface-variant focus:outline-none"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={!draft.trim() || sending || uploadingImage}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stitch-primary text-on-primary transition hover:opacity-90 disabled:opacity-40"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stitch-primary text-on-primary transition hover:opacity-90 disabled:opacity-40"
                   aria-label="Send message"
                 >
                   {sending ? (

@@ -282,6 +282,7 @@ export interface UpdateConversationPatch {
   leaveGroup?: boolean;
   muted?: boolean;
   pinned?: boolean;
+  archived?: boolean;
   requestAction?: "accept" | "decline";
   groupPermissions?: Partial<GroupPermissionsDTO>;
   updateMemberRole?: { userId: string; role: "admin" | "member" };

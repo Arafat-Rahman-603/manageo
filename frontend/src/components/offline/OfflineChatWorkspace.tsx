@@ -2,11 +2,14 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { Logo } from "@/components/Logo";
 import {
   ArrowLeft,
   Check,
   CheckCheck,
+  Clock,
   Copy,
+  Download,
   Flame,
   KeyRound,
   Lock,
@@ -17,11 +20,11 @@ import {
   Share2,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Timer,
   Trash2,
   Unlock,
   UserCheck,
-  WifiOff,
   X,
 } from "lucide-react";
 import {
@@ -32,6 +35,12 @@ import {
   type OfflineBurnPolicy,
   type OfflineSafetyFingerprint,
 } from "@/lib/offline-chat/crypto";
+import {
+  buildOfflineSmsUri,
+  computeSmsPacketSafetyNumber,
+  decryptOfflineSmsPacket,
+  encryptOfflineSmsPacket,
+} from "@/lib/offline-chat/long-range";
 import {
   decodeHandshakeSignal,
   MAX_OFFLINE_TEXT_CHARS,
@@ -51,6 +60,10 @@ interface OfflineMessageRecord {
   createdAt: number;
   isMine: boolean;
   acked?: boolean;
+  pending?: boolean;
+  hops?: number;
+  viaSms?: boolean;
+  smsPacket?: string;
 }
 
 interface OfflineRoomRecord {
@@ -63,6 +76,10 @@ interface OfflineRoomRecord {
   safetyVerified?: boolean;
   updatedAt: number;
   messages: OfflineMessageRecord[];
+  smsRoomCode?: string;
+  smsPassphrase?: string;
+  smsOutSeq?: number;
+  smsMaxInSeq?: number;
 }
 
 interface StoredVaultShape {
@@ -156,7 +173,16 @@ export function OfflineChatWorkspace() {
   const [pairNotice, setPairNotice] = useState<string | null>(null);
   const [copiedFlag, setCopiedFlag] = useState<string | null>(null);
 
-  // Same-device discovery beacons
+  // Store-and-forward + Long-Range Offline SMS (MOE1) state
+  const [rangeMode, setRangeMode] = useState<"p2p" | "sms">("p2p");
+  const [smsModalOpen, setSmsModalOpen] = useState(false);
+  const [smsPhone, setSmsPhone] = useState("");
+  const [smsRoomCodeInput, setSmsRoomCodeInput] = useState("SMS-7042");
+  const [smsPassInput, setSmsPassInput] = useState("");
+  const [smsIncomingPacket, setSmsIncomingPacket] = useState("");
+  const [smsNotice, setSmsNotice] = useState<string | null>(null);
+
+  // Nearby same-device discovery beacons
   const [nearbyOffers, setNearbyOffers] = useState<DiscoveryBeacon[]>([]);
 
   // Composer & Info state
@@ -345,6 +371,7 @@ export function OfflineChatWorkspace() {
                     text: msg.text,
                     createdAt: msg.receivedAt,
                     isMine: false,
+                    hops: msg.hops,
                   },
                 ],
               };
@@ -513,39 +540,225 @@ export function OfflineChatWorkspace() {
     }
   };
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeRoom || !sessionRef.current?.isConnected()) return;
-    const clean = draftText.trim().slice(0, MAX_OFFLINE_TEXT_CHARS);
-    if (!clean) return;
-    setSending(true);
-    setSessionError(null);
+  // Automatically flush Store-and-Forward queued messages whenever P2P link connects
+  useEffect(() => {
+    if (connState !== "connected" || !activeRoom || !sessionRef.current?.isConnected()) {
+      return;
+    }
+    const pendingList = activeRoom.messages.filter((m) => m.isMine && m.pending);
+    if (pendingList.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      for (const pendingMsg of pendingList) {
+        if (cancelled || !sessionRef.current?.isConnected()) break;
+        try {
+          const sent = await sessionRef.current.sendEncryptedMessage(pendingMsg.text);
+          setRooms((prev) =>
+            prev.map((r) =>
+              r.id === activeRoom.id
+                ? {
+                    ...r,
+                    messages: r.messages.map((m) =>
+                      m.id === pendingMsg.id
+                        ? { ...m, id: sent.msgId, pending: false, acked: false }
+                        : m
+                    ),
+                  }
+                : r
+            )
+          );
+        } catch {
+          break;
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [connState, activeRoom]);
+
+  const handleCreateSmsRoom = () => {
+    const cleanCode =
+      smsRoomCodeInput.trim().toUpperCase() ||
+      `SMS-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    if (smsPassInput.trim().length < 4) {
+      setSmsNotice("Passphrase must be at least 4 characters (same on both phones).");
+      return;
+    }
+    const newRoom: OfflineRoomRecord = {
+      id: randomOfflineId("smsroom"),
+      name: `${cleanCode} (Long-Range SMS)`,
+      peerName: smsPhone.trim() || "Offline SMS Peer",
+      burnPolicy: draftBurn,
+      requiresPin: true,
+      updatedAt: Date.now(),
+      messages: [],
+      smsRoomCode: cleanCode,
+      smsPassphrase: smsPassInput.trim(),
+      smsOutSeq: 0,
+      smsMaxInSeq: 0,
+    };
+    setRooms((prev) => [newRoom, ...prev]);
+    setActiveRoomId(newRoom.id);
+    setRangeMode("sms");
+    setSmsModalOpen(false);
+    setSmsNotice(null);
+    setMobileShowThread(true);
+  };
+
+  const handleDecryptSmsPacket = () => {
+    if (!activeRoom) return;
+    const rCode = activeRoom.smsRoomCode || smsRoomCodeInput.trim().toUpperCase();
+    const pass = activeRoom.smsPassphrase || smsPassInput.trim();
+    if (!rCode || pass.length < 4) {
+      setSmsNotice("Set a Room Code & Passphrase (min 4 chars) first.");
+      return;
+    }
     try {
-      const sent = await sessionRef.current.sendEncryptedMessage(clean);
-      sessionRef.current.sendTyping(false);
-      setDraftText("");
+      const dec = decryptOfflineSmsPacket({
+        packet: smsIncomingPacket.trim(),
+        expectedRoomCode: rCode,
+        passphrase: pass,
+        minExpectedSeq: activeRoom.smsMaxInSeq || 0,
+      });
+      const rec: OfflineMessageRecord = {
+        id: randomOfflineId("smsin"),
+        senderId: "sms_peer",
+        senderName: dec.senderName,
+        text: dec.text,
+        createdAt: dec.sentAt,
+        isMine: false,
+        viaSms: true,
+      };
       setRooms((prev) =>
         prev.map((r) =>
           r.id === activeRoom.id
             ? {
                 ...r,
-                updatedAt: sent.createdAt,
-                messages: [
-                  ...r.messages,
-                  {
-                    id: sent.msgId,
-                    senderId: identity.peerId,
-                    senderName: identity.displayName,
-                    text: sent.text,
-                    createdAt: sent.createdAt,
-                    isMine: true,
-                    acked: false,
-                  },
-                ],
+                peerName: dec.senderName,
+                smsMaxInSeq: dec.seq,
+                updatedAt: Date.now(),
+                messages: [...r.messages, rec],
               }
             : r
         )
       );
+      setSmsIncomingPacket("");
+      setSmsNotice(null);
+    } catch (err) {
+      setSmsNotice(
+        err instanceof Error ? err.message : "Could not verify MOE1 packet"
+      );
+    }
+  };
+
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeRoom) return;
+    const clean = draftText.trim().slice(0, MAX_OFFLINE_TEXT_CHARS);
+    if (!clean) return;
+    setSending(true);
+    setSessionError(null);
+    try {
+      if (rangeMode === "sms" || activeRoom.smsRoomCode) {
+        const rCode = activeRoom.smsRoomCode || smsRoomCodeInput.trim().toUpperCase();
+        const pass = activeRoom.smsPassphrase || smsPassInput.trim();
+        if (!rCode || pass.length < 4) {
+          setSmsModalOpen(true);
+          return;
+        }
+        const nextSeq = (activeRoom.smsOutSeq || 0) + 1;
+        const packet = encryptOfflineSmsPacket({
+          roomCode: rCode,
+          passphrase: pass,
+          senderName: identity.displayName,
+          seq: nextSeq,
+          text: clean,
+        });
+        const createdAt = Date.now();
+        setDraftText("");
+        setRooms((prev) =>
+          prev.map((r) =>
+            r.id === activeRoom.id
+              ? {
+                  ...r,
+                  smsRoomCode: rCode,
+                  smsPassphrase: pass,
+                  smsOutSeq: nextSeq,
+                  updatedAt: createdAt,
+                  messages: [
+                    ...r.messages,
+                    {
+                      id: randomOfflineId("smsout"),
+                      senderId: identity.peerId,
+                      senderName: identity.displayName,
+                      text: clean,
+                      createdAt,
+                      isMine: true,
+                      viaSms: true,
+                      smsPacket: packet,
+                    },
+                  ],
+                }
+              : r
+          )
+        );
+        return;
+      }
+
+      if (sessionRef.current?.isConnected()) {
+        const sent = await sessionRef.current.sendEncryptedMessage(clean);
+        sessionRef.current.sendTyping(false);
+        setDraftText("");
+        setRooms((prev) =>
+          prev.map((r) =>
+            r.id === activeRoom.id
+              ? {
+                  ...r,
+                  updatedAt: sent.createdAt,
+                  messages: [
+                    ...r.messages,
+                    {
+                      id: sent.msgId,
+                      senderId: identity.peerId,
+                      senderName: identity.displayName,
+                      text: sent.text,
+                      createdAt: sent.createdAt,
+                      isMine: true,
+                      acked: false,
+                    },
+                  ],
+                }
+              : r
+          )
+        );
+      } else {
+        // Store-and-Forward: queue locally and auto-deliver when peer connects on LAN/Mesh
+        const queuedAt = Date.now();
+        setDraftText("");
+        setRooms((prev) =>
+          prev.map((r) =>
+            r.id === activeRoom.id
+              ? {
+                  ...r,
+                  updatedAt: queuedAt,
+                  messages: [
+                    ...r.messages,
+                    {
+                      id: randomOfflineId("pending"),
+                      senderId: identity.peerId,
+                      senderName: identity.displayName,
+                      text: clean,
+                      createdAt: queuedAt,
+                      isMine: true,
+                      pending: true,
+                    },
+                  ],
+                }
+              : r
+          )
+        );
+      }
     } catch (err) {
       setSessionError(err instanceof Error ? err.message : "Failed to encrypt message");
     } finally {
@@ -680,21 +893,19 @@ export function OfflineChatWorkspace() {
       {/* Top Security & Mode Header */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-outline-variant/50 bg-surface-container-low px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary-container text-on-primary-container">
-            <WifiOff className="h-5 w-5" />
-          </div>
+          <Logo variant="icon" href="/dashboard" priority />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="truncate text-sm font-bold text-on-surface sm:text-base">
-                Offline P2P Chat
+                Manageo Offline Chat
               </h1>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
                 <ShieldCheck className="h-3 w-3" />
-                <span>Zero-Server · E2EE</span>
+                <span>Zero-Server · Long-Range E2EE</span>
               </span>
             </div>
             <p className="truncate text-[11px] text-on-surface-variant">
-              Completely separate from online Manageo chats · Direct LAN / Hotspot encrypted channel
+              Direct LAN/Hotspot P2P, Multi-Hop Mesh &amp; Unlimited-Range Encrypted Offline SMS
             </p>
           </div>
         </div>
@@ -769,12 +980,13 @@ export function OfflineChatWorkspace() {
                   setGeneratedOffer("");
                   setGeneratedAnswer("");
                   setPastedCode("");
+                  setRangeMode("p2p");
                   setPairModalMode("host");
                 }}
                 className="flex items-center justify-center gap-1.5 rounded-xl bg-stitch-primary px-3 py-2 text-xs font-semibold text-on-primary transition hover:opacity-90"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>Host Room</span>
+                <span>Host LAN/Mesh</span>
               </button>
               <button
                 type="button"
@@ -783,6 +995,7 @@ export function OfflineChatWorkspace() {
                   setGeneratedOffer("");
                   setGeneratedAnswer("");
                   setPastedCode("");
+                  setRangeMode("p2p");
                   setPairModalMode("join");
                 }}
                 className="flex items-center justify-center gap-1.5 rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-2 text-xs font-semibold text-on-surface transition hover:bg-surface-container-high"
@@ -791,6 +1004,17 @@ export function OfflineChatWorkspace() {
                 <span>Join Room</span>
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSmsNotice(null);
+                setSmsModalOpen(true);
+              }}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-stitch-primary/40 bg-primary-container/45 px-3 py-2 text-xs font-semibold text-on-primary-container transition hover:opacity-90"
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              <span>Long-Range Encrypted SMS (Unlimited Range)</span>
+            </button>
           </div>
 
           {nearbyOffers.length > 0 && (
@@ -1092,14 +1316,39 @@ export function OfflineChatWorkspace() {
                     >
                       <div
                         translate="no"
-                        className={`notranslate max-w-[80%] rounded-2xl px-3.5 py-2 text-xs shadow-xs sm:text-sm ${
+                        className={`notranslate max-w-[82%] rounded-2xl px-3.5 py-2 text-xs shadow-xs sm:text-sm ${
                           m.isMine
                             ? "rounded-br-sm bg-stitch-primary text-on-primary"
                             : "rounded-bl-sm border border-outline-variant/50 bg-surface-container text-on-surface"
                         }`}
                       >
                         <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                        {m.smsPacket && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            <a
+                              href={buildOfflineSmsUri(m.smsPacket, smsPhone)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-black/20 px-2 py-1 text-[10px] font-semibold underline"
+                            >
+                              <Smartphone className="h-3 w-3" />
+                              <span>Send Offline SMS</span>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyText(m.id, m.smsPacket!)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-black/20 px-2 py-1 text-[10px] font-semibold"
+                            >
+                              <Copy className="h-3 w-3" />
+                              <span>{copiedFlag === m.id ? "Copied MOE1" : "Copy MOE1"}</span>
+                            </button>
+                          </div>
+                        )}
                         <div className="mt-1 flex items-center justify-end gap-1 text-[10px] opacity-80">
+                          {m.pending && (
+                            <span className="inline-flex items-center gap-0.5 font-semibold">
+                              <Clock className="h-2.5 w-2.5" />
+                              Queued ·
+                            </span>
+                          )}
                           <span>
                             {new Date(m.createdAt).toLocaleTimeString([], {
                               hour: "2-digit",
@@ -1107,6 +1356,7 @@ export function OfflineChatWorkspace() {
                             })}
                           </span>
                           {m.isMine &&
+                            !m.pending &&
                             (m.acked ? (
                               <CheckCheck className="h-3 w-3" />
                             ) : (
@@ -1120,7 +1370,39 @@ export function OfflineChatWorkspace() {
                 <div ref={threadEndRef} />
               </div>
 
-              {/* Composer */}
+              {/* Long-Range Offline SMS Decrypt Bar when room uses MOE1 */}
+              {(activeRoom.smsRoomCode || rangeMode === "sms") && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-outline-variant/40 bg-primary-container/25 px-4 py-2 text-xs">
+                  <span className="font-mono font-bold text-on-surface">
+                    Room {activeRoom.smsRoomCode || smsRoomCodeInput}
+                    {activeRoom.smsPassphrase
+                      ? ` · Safety ${computeSmsPacketSafetyNumber(
+                          activeRoom.smsRoomCode || smsRoomCodeInput,
+                          activeRoom.smsPassphrase
+                        )}`
+                      : ""}
+                  </span>
+                  <input
+                    type="text"
+                    translate="no"
+                    value={smsIncomingPacket}
+                    onChange={(e) => setSmsIncomingPacket(e.target.value)}
+                    placeholder="Paste received MOE1:... packet from SMS/Nearby..."
+                    className="notranslate min-w-[200px] flex-1 rounded-xl border border-outline-variant/60 bg-surface-container px-2.5 py-1 text-xs text-on-surface"
+                  />
+                  <button
+                    type="button"
+                    disabled={!smsIncomingPacket.trim()}
+                    onClick={handleDecryptSmsPacket}
+                    className="inline-flex items-center gap-1 rounded-xl bg-stitch-primary px-3 py-1 font-semibold text-on-primary disabled:opacity-40"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Decrypt</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Composer (Supports P2P Live + Store-and-Forward Queue + Long-Range SMS) */}
               <form
                 onSubmit={(e) => void handleSend(e)}
                 className="flex shrink-0 items-center gap-2 border-t border-outline-variant/40 bg-surface-container-low px-4 py-3"
@@ -1141,16 +1423,17 @@ export function OfflineChatWorkspace() {
                     }
                   }}
                   placeholder={
-                    connState === "connected"
-                      ? "Write encrypted offline message..."
-                      : "Connect peer via Host / Join Room first..."
+                    activeRoom.smsRoomCode
+                      ? "Write encrypted Unlimited-Range SMS (MOE1)..."
+                      : connState === "connected"
+                        ? "Write encrypted offline message..."
+                        : "Write message (auto-queues & delivers when peer connects)..."
                   }
-                  disabled={connState !== "connected"}
-                  className="notranslate min-w-0 flex-1 rounded-2xl border border-outline-variant/60 bg-surface-container px-4 py-2.5 text-sm text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none disabled:opacity-60"
+                  className="notranslate min-w-0 flex-1 rounded-2xl border border-outline-variant/60 bg-surface-container px-4 py-2.5 text-sm text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
                 />
                 <button
                   type="submit"
-                  disabled={!draftText.trim() || connState !== "connected" || sending}
+                  disabled={!draftText.trim() || sending}
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-stitch-primary text-on-primary transition hover:opacity-90 disabled:opacity-50"
                   aria-label="Send encrypted offline message"
                 >
@@ -1377,6 +1660,82 @@ export function OfflineChatWorkspace() {
                   {pairNotice}
                 </p>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Long-Range Offline Encrypted SMS Setup Modal */}
+      {smsModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl border border-outline-variant/60 bg-surface-container-high p-5 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Smartphone className="h-5 w-5 text-stitch-primary" />
+                <h3 className="text-sm font-bold text-on-surface">
+                  Long-Range Offline SMS Room (MOE1)
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSmsModalOpen(false)}
+                className="rounded p-1 text-on-surface-variant hover:bg-surface-container"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mb-3 text-xs text-on-surface-variant">
+              Chat across unlimited distance without internet by sending AES/HMAC encrypted MOE1 packets over standard cellular SMS or Android Manageo App.
+            </p>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="mb-1 block text-on-surface-variant">
+                  Shared Room Code (same on both devices)
+                </label>
+                <input
+                  type="text"
+                  translate="no"
+                  value={smsRoomCodeInput}
+                  onChange={(e) => setSmsRoomCodeInput(e.target.value.toUpperCase())}
+                  className="notranslate w-full rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-2 font-mono text-on-surface"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-on-surface-variant">
+                  Shared Secret Passphrase (min 4 chars)
+                </label>
+                <input
+                  type="password"
+                  value={smsPassInput}
+                  onChange={(e) => setSmsPassInput(e.target.value)}
+                  placeholder="Enter shared passphrase..."
+                  className="w-full rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-2 text-on-surface"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-on-surface-variant">
+                  Peer Phone Number (Optional — pre-fills SMS)
+                </label>
+                <input
+                  type="tel"
+                  value={smsPhone}
+                  onChange={(e) => setSmsPhone(e.target.value)}
+                  placeholder="+8801XXXXXXXXX"
+                  className="w-full rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-2 text-on-surface"
+                />
+              </div>
+              {smsNotice && (
+                <p className="rounded-xl bg-error-container px-3 py-2 text-on-error-container">
+                  {smsNotice}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={handleCreateSmsRoom}
+                className="w-full rounded-xl bg-stitch-primary py-2.5 font-semibold text-on-primary hover:opacity-90"
+              >
+                Launch Unlimited-Range SMS Room
+              </button>
             </div>
           </div>
         </div>

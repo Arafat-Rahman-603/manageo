@@ -45,6 +45,7 @@ interface HomeTabsScreenProps {
   onOpenCallStage: (call: ActiveCallDTO) => void;
   onOpenSoundSettings: () => void;
   onConversationsChanged: (next: CommConversationDTO[]) => void;
+  onOpenOfflineChat?: () => void;
 }
 
 export function HomeTabsScreen({
@@ -57,10 +58,12 @@ export function HomeTabsScreen({
   onOpenCallStage,
   onOpenSoundSettings,
   onConversationsChanged,
+  onOpenOfflineChat,
 }: HomeTabsScreenProps) {
   const [tab, setTab] = useState<HomeTabKey>("chats");
   const [search, setSearch] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
 
   // Team directory state
   const [users, setUsers] = useState<CommUserSummary[]>([]);
@@ -158,9 +161,8 @@ export function HomeTabsScreen({
     [conversations, currentUser.id]
   );
 
-  const filteredConversations = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return conversations.filter((c) => {
+  const matchesTabAndSearch = useCallback(
+    (c: CommConversationDTO, q: string) => {
       if (tab === "requests") {
         if (!(c.type === "direct" && c.requestStatus === "pending")) return false;
       } else if (tab === "groups") {
@@ -180,8 +182,44 @@ export function HomeTabsScreen({
         c.name.toLowerCase().includes(q) ||
         (c.lastMessage?.text || "").toLowerCase().includes(q)
       );
-    });
-  }, [conversations, tab, search, currentUser.id]);
+    },
+    [tab, currentUser.id]
+  );
+
+  const filteredConversations = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return conversations.filter((c) => !c.isArchived && matchesTabAndSearch(c, q));
+  }, [conversations, search, matchesTabAndSearch]);
+
+  const archivedConversations = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return conversations.filter(
+      (c) =>
+        Boolean(c.isArchived) &&
+        c.requestStatus !== "declined" &&
+        matchesTabAndSearch(c, q)
+    );
+  }, [conversations, search, matchesTabAndSearch]);
+
+  const handleUnarchiveConversation = useCallback(
+    async (convId: string) => {
+      const prev = conversations;
+      onConversationsChanged(
+        conversations.map((c) => (c.id === convId ? { ...c, isArchived: false } : c))
+      );
+      try {
+        await updateConversation(convId, { archived: false });
+        void onRefreshAll();
+      } catch (err) {
+        onConversationsChanged(prev);
+        Alert.alert(
+          "Could not unarchive",
+          err instanceof Error ? err.message : "Failed to unarchive conversation."
+        );
+      }
+    },
+    [conversations, onConversationsChanged, onRefreshAll]
+  );
 
   const getConversationDisplay = (conv: CommConversationDTO) => {
     if (conv.type === "group") {
@@ -401,8 +439,8 @@ export function HomeTabsScreen({
   ];
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
-      {/* Top Bar */}
+    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={[]}>
+      {/* Compact Messages & Meet Action Bar (Unified PWA header lives above) */}
       <View
         style={[
           styles.header,
@@ -413,23 +451,31 @@ export function HomeTabsScreen({
         ]}
       >
         <View style={styles.headerLeft}>
-          <CharacterAvatar
-            name={currentUser.name}
-            userId={currentUser.id}
-            avatarUrl={currentUser.avatarUrl}
-            size={38}
-            online
-            themeMode={palette.mode}
-          />
           <View>
-            <Text style={[styles.appTitle, { color: palette.onSurface }]}>Manageo</Text>
+            <Text style={[styles.appTitle, { color: palette.onSurface }]}>Messages & Meet</Text>
             <Text style={[styles.appSub, { color: palette.onSurfaceVariant }]} numberOfLines={1}>
-              {currentUser.name}
+              {conversations.length} chats{archivedConversations.length > 0 ? ` · ${archivedConversations.length} archived` : ""}
             </Text>
           </View>
         </View>
 
         <View style={styles.headerActions}>
+          {onOpenOfflineChat && (
+            <Pressable
+              onPress={onOpenOfflineChat}
+              accessibilityLabel="Offline encrypted chat"
+              style={[
+                styles.headerPillBtn,
+                {
+                  backgroundColor: palette.surfaceContainerHigh,
+                  borderColor: palette.outlineVariant,
+                },
+              ]}
+            >
+              <Ionicons name="shield-checkmark-outline" size={14} color={palette.primary} />
+              <Text style={[styles.headerPillText, { color: palette.onSurface }]}>Offline</Text>
+            </Pressable>
+          )}
           <Pressable
             onPress={() => setMeetModalOpen(true)}
             accessibilityLabel="Start instant meeting"
@@ -691,13 +737,96 @@ export function HomeTabsScreen({
           renderItem={renderConversationRow}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />}
           contentContainerStyle={styles.listContent}
+          ListHeaderComponent={
+            archivedConversations.length > 0 ? (
+              <View
+                style={[
+                  styles.archiveBanner,
+                  {
+                    backgroundColor: palette.surfaceContainerLow,
+                    borderColor: palette.outlineVariant,
+                  },
+                ]}
+              >
+                <Pressable
+                  onPress={() => setShowArchived((v) => !v)}
+                  style={styles.archiveToggleBtn}
+                >
+                  <View style={styles.archiveToggleLeft}>
+                    <Ionicons name="archive-outline" size={16} color={palette.primary} />
+                    <Text style={[styles.archiveTitle, { color: palette.onSurface }]}>
+                      Archived ({archivedConversations.length})
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name={showArchived ? "chevron-up" : "chevron-down"}
+                    size={16}
+                    color={palette.onSurfaceVariant}
+                  />
+                </Pressable>
+
+                {showArchived && (
+                  <View style={[styles.archiveList, { borderTopColor: palette.outlineVariant }]}>
+                    {archivedConversations.map((conv) => (
+                      <View
+                        key={conv.id}
+                        style={[
+                          styles.archiveRow,
+                          {
+                            backgroundColor: palette.surfaceContainer,
+                            borderColor: palette.outlineVariant,
+                          },
+                        ]}
+                      >
+                        <Pressable
+                          onPress={() => onOpenConversation(conv)}
+                          style={styles.archiveRowMain}
+                        >
+                          <Text
+                            style={[styles.archiveRowName, { color: palette.onSurface }]}
+                            numberOfLines={1}
+                          >
+                            {conv.name}
+                          </Text>
+                          <Text
+                            style={[styles.archiveRowSub, { color: palette.onSurfaceVariant }]}
+                            numberOfLines={1}
+                          >
+                            {conv.lastMessage?.text || "Archived conversation"}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => void handleUnarchiveConversation(conv.id)}
+                          style={[
+                            styles.unarchiveBtn,
+                            { backgroundColor: palette.primaryContainer },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.unarchiveBtnText,
+                              { color: palette.onPrimaryContainer },
+                            ]}
+                          >
+                            Unarchive
+                          </Text>
+                        </Pressable>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            ) : null
+          }
           ListEmptyComponent={
             <Text style={[styles.emptyText, { color: palette.onSurfaceVariant }]}>
               {tab === "requests"
                 ? "No pending message requests."
                 : tab === "groups"
                   ? "No groups yet. Tap the compose icon to create one!"
-                  : "No conversations yet."}
+                  : archivedConversations.length > 0
+                    ? "All matching conversations are in Archived above."
+                    : "No conversations yet."}
             </Text>
           }
         />
@@ -1114,7 +1243,17 @@ const styles = StyleSheet.create({
   headerLeft: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 },
   appTitle: { fontSize: 17, fontWeight: "800" },
   appSub: { fontSize: 11 },
-  headerActions: { flexDirection: "row", gap: 8 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  headerPillBtn: {
+    height: 36,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  headerPillText: { fontSize: 12, fontWeight: "700" },
   headerBtn: {
     width: 36,
     height: 36,
@@ -1122,6 +1261,36 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  archiveBanner: {
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: "hidden",
+    marginBottom: 4,
+  },
+  archiveToggleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  archiveToggleLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
+  archiveTitle: { fontSize: 13, fontWeight: "700" },
+  archiveList: { borderTopWidth: 1, padding: 8, gap: 8 },
+  archiveRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  archiveRowMain: { flex: 1, gap: 2 },
+  archiveRowName: { fontSize: 13, fontWeight: "700" },
+  archiveRowSub: { fontSize: 11 },
+  unarchiveBtn: { borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
+  unarchiveBtnText: { fontSize: 11, fontWeight: "700" },
   searchWrap: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6 },
   searchBox: {
     flexDirection: "row",

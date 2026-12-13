@@ -444,6 +444,24 @@ export function ChatThreadScreen({
     }
   };
 
+  const handleToggleArchive = async () => {
+    setOverflowOpen(false);
+    const nextArchived = !conversation.isArchived;
+    try {
+      const res = await updateConversation(conversation.id, { archived: nextArchived });
+      if (res.conversation) {
+        onConversationUpdated(res.conversation);
+      } else {
+        onConversationUpdated({ ...conversation, isArchived: nextArchived });
+      }
+      if (nextArchived) {
+        onBack();
+      }
+    } catch (err) {
+      Alert.alert("Archive Error", err instanceof Error ? err.message : "Could not update archive status");
+    }
+  };
+
   const handleClearChat = () => {
     setOverflowOpen(false);
     Alert.alert("Clear Chat", "Clear all messages in this chat for yourself?", [
@@ -1071,6 +1089,17 @@ export function ChatThreadScreen({
               />
               <Text style={[styles.overflowText, { color: palette.onSurface }]}>
                 {myEntry?.muted ? "Unmute Notifications" : "Mute Notifications"}
+              </Text>
+            </Pressable>
+
+            <Pressable onPress={() => void handleToggleArchive()} style={styles.overflowItem}>
+              <Ionicons
+                name="archive-outline"
+                size={18}
+                color={palette.primary}
+              />
+              <Text style={[styles.overflowText, { color: palette.onSurface }]}>
+                {conversation.isArchived ? "Unarchive Chat" : "Archive Chat"}
               </Text>
             </Pressable>
 
