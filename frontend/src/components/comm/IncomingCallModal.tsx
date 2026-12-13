@@ -26,7 +26,7 @@ export function IncomingCallModal() {
     <aside
       role="alertdialog"
       aria-label={`Incoming ${isProMeeting ? "meeting" : incomingCall.mode + " call"} from ${incomingCall.hostName}`}
-      className="fixed inset-x-3 top-3 z-[60] overflow-hidden rounded-3xl border border-outline-variant/60 bg-surface-container-high/95 text-on-surface shadow-2xl backdrop-blur-xl sm:left-auto sm:right-4 sm:top-4 sm:w-[375px]"
+      className="fixed inset-x-3 top-[calc(0.75rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] z-[60] overflow-hidden rounded-3xl border border-outline-variant/60 bg-surface-container-high/95 text-on-surface shadow-2xl backdrop-blur-xl sm:left-auto sm:right-4 sm:top-4 sm:w-[375px]"
     >
       {isProMeeting ? (
         <div className="flex flex-col">

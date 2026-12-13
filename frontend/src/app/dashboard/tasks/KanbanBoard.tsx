@@ -59,7 +59,7 @@ function TaskCard({ task, onToggle, onDelete }: { task: KanbanAny; onToggle: (id
               </span>
             )}
             {isHigh && (
-              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide bg-warning-container text-on-warning-container shadow-[0_0_12px_rgba(255,193,7,0.3)] flex items-center gap-1">
+              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide bg-warning/15 text-amber-700 dark:text-amber-300 border border-warning/30 shadow-[0_0_12px_rgba(255,193,7,0.3)] flex items-center gap-1">
                 <Zap className="w-[11px] h-[11px]" /> High
               </span>
             )}
@@ -86,7 +86,7 @@ function TaskCard({ task, onToggle, onDelete }: { task: KanbanAny; onToggle: (id
         
         {/* Title & Context */}
         <Link href={`/dashboard/tasks/${task.slug}`} className="block">
-          <h3 className={`text-sm font-semibold transition-colors leading-snug ${isDone ? 'line-through text-on-surface-variant group-hover:text-secondary-fixed' : 'text-on-surface group-hover:text-stitch-primary'}`}>
+          <h3 className={`text-sm font-semibold transition-colors leading-snug ${isDone ? 'line-through text-on-surface-variant group-hover:text-stitch-secondary' : 'text-on-surface group-hover:text-stitch-primary'}`}>
             {task.title}
           </h3>
           {task.description && (
@@ -313,7 +313,7 @@ export default function KanbanBoard({
     "Backlog": { label: "Backlog", tasks: inboxTasks, colorClass: "text-stitch-secondary bg-secondary/20", indicatorClass: "bg-stitch-secondary", badgeClass: "bg-surface-variant text-on-surface-variant" },
     "To Do": { label: "To Do", tasks: plannedTasks, colorClass: "text-stitch-secondary bg-secondary/20", indicatorClass: "bg-stitch-secondary", badgeClass: "bg-surface-variant text-on-surface-variant" },
     "In Progress": { label: "In Progress", tasks: inProgressTasks, colorClass: "text-stitch-primary bg-primary/20", indicatorClass: "bg-stitch-primary", badgeClass: "bg-primary/30 text-on-surface" },
-    "Done": { label: "Done", tasks: doneTasks, colorClass: "text-secondary-fixed bg-secondary-fixed/20", indicatorClass: "bg-secondary-fixed", badgeClass: "bg-surface-variant text-on-surface-variant" },
+    "Done": { label: "Done", tasks: doneTasks, colorClass: "text-stitch-secondary bg-stitch-secondary/15", indicatorClass: "bg-stitch-secondary", badgeClass: "bg-surface-variant text-on-surface-variant" },
     "Cancelled": { label: "Cancelled", tasks: cancelledTasks, colorClass: "text-error bg-error/20", indicatorClass: "bg-error", badgeClass: "bg-error/30 text-error" }
   };
 
@@ -327,7 +327,7 @@ export default function KanbanBoard({
         
         {/* Modern Toolbar */}
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="relative flex-1 min-w-[200px]">
+          <div className="relative flex-1 min-w-0 sm:min-w-[200px]">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-on-surface-variant pointer-events-none" />
             <input 
               type="text" 

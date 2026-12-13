@@ -190,7 +190,7 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
     }
     canvas.drawCircle(size / 2f, size / 2f, size / 2f, bgPaint)
 
-    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val parts = name.trim().split(' ').filter { it.isNotBlank() }
     val initials = when {
       parts.size >= 2 -> parts.first().first().toString() + parts.last().first().toString()
       parts.isNotEmpty() -> parts.first().take(2)

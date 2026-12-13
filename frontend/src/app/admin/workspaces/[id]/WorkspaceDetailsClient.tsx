@@ -152,13 +152,13 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
       <div className="flex items-center justify-between pb-4 border-b border-surface-variant">
         <Link
           href="/admin"
-          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-on-surface-variant hover:text-on-surface transition-colors"
         >
           <ArrowLeft className="w-4 h-4 text-stitch-primary" />
           <span>Back to Platform Admin Overview</span>
         </Link>
         <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-400 font-mono">Workspace ID: {ws._id}</span>
+          <span className="text-xs text-on-surface-variant font-mono">Workspace ID: {ws._id}</span>
         </div>
       </div>
 
@@ -186,12 +186,12 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-extrabold text-white tracking-tight">{ws.name}</h1>
+              <h1 className="text-2xl font-extrabold text-on-surface tracking-tight">{ws.name}</h1>
               <span
                 className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                   ws.type === "team"
                     ? "bg-indigo-500/10 text-indigo-400 border border-indigo-500/30"
-                    : "bg-white/5 text-slate-300 border border-white/10"
+                    : "bg-surface-container text-on-surface-variant border border-outline-variant/50"
                 }`}
               >
                 {ws.type} Workspace
@@ -200,7 +200,7 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
                 {currentPlan}
               </span>
             </div>
-            <p className="text-sm text-slate-400 mt-1 flex flex-wrap items-center gap-3">
+            <p className="text-sm text-on-surface-variant mt-1 flex flex-wrap items-center gap-3">
               <span>
                 Owner:{" "}
                 {ws.ownerId ? (
@@ -237,7 +237,7 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="p-6 rounded-2xl bg-surface border border-surface-variant space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-surface-variant">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+            <span className="text-xs font-bold text-on-surface-variant uppercase tracking-wider flex items-center gap-2">
               <Crown className="w-4 h-4 text-stitch-primary" />
               <span>Workspace Plan & Cycle</span>
             </span>
@@ -247,21 +247,21 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
           </div>
 
           <div className="space-y-2 text-xs">
-            <div className="flex justify-between text-slate-400">
+            <div className="flex justify-between text-on-surface-variant">
               <span>Status:</span>
               <span className="font-semibold text-emerald-400 capitalize">{currentStatus}</span>
             </div>
-            <div className="flex justify-between text-slate-400">
+            <div className="flex justify-between text-on-surface-variant">
               <span>Cycle / Expiry:</span>
-              <span className="font-mono text-white text-right">{formatPeriodEnd()}</span>
+              <span className="font-mono text-on-surface text-right">{formatPeriodEnd()}</span>
             </div>
-            <div className="flex justify-between text-slate-400">
+            <div className="flex justify-between text-on-surface-variant">
               <span>Roster Count:</span>
-              <span className="font-mono text-white font-bold">{data.metrics?.memberCount || 0} Members</span>
+              <span className="font-mono text-on-surface font-bold">{data.metrics?.memberCount || 0} Members</span>
             </div>
-            <div className="flex justify-between text-slate-400">
+            <div className="flex justify-between text-on-surface-variant">
               <span>Total Tasks:</span>
-              <span className="font-mono text-white font-bold">{data.metrics?.taskCount || 0}</span>
+              <span className="font-mono text-on-surface font-bold">{data.metrics?.taskCount || 0}</span>
             </div>
           </div>
         </div>
@@ -269,22 +269,22 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
         {/* Change Plan Control */}
         <div className="lg:col-span-2 p-6 rounded-2xl bg-surface border border-surface-variant space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-surface-variant">
-            <span className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+            <span className="text-xs font-bold text-on-surface uppercase tracking-wider flex items-center gap-2">
               <Clock className="w-4 h-4 text-stitch-primary" />
               <span>Modify Workspace Subscription & Duration</span>
             </span>
-            <span className="text-[11px] text-slate-400">Admin Control</span>
+            <span className="text-[11px] text-on-surface-variant">Admin Control</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1">
-              <label className="text-[10px] font-semibold text-slate-400 uppercase">
+              <label className="text-[10px] font-semibold text-on-surface-variant uppercase">
                 Assign Plan
               </label>
               <select
                 value={selectedPlan}
                 onChange={(e) => setSelectedPlan(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl bg-black/20 border border-white/10 text-white text-xs focus:outline-none focus:border-stitch-primary"
+                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface text-xs focus:outline-none focus:border-stitch-primary"
               >
                 <option value="free">Free Tier</option>
                 <option value="pro">Pro Plan</option>
@@ -293,13 +293,13 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
             </div>
 
             <div className="space-y-1">
-              <label className="text-[10px] font-semibold text-slate-400 uppercase">
+              <label className="text-[10px] font-semibold text-on-surface-variant uppercase">
                 Validity Duration
               </label>
               <select
                 value={validityDays}
                 onChange={(e) => setValidityDays(Number(e.target.value))}
-                className="w-full h-10 px-3 rounded-xl bg-black/20 border border-white/10 text-white text-xs focus:outline-none focus:border-stitch-primary"
+                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface text-xs focus:outline-none focus:border-stitch-primary"
               >
                 <option value={30}>30 Days (1 Month)</option>
                 <option value={90}>90 Days (Quarterly)</option>
@@ -314,7 +314,7 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
                 type="button"
                 onClick={handleApplyPlan}
                 disabled={planUpdating}
-                className="w-full h-10 rounded-xl bg-stitch-primary text-black font-bold text-xs flex items-center justify-center gap-1.5 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
+                className="w-full h-10 rounded-xl bg-stitch-primary text-on-primary font-bold text-xs flex items-center justify-center gap-1.5 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>{planUpdating ? "Updating..." : "Apply To Workspace"}</span>
@@ -328,13 +328,13 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
       <div className="bg-surface rounded-2xl border border-surface-variant overflow-hidden">
         <div className="px-6 py-4 border-b border-surface-variant flex items-center justify-between">
           <div>
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
+            <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
               <Users className="w-4 h-4 text-stitch-primary" />
               <span>Full Workspace Member Roster</span>
             </h3>
-            <p className="text-xs text-slate-400">All registered users with tenant membership in {ws.name}</p>
+            <p className="text-xs text-on-surface-variant">All registered users with tenant membership in {ws.name}</p>
           </div>
-          <span className="text-xs text-slate-400 font-mono">
+          <span className="text-xs text-on-surface-variant font-mono">
             {data.members?.length || 0} Members
           </span>
         </div>
@@ -342,7 +342,7 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-surface-container-high border-b border-surface-variant text-slate-400 uppercase tracking-wider font-semibold">
+              <tr className="bg-surface-container-high border-b border-surface-variant text-on-surface-variant uppercase tracking-wider font-semibold">
                 <th className="px-6 py-3.5 min-w-[200px]">Member</th>
                 <th className="px-6 py-3.5 min-w-[140px]">Workspace Role</th>
                 <th className="px-6 py-3.5 min-w-[140px]">Account Type</th>
@@ -356,7 +356,7 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
                 const u = m.userId;
                 if (!u) return null;
                 return (
-                  <tr key={m._id} className="hover:bg-white/[0.02] transition-colors">
+                  <tr key={m._id} className="hover:bg-surface-container/50 transition-colors">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-full bg-stitch-primary/10 border border-stitch-primary/30 flex items-center justify-center font-bold text-stitch-primary shrink-0">
@@ -369,8 +369,8 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
                           />
                         </div>
                         <div>
-                          <span className="font-semibold text-white block">{u.name}</span>
-                          <span className="text-[11px] text-slate-400 block font-mono">{u.email}</span>
+                          <span className="font-semibold text-on-surface block">{u.name}</span>
+                          <span className="text-[11px] text-on-surface-variant block font-mono">{u.email}</span>
                         </div>
                       </div>
                     </td>
@@ -389,28 +389,28 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
                       </span>
                     </td>
 
-                    <td className="px-6 py-4 capitalize text-slate-300">
+                    <td className="px-6 py-4 capitalize text-on-surface-variant">
                       {u.accountType?.replace("_", " ") || "individual"}
                     </td>
 
                     <td className="px-6 py-4">
                       {u.isPlatformAdmin ? (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stitch-primary text-black">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stitch-primary text-on-primary">
                           Admin
                         </span>
                       ) : (
-                        <span className="text-slate-500 text-[11px]">User</span>
+                        <span className="text-on-surface-variant text-[11px]">User</span>
                       )}
                     </td>
 
-                    <td className="px-6 py-4 font-mono text-slate-400" suppressHydrationWarning>
+                    <td className="px-6 py-4 font-mono text-on-surface-variant" suppressHydrationWarning>
                       {formatDate(m.joinedAt || m.createdAt)}
                     </td>
 
                     <td className="px-6 py-4 text-right">
                       <Link
                         href={`/admin/users/${u._id}`}
-                        className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 text-xs font-semibold inline-flex items-center gap-1 transition-all"
+                        className="px-3 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-semibold inline-flex items-center gap-1 transition-all"
                       >
                         <span>Inspect User</span>
                         <ExternalLink className="w-3 h-3" />
@@ -428,7 +428,7 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
       {data.upgradeRequests && data.upgradeRequests.length > 0 && (
         <div className="bg-surface rounded-2xl border border-surface-variant overflow-hidden">
           <div className="px-6 py-4 border-b border-surface-variant">
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
+            <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
               <Crown className="w-4 h-4 text-amber-400" />
               <span>Workspace Upgrade History</span>
             </h3>
@@ -436,7 +436,7 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-surface-container-high border-b border-surface-variant text-slate-400 uppercase tracking-wider font-semibold">
+                <tr className="bg-surface-container-high border-b border-surface-variant text-on-surface-variant uppercase tracking-wider font-semibold">
                   <th className="px-6 py-3.5">Date</th>
                   <th className="px-6 py-3.5">Requested By</th>
                   <th className="px-6 py-3.5">Plan Requested</th>
@@ -448,10 +448,10 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
               <tbody className="divide-y divide-surface-variant/50">
                 {data.upgradeRequests.map((req: AdminAny) => (
                   <tr key={req._id}>
-                    <td className="px-6 py-4 font-mono text-slate-400" suppressHydrationWarning>
+                    <td className="px-6 py-4 font-mono text-on-surface-variant" suppressHydrationWarning>
                       {formatDate(req.createdAt)}
                     </td>
-                    <td className="px-6 py-4 text-white font-medium">
+                    <td className="px-6 py-4 text-on-surface font-medium">
                       {(typeof req.requestedBy === "object" && req.requestedBy ? req.requestedBy.name : "Member") || "Member"} ({(typeof req.requestedBy === "object" && req.requestedBy ? req.requestedBy.email : "") || ""})
                     </td>
                     <td className="px-6 py-4">
@@ -472,7 +472,7 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
                         {req.status}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-slate-400 max-w-xs truncate">{req.adminNotes || "—"}</td>
+                    <td className="px-6 py-4 text-on-surface-variant max-w-xs truncate">{req.adminNotes || "—"}</td>
                     <td className="px-6 py-4 text-right">
                       {req.status === "pending" ? (
                         <div className="flex items-center justify-end gap-1.5">
@@ -490,7 +490,7 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
                           </button>
                         </div>
                       ) : (
-                        <span className="text-slate-500 text-[11px]">Processed</span>
+                        <span className="text-on-surface-variant text-[11px]">Processed</span>
                       )}
                     </td>
                   </tr>
@@ -503,21 +503,21 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
 
       {/* Message Owner Modal */}
       {isMessageModalOpen && ws.ownerId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-lg rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-surface-variant">
               <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
                   <Mail className="w-4 h-4 text-stitch-primary" />
                   <span>Message Workspace Owner</span>
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Recipient: <span className="text-white font-medium">{ws.ownerId.name}</span> ({ws.ownerId.email})
+                <p className="text-xs text-on-surface-variant mt-0.5">
+                  Recipient: <span className="text-on-surface font-medium">{ws.ownerId.name}</span> ({ws.ownerId.email})
                 </p>
               </div>
               <button
                 onClick={() => setIsMessageModalOpen(false)}
-                className="text-slate-400 hover:text-white text-lg"
+                className="text-on-surface-variant hover:text-on-surface text-lg"
               >
                 ✕
               </button>
@@ -525,7 +525,7 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
 
             <form onSubmit={handleSendMessageToOwner} className="space-y-3.5">
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                   Subject Line
                 </label>
                 <input
@@ -533,12 +533,12 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
                   required
                   value={msgSubject}
                   onChange={(e) => setMsgSubject(e.target.value)}
-                  className="w-full h-10 px-3.5 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                  className="w-full h-10 px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                   Message Content
                 </label>
                 <textarea
@@ -547,12 +547,12 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
                   placeholder="Write message to the owner..."
                   value={msgBody}
                   onChange={(e) => setMsgBody(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                  className="w-full p-3 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                 />
               </div>
 
               <div className="p-3 rounded-xl bg-surface-container-high border border-surface-variant flex items-center justify-between">
-                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-on-surface-variant cursor-pointer">
                   <input
                     type="checkbox"
                     checked={sendNotifFlag}
@@ -562,7 +562,7 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
                   <span>Send In-App Notification</span>
                 </label>
 
-                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-on-surface-variant cursor-pointer">
                   <input
                     type="checkbox"
                     checked={sendEmailFlag}
@@ -577,14 +577,14 @@ export default function WorkspaceDetailsClient({ initialData }: { initialData: A
                 <button
                   type="button"
                   onClick={() => setIsMessageModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold"
+                  className="px-4 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={msgSending}
-                  className="px-5 py-2 rounded-xl bg-stitch-primary text-black font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl bg-stitch-primary text-on-primary font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{msgSending ? "Sending..." : "Dispatch Message"}</span>

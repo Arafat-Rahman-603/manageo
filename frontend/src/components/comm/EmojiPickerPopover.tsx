@@ -287,6 +287,10 @@ export function EmojiPickerPopover({
   const updatePortalPosition = useCallback(() => {
     if (typeof window === "undefined" || !anchorRef?.current) return;
     const rect = anchorRef.current.getBoundingClientRect();
+    const vh = window.visualViewport?.height ?? window.innerHeight;
+    const isMobile = window.innerWidth < 768;
+    const topSafe = isMobile ? 64 : 12;
+    const bottomSafe = isMobile ? 76 : 12;
     const width = Math.min(window.innerWidth - 24, 336);
     const estHeight = 336;
     const gap = 8;
@@ -295,17 +299,17 @@ export function EmojiPickerPopover({
     if (position === "top") {
       const candidateTop = rect.top - estHeight - gap;
       top =
-        candidateTop >= 12
+        candidateTop >= topSafe
           ? candidateTop
-          : Math.min(window.innerHeight - estHeight - 12, rect.bottom + gap);
+          : Math.min(vh - estHeight - bottomSafe, rect.bottom + gap);
     } else {
       const candidateBottom = rect.bottom + gap;
       top =
-        candidateBottom + estHeight <= window.innerHeight - 12
+        candidateBottom + estHeight <= vh - bottomSafe
           ? candidateBottom
-          : Math.max(12, rect.top - estHeight - gap);
+          : Math.max(topSafe, rect.top - estHeight - gap);
     }
-    top = Math.max(12, Math.min(window.innerHeight - estHeight - 12, top));
+    top = Math.max(topSafe, Math.min(vh - estHeight - bottomSafe, top));
 
     const preferredLeft = align === "right" ? rect.right - width : rect.left;
     const left = Math.max(12, Math.min(window.innerWidth - width - 12, preferredLeft));
@@ -415,7 +419,7 @@ export function EmojiPickerPopover({
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-on-surface-variant" />
           <input
             type="search"
-            autoFocus
+            autoFocus={typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: fine)")?.matches)}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search emojis..."

@@ -69,12 +69,7 @@ export function BackgroundUploadWidget() {
       : 100;
 
   return (
-    <div
-      className="fixed right-4 z-40 max-w-[calc(100vw-2rem)] sm:max-w-md w-full sm:w-96 select-none animate-in fade-in slide-in-from-bottom-3 duration-300 pointer-events-auto"
-      style={{
-        bottom: "calc(4.75rem + var(--safe-area-bottom, 0px))",
-      }}
-    >
+    <div className="fixed right-4 bottom-[calc(8.25rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-20 z-40 max-w-[calc(100vw-2rem)] sm:max-w-md w-full sm:w-96 select-none animate-in fade-in slide-in-from-bottom-3 duration-300 pointer-events-auto">
       {/* ─── Collapsed Pill View ─── */}
       {!isWidgetOpen && (
         <div
@@ -245,7 +240,7 @@ function UploadCard({
             <button
               type="button"
               onClick={onRetry}
-              className="p-1 rounded-lg text-amber-400 hover:text-white hover:bg-amber-500/20 transition-colors"
+              className="p-1 rounded-lg text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-500/20 transition-colors"
               title="Retry Upload"
             >
               <RotateCcw className="w-3.5 h-3.5" />

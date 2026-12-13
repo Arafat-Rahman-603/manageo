@@ -308,7 +308,7 @@ export default function GroupClient({
       {showEditGroupForm && (
         <div className="rounded-2xl bg-surface-container/70 backdrop-blur-xl p-5 sm:p-6 shadow-lg border border-primary/20">
           <h3 className="text-sm font-semibold text-on-surface mb-3">Edit Group</h3>
-          {groupError && <div className="mb-3 p-2 text-xs text-danger-foreground bg-danger/20 rounded-lg">{groupError}</div>}
+          {groupError && <div className="mb-3 p-2 text-xs text-error bg-error/15 rounded-lg">{groupError}</div>}
           <form onSubmit={handleGroupUpdate} className="flex flex-col gap-3">
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-on-surface-variant">Name <span className="text-error">*</span></label>
@@ -351,7 +351,7 @@ export default function GroupClient({
       {showAddForm && (
         <div className="rounded-2xl bg-surface-container/70 backdrop-blur-xl p-5 sm:p-6 shadow-lg border border-primary/20">
           <h3 className="text-sm font-semibold text-on-surface mb-3">{editingNoteId ? "Edit Note" : "Create Note"}</h3>
-          {error && <div className="mb-3 p-2 text-xs text-danger-foreground bg-danger/20 rounded-lg">{error}</div>}
+          {error && <div className="mb-3 p-2 text-xs text-error bg-error/15 rounded-lg">{error}</div>}
           <form onSubmit={handleCreate} className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Title <span className="text-error">*</span></label>
@@ -643,7 +643,7 @@ export default function GroupClient({
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity ml-auto shrink-0">
+                <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity ml-auto shrink-0">
                   <button
                     onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleEdit(note); }}
                     className="p-1 rounded-md text-on-surface-variant hover:text-stitch-primary hover:bg-primary/10 transition-colors"

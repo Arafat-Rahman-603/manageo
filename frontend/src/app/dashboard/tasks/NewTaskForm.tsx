@@ -116,7 +116,7 @@ export default function NewTaskForm({
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-lg bg-surface border border-surface-variant/40 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="w-full max-w-lg bg-surface border border-surface-variant/40 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
         
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-surface-variant bg-surface-container-low shrink-0 relative z-10">

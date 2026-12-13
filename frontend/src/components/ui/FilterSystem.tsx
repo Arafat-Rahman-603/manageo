@@ -172,23 +172,23 @@ export function FilterSystem({ filters, appliedState, onApply, basePath }: Filte
       return (
         <div key={f.id} className="space-y-3">
           <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">{f.label}</label>
-          <div className="flex items-center gap-3">
-            <div className="flex-1 space-y-1.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="min-w-0 space-y-1.5">
               <label className="text-[10px] text-on-surface-variant">From</label>
               <input 
                 type="date"
                 value={localState[`${f.id}_start`] || ""}
                 onChange={e => setLocalState({ ...localState, [`${f.id}_start`]: e.target.value })}
-                className="w-full h-10 px-3 bg-surface-container text-on-surface text-sm rounded-xl border border-outline-variant/50 focus:outline-none focus:ring-1 focus:ring-stitch-primary transition-colors"
+                className="w-full min-w-0 h-10 px-2.5 bg-surface-container text-on-surface text-sm rounded-xl border border-outline-variant/50 focus:outline-none focus:ring-1 focus:ring-stitch-primary transition-colors"
               />
             </div>
-            <div className="flex-1 space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <label className="text-[10px] text-on-surface-variant">To</label>
               <input 
                 type="date"
                 value={localState[`${f.id}_end`] || ""}
                 onChange={e => setLocalState({ ...localState, [`${f.id}_end`]: e.target.value })}
-                className="w-full h-10 px-3 bg-surface-container text-on-surface text-sm rounded-xl border border-outline-variant/50 focus:outline-none focus:ring-1 focus:ring-stitch-primary transition-colors"
+                className="w-full min-w-0 h-10 px-2.5 bg-surface-container text-on-surface text-sm rounded-xl border border-outline-variant/50 focus:outline-none focus:ring-1 focus:ring-stitch-primary transition-colors"
               />
             </div>
           </div>

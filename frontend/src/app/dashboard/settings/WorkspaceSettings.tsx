@@ -1222,8 +1222,8 @@ export default function WorkspaceSettings({
       ) : null}
       {/* Transfer Ownership Modal */}
       {transferTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-stitch-surface border border-surface-variant/40 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-stitch-surface border border-surface-variant/40 rounded-2xl max-w-md max-h-[90dvh] overflow-y-auto w-full p-6 space-y-4 shadow-2xl">
             <div className="flex items-center gap-3 text-amber-400">
               <div className="w-10 h-10 rounded-xl bg-amber-500/10 flex items-center justify-center">
                 <Crown size={20} />

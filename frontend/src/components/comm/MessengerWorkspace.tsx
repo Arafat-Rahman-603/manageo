@@ -923,11 +923,11 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
               {!msg.isDeleted && (
                 <div
                   onClick={(ev) => ev.stopPropagation()}
-                  className={`absolute top-1/2 z-20 -translate-y-1/2 items-center gap-0.5 rounded-full border border-outline-variant/60 bg-surface-container-high px-1 py-0.5 text-on-surface shadow-lg ${
+                  className={`absolute -top-10 md:top-1/2 md:-translate-y-1/2 z-20 items-center gap-0.5 rounded-full border border-outline-variant/60 bg-surface-container-high px-1 py-0.5 text-on-surface shadow-lg ${
                     menuVisible
                       ? "flex"
                       : "hidden md:group-hover:flex md:group-focus-within:flex"
-                  } ${isMine ? "-left-2 -translate-x-full" : "-right-2 translate-x-full"}`}
+                  } ${isMine ? "right-0 md:right-auto md:-left-2 md:-translate-x-full" : "left-0 md:left-auto md:-right-2 md:translate-x-full"}`}
                 >
                     <button
                       type="button"
@@ -3566,7 +3566,7 @@ function MessengerWorkspaceInner({
   };
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-stitch-surface">
+    <div className="flex flex-1 min-h-0 w-full overflow-hidden bg-stitch-surface">
       {/* LEFT SIDEBAR: ALL / TEAM / REQUESTS / GROUPS / CALLS */}
       <aside
         className={`flex w-full shrink-0 flex-col border-r border-outline-variant/40 bg-surface-container-low lg:w-80 xl:w-96 ${
@@ -6006,10 +6006,10 @@ function MessengerWorkspaceInner({
                 <span>You don&apos;t have permission to send messages in this group</span>
               </div>
             ) : isRecordingVoice ? (
-              <div className="flex shrink-0 items-center justify-between gap-3 border-t border-outline-variant/40 bg-surface-container-low p-3">
-                <div className="flex items-center gap-2.5 text-xs">
-                  <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-error" />
-                  <span className="font-semibold text-on-surface">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-outline-variant/40 bg-surface-container-low px-3 py-2.5">
+                <div className="flex min-w-0 items-center gap-2.5 text-xs">
+                  <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-error" />
+                  <span className="truncate font-semibold text-on-surface">
                     Recording voice note…
                   </span>
                   <span className="font-mono font-bold text-error tabular-nums">
@@ -6032,7 +6032,7 @@ function MessengerWorkspaceInner({
                     className="inline-flex items-center gap-1.5 rounded-2xl bg-stitch-primary px-4 py-2 text-xs font-semibold text-on-primary hover:opacity-90"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    <span>Send Voice Note</span>
+                    <span>Send <span className="hidden sm:inline">Voice Note</span></span>
                   </button>
                 </div>
               </div>
@@ -6473,7 +6473,7 @@ function MessengerWorkspaceInner({
                     value={editGroupName}
                     onChange={(e) => setEditGroupName(e.target.value)}
                     placeholder="Group name"
-                    className="flex-1 rounded-xl border border-outline-variant/60 bg-surface-container-low px-3 py-2 text-sm text-on-surface focus:border-stitch-primary focus:outline-none"
+                    className="min-w-0 flex-1 rounded-xl border border-outline-variant/60 bg-surface-container-low px-3 py-2 text-sm text-on-surface focus:border-stitch-primary focus:outline-none"
                   />
                   <button
                     type="button"
@@ -7208,7 +7208,7 @@ function MessengerWorkspaceInner({
           </div>
 
           <div>
-            <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
                 Incoming Call Ringtone
               </p>
@@ -7846,7 +7846,7 @@ function MessengerWorkspaceInner({
 
               {/* Custom Wallpaper Photo */}
               <div className="space-y-3 rounded-2xl border border-outline-variant/40 bg-surface-container p-3 text-xs">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <p className="font-semibold text-on-surface">
                       Custom Background Photo
@@ -8150,7 +8150,7 @@ function MessengerWorkspaceInner({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <button
                   type="button"
                   disabled={savingTheme || uploadingThemeBg}

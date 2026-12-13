@@ -297,7 +297,7 @@ export default function RegisterPage() {
                 className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold transition-all ${
                   step === "otp"
                     ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                    : "bg-stitch-primary text-black font-extrabold shadow-[0_0_10px_rgba(125,211,252,0.4)]"
+                    : "bg-stitch-primary text-on-primary font-extrabold shadow-[0_0_10px_rgba(125,211,252,0.4)]"
                 }`}
               >
                 {step === "otp" ? "✓" : "1"}
@@ -321,7 +321,7 @@ export default function RegisterPage() {
               <div
                 className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold transition-all ${
                   step === "otp"
-                    ? "bg-stitch-primary text-black font-extrabold shadow-[0_0_10px_rgba(125,211,252,0.4)] scale-105"
+                    ? "bg-stitch-primary text-on-primary font-extrabold shadow-[0_0_10px_rgba(125,211,252,0.4)] scale-105"
                     : "bg-white/5 text-slate-500 border border-white/10"
                 }`}
               >

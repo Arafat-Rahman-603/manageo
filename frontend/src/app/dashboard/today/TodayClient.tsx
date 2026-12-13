@@ -299,7 +299,7 @@ function TaskCard({ task, onToggle, onDelete }: { task: any; onToggle: (id: stri
         <button
           onClick={handleDelete}
           aria-label="Delete task"
-          className="w-6 h-6 flex items-center justify-center text-on-surface-variant hover:text-error hover:bg-error/10 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+          className="w-6 h-6 flex items-center justify-center text-on-surface-variant hover:text-error hover:bg-error/10 rounded-lg transition-colors opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
         >
           <Trash2 className="w-[12px] h-[12px]" />
         </button>

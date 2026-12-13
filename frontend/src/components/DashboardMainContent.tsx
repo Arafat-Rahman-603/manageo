@@ -10,7 +10,7 @@ export function DashboardMainContent({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const isMessagesRoute = Boolean(pathname?.startsWith("/dashboard/messages"));
+  const isMessagesRoute = pathname === "/dashboard/messages";
 
   const safeSidePadding = {
     paddingLeft: "var(--safe-area-left, env(safe-area-inset-left, 0px))",
@@ -33,7 +33,7 @@ export function DashboardMainContent({
         />
         <div
           key={pathname}
-          className="flex-1 min-h-0 w-full overflow-hidden animate-manageo-page-enter"
+          className="flex flex-1 min-h-0 flex-col w-full overflow-hidden animate-manageo-page-enter"
         >
           <SectionSecurityGuard>{children}</SectionSecurityGuard>
         </div>

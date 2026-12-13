@@ -214,7 +214,7 @@ export default function SectionSecuritySettings({ customSections = [] }: { custo
       {/* Header Banner */}
       <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-surface-container-low/70 backdrop-blur-2xl p-5 sm:p-6 border border-surface-container-high shadow-xl">
         <div className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-stitch-primary/10 blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
           <div className="flex items-start gap-3.5 sm:gap-4 min-w-0 flex-1">
             <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-stitch-primary/20 to-stitch-primary/5 flex items-center justify-center text-stitch-primary border border-stitch-primary/30 shadow-lg shadow-stitch-primary/10 shrink-0 mt-0.5">
               <Shield className="w-6 h-6 shrink-0" />
@@ -251,7 +251,7 @@ export default function SectionSecuritySettings({ customSections = [] }: { custo
           </div>
 
           {/* Action Buttons (Stacked Vertically) */}
-          <div className="flex flex-col gap-2.5 w-full md:w-56 shrink-0">
+          <div className="flex flex-col gap-2.5 w-full lg:w-56 shrink-0">
             {!isInitialized ? (
               <button
                 type="button"

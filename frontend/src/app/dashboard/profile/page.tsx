@@ -903,7 +903,7 @@ export default function ProfilePage() {
               <p className="text-sm font-semibold text-on-surface">Change Password</p>
               <p className="text-xs text-on-surface-variant">Update your account password</p>
             </div>
-            <Edit3 className="w-4 h-4 text-on-surface-variant opacity-0 group-hover:opacity-100 transition-opacity" />
+            <Edit3 className="w-4 h-4 text-on-surface-variant opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity" />
           </button>
         ) : (
           <form onSubmit={handleChangePassword} className="space-y-3" method="POST">
@@ -1376,12 +1376,12 @@ export default function ProfilePage() {
       {/* Upgrade Modal */}
       <AnimatePresence>
         {showUpgradeModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
             <motion.div 
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-surface-container-high border border-surface-variant rounded-2xl p-6 w-full max-w-md shadow-2xl relative z-50 overflow-hidden"
+              className="bg-surface-container-high border border-surface-variant rounded-2xl p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-2xl relative z-[75]"
             >
               <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-primary/50 to-primary"></div>
               

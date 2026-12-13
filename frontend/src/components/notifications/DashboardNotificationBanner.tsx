@@ -162,7 +162,7 @@ export function DashboardNotificationBanner() {
         {/* Modal for detailed iOS installation steps */}
         {showIOSModal && (
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-200"
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-[100] animate-in fade-in duration-200"
             onClick={() => setShowIOSModal(false)}
           >
             <div
@@ -314,11 +314,11 @@ export function DashboardNotificationBanner() {
         {/* Modal for Unblocking Notifications */}
         {showDeniedModal && (
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-200"
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-[100] animate-in fade-in duration-200"
             onClick={() => setShowDeniedModal(false)}
           >
             <div
-              className="bg-surface-container border border-surface-container-high rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4"
+              className="bg-surface-container border border-surface-container-high rounded-2xl p-6 max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-2xl space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between pb-3 border-b border-surface-container-high">

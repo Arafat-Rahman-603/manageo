@@ -340,7 +340,7 @@ export default function AppLockAndBiometricSettings() {
     <div className="space-y-6">
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed top-6 right-6 z-50 animate-in fade-in slide-in-from-top-3">
+        <div className="fixed top-[calc(4.25rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] md:top-6 right-4 sm:right-6 z-[70] animate-in fade-in slide-in-from-top-3">
           <div
             className={`px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs font-semibold border ${
               toast.type === "success"

@@ -273,7 +273,7 @@ export default function SupportClient({
           </div>
           <Link
             href="/dashboard/support/agent"
-            className="px-4 py-2 rounded-xl bg-cyan-500 text-black text-xs font-bold shadow-[0_0_15px_rgba(6,182,212,0.3)] hover:shadow-[0_0_20px_rgba(6,182,212,0.5)] transition-all flex items-center gap-2 whitespace-nowrap self-start sm:self-auto"
+            className="px-4 py-2 rounded-xl bg-stitch-primary text-on-primary text-xs font-bold shadow-[0_0_15px_rgba(6,182,212,0.3)] hover:shadow-[0_0_20px_rgba(6,182,212,0.5)] transition-all flex items-center gap-2 whitespace-nowrap self-start sm:self-auto"
           >
             <span>Open Support Agent Desk</span>
             <ArrowRight className="w-4 h-4" />
@@ -625,7 +625,7 @@ export default function SupportClient({
 
       {/* MODAL: Open New Ticket */}
       {isNewTicketOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md">
           <div className="w-full max-w-lg max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain rounded-2xl sm:rounded-3xl bg-surface border border-outline-variant/60 shadow-2xl p-4 sm:p-6 space-y-4 sm:space-y-5">
             <div className="flex items-start sm:items-center justify-between gap-3 pb-3 border-b border-outline-variant/40">
               <div className="min-w-0">

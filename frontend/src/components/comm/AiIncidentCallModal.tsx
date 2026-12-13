@@ -186,7 +186,7 @@ export function AiIncidentCallModal() {
         e.preventDefault();
         handleDismiss();
       }}
-      className="m-auto w-[min(94vw,480px)] rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-md overscroll-contain"
+      className="m-auto max-h-[90dvh] w-[min(94vw,480px)] overflow-y-auto rounded-3xl border border-outline-variant/60 bg-surface-container-high p-0 text-on-surface shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-md overscroll-contain"
     >
       <div className="relative p-6">
         <button

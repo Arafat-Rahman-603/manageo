@@ -737,7 +737,7 @@ export default function DocumentsClient({
 
       {/* ─── Upload Modal ─── */}
       {isUploadOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-4 md:p-6 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">
           <div className="relative w-full max-w-lg rounded-2xl bg-stitch-surface border border-outline-variant/60 shadow-2xl flex flex-col max-h-[calc(100dvh-2rem)] sm:max-h-[min(88dvh,750px)] my-auto overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-outline-variant/40 bg-stitch-surface/95 backdrop-blur-sm z-10 shrink-0">
               <div className="flex items-center gap-2">
@@ -924,7 +924,7 @@ export default function DocumentsClient({
 
       {/* ─── Edit Details Modal ─── */}
       {editingDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-4 md:p-6 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">
           <div className="relative w-full max-w-lg rounded-2xl bg-stitch-surface border border-outline-variant/60 shadow-2xl flex flex-col max-h-[calc(100dvh-2rem)] sm:max-h-[min(88dvh,750px)] my-auto overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-outline-variant/40 bg-stitch-surface/95 backdrop-blur-sm z-10 shrink-0">
               <div className="flex items-center gap-2">
@@ -1040,7 +1040,7 @@ export default function DocumentsClient({
 
       {/* ─── Delete Confirmation Modal ─── */}
       {deletingDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">
           <div className="relative w-full max-w-md rounded-2xl bg-stitch-surface border border-outline-variant/60 shadow-2xl p-6 text-center my-auto max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <div className="w-12 h-12 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto mb-4">
               <Trash2 className="w-6 h-6" />

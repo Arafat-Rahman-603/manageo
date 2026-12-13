@@ -70,7 +70,7 @@ export function ReminderToastLayer() {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed right-3 top-3 z-[55] flex w-[min(92vw,360px)] flex-col gap-2 sm:right-5 sm:top-5"
+      className="pointer-events-none fixed left-3 right-3 top-[calc(4rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] md:top-4 md:left-[17.5rem] md:right-auto z-[55] flex w-auto md:w-[360px] flex-col gap-2"
     >
       {toasts.map((toast) => {
         const isMissedCall = toast.type === "MISSED_CALL";

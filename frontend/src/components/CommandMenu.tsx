@@ -17,6 +17,8 @@ export function CommandMenu({ userModules = {} }: { userModules?: Record<string,
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         setOpen((open) => !open);
+      } else if (e.key === "Escape") {
+        setOpen(false);
       }
     };
     document.addEventListener("keydown", down);
@@ -99,8 +101,14 @@ export function CommandMenu({ userModules = {} }: { userModules?: Record<string,
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-32 sm:pt-48 bg-background/50 backdrop-blur-sm p-4">
-      <div className="w-full max-w-lg rounded-xl bg-elevated shadow-2xl ring-1 ring-border overflow-hidden transform transition-all">
+    <div
+      className="fixed inset-0 z-[80] flex items-start justify-center pt-16 sm:pt-32 bg-background/50 backdrop-blur-sm p-4"
+      onClick={() => setOpen(false)}
+    >
+      <div
+        className="w-full max-w-lg max-h-[calc(100dvh-2rem)] rounded-xl bg-elevated shadow-2xl ring-1 ring-border overflow-hidden flex flex-col transform transition-all"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center border-b border-border px-4 py-3 gap-3">
           <Search className="h-5 w-5 text-muted-foreground" />
           <input

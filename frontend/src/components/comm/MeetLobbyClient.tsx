@@ -233,7 +233,7 @@ export function MeetLobbyClient({
             <select
               value={selectedAudioId}
               onChange={(e) => setSelectedAudioId(e.target.value)}
-              className="rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-2 text-xs text-on-surface"
+              className="w-full min-w-0 rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-2 text-xs text-on-surface"
               aria-label="Select microphone"
             >
               <option value="">Default Microphone</option>
@@ -247,7 +247,7 @@ export function MeetLobbyClient({
             <select
               value={selectedVideoId}
               onChange={(e) => setSelectedVideoId(e.target.value)}
-              className="rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-2 text-xs text-on-surface"
+              className="w-full min-w-0 rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-2 text-xs text-on-surface"
               aria-label="Select camera"
             >
               <option value="">Default Camera</option>

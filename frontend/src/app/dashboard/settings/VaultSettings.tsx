@@ -254,8 +254,8 @@ export default function VaultSettings({ vaultSettings }: { vaultSettings?: Vault
 
       {/* Password Confirmation Modal for Saving Vault Settings */}
       {showSaveConfirmModal && (
-        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4 overflow-hidden">
-          <div className="w-full sm:max-w-sm max-w-full bg-surface border-t sm:border border-surface-variant rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 sm:p-6 relative pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6">
+        <div className="fixed inset-0 z-[75] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4 overflow-hidden">
+          <div className="w-full sm:max-w-sm max-w-full max-h-[90dvh] overflow-y-auto bg-surface border-t sm:border border-surface-variant rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 sm:p-6 relative pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6">
             <button
               type="button"
               onClick={() => {
@@ -366,7 +366,7 @@ export default function VaultSettings({ vaultSettings }: { vaultSettings?: Vault
                 {resetMessage && <div className="text-xs text-error bg-error/10 p-2 rounded-lg">{resetMessage}</div>}
                 <div className="flex gap-3">
                   <button type="button" onClick={() => setIsResetting(false)} className="px-4 py-2 text-sm text-on-surface-variant hover:bg-surface-variant/20 rounded-xl font-semibold">Cancel</button>
-                  <button type="submit" disabled={loading} className="px-4 py-2 bg-warning text-warning-on font-bold rounded-xl text-sm hover:opacity-90 disabled:opacity-50 text-black">
+                  <button type="submit" disabled={loading} className="px-4 py-2 bg-amber-400 text-slate-950 font-bold rounded-xl text-sm hover:opacity-90 disabled:opacity-50">
                     {loading ? "Sending Code..." : "Send OTP"}
                   </button>
                 </div>
@@ -374,7 +374,7 @@ export default function VaultSettings({ vaultSettings }: { vaultSettings?: Vault
             ) : (
               <form onSubmit={handleResetSubmit} className="space-y-4" method="POST">
                 {resetMessage && <div className="text-xs text-on-surface bg-surface-container p-2.5 rounded-lg border border-surface-variant/40">{resetMessage}</div>}
-                <div className="p-2.5 rounded-xl bg-stitch-primary/10 border border-stitch-primary/20 text-[11px] text-slate-300">
+                <div className="p-2.5 rounded-xl bg-stitch-primary/10 border border-stitch-primary/20 text-[11px] text-on-surface-variant">
                   📬 Code sent! If not in your inbox, <strong>please check your Spam/Junk folder</strong>.
                 </div>
                 <div>
@@ -401,7 +401,7 @@ export default function VaultSettings({ vaultSettings }: { vaultSettings?: Vault
                 </div>
                 <div className="flex gap-3 pt-2">
                   <button type="button" onClick={() => { setIsResetting(false); setResetStep(1); }} className="px-4 py-2 text-sm text-on-surface-variant hover:bg-surface-variant/20 rounded-xl font-semibold">Cancel</button>
-                  <button type="submit" disabled={loading} className="px-4 py-2 bg-warning text-warning-on font-bold rounded-xl text-sm hover:opacity-90 disabled:opacity-50 text-black">
+                  <button type="submit" disabled={loading} className="px-4 py-2 bg-amber-400 text-slate-950 font-bold rounded-xl text-sm hover:opacity-90 disabled:opacity-50">
                     {loading ? "Resetting..." : "Reset Password"}
                   </button>
                 </div>

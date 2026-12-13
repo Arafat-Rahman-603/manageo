@@ -315,8 +315,8 @@ export default function CustomSectionClient({ section, fields, initialRecords, i
 
       {/* Edit Section Modal */}
       {showEditSectionModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm overflow-hidden">
-          <div className="bg-surface rounded-t-3xl sm:rounded-2xl w-full sm:max-w-2xl shadow-2xl border-t sm:border border-surface-variant overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[88vh] animate-in slide-in-from-bottom sm:zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[75] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm overflow-hidden">
+          <div className="bg-surface rounded-t-3xl sm:rounded-2xl w-full sm:max-w-2xl shadow-2xl border-t sm:border border-surface-variant overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[88dvh] animate-in slide-in-from-bottom sm:zoom-in-95 duration-200">
             <div className="p-4 sm:p-5 border-b border-surface-variant/50 flex justify-between items-center bg-surface-container/30 shrink-0">
               <h3 className="text-base sm:text-lg font-bold text-on-surface tracking-tight">Edit Section Settings</h3>
               <button 
@@ -331,7 +331,7 @@ export default function CustomSectionClient({ section, fields, initialRecords, i
             
             <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-5 pb-24 sm:pb-6 overscroll-contain touch-pan-y [webkit-overflow-scrolling:touch]">
               {sectionError && (
-                <div className="p-3 text-sm text-danger-foreground bg-danger/20 rounded-xl">
+                <div className="p-3 text-sm text-error bg-error/15 rounded-xl">
                   {sectionError}
                 </div>
               )}
@@ -470,7 +470,7 @@ export default function CustomSectionClient({ section, fields, initialRecords, i
       {showAddForm && fields.length > 0 && (
         <div className="rounded-2xl bg-surface-container/70 backdrop-blur-xl p-4 shadow-lg border border-primary/20">
           <h3 className="text-sm font-semibold text-on-surface mb-3">{editingRecordId ? "Edit Record" : "New Record"}</h3>
-          {error && <div className="mb-3 p-2 text-xs text-danger-foreground bg-danger/20 rounded-lg">{error}</div>}
+          {error && <div className="mb-3 p-2 text-xs text-error bg-error/15 rounded-lg">{error}</div>}
           <form onSubmit={handleCreate} className="flex flex-col gap-3">
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-on-surface-variant">
@@ -566,7 +566,7 @@ export default function CustomSectionClient({ section, fields, initialRecords, i
               <label className="text-xs font-medium text-on-surface-variant flex items-center gap-1.5">
                 Optional Reminder
               </label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="date"
                   value={reminderDate}

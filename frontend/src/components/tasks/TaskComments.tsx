@@ -210,7 +210,7 @@ export default function TaskComments({ taskId, currentUserId }: TaskCommentsProp
                         <button
                           onClick={() => handleDelete(comment._id)}
                           disabled={deletingId === comment._id}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 text-on-surface-variant hover:text-error transition-all"
+                          className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-0.5 text-on-surface-variant hover:text-error transition-all"
                           title="Delete comment"
                         >
                           {deletingId === comment._id ? (
@@ -312,7 +312,7 @@ export default function TaskComments({ taskId, currentUserId }: TaskCommentsProp
           <button
             type="submit"
             disabled={!content.trim() || submitting}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-stitch-primary text-black font-semibold text-xs hover:bg-stitch-primary/90 disabled:opacity-50 transition-all shadow-sm"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-stitch-primary text-on-primary font-semibold text-xs hover:bg-stitch-primary/90 disabled:opacity-50 transition-all shadow-sm"
           >
             {submitting ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />

@@ -119,7 +119,7 @@ export default function DashboardBlockEngine({
               )}
             >
               {isEditing && (
-                <div className="absolute -top-3 -right-3 z-20 flex bg-surface-container-high rounded-lg shadow-md border border-surface-variant overflow-hidden">
+                <div className="absolute -top-3 right-0 sm:-right-3 z-20 flex bg-surface-container-high rounded-lg shadow-md border border-surface-variant overflow-hidden">
                   <button onClick={() => moveBlock(index, "up")} disabled={index === 0} className="p-1.5 text-on-surface-variant hover:bg-surface-variant disabled:opacity-30"><ArrowUp className="w-3.5 h-3.5" /></button>
                   <button onClick={() => moveBlock(index, "down")} disabled={index === blocks.length - 1} className="p-1.5 text-on-surface-variant hover:bg-surface-variant disabled:opacity-30"><ArrowDown className="w-3.5 h-3.5" /></button>
                   <button onClick={() => handleRemoveBlock(block._id)} className="p-1.5 text-error hover:bg-error/20"><Trash2 className="w-3.5 h-3.5" /></button>

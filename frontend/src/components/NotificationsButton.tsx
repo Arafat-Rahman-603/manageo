@@ -80,12 +80,9 @@ export function NotificationsButton({ align = "right" }: { align?: "left" | "rig
       {open && (
         <div
           className={cn(
-            "fixed md:absolute left-4 right-4 md:left-auto md:w-80 md:max-w-[calc(100vw-32px)] bg-stitch-surface border border-surface-variant/30 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.2)] z-50 overflow-hidden flex flex-col max-h-[400px]",
-            align === "right" ? "md:right-0 md:top-12" : "md:left-0 md:top-12"
+            "fixed md:absolute top-[calc(4rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] left-4 right-4 md:left-auto md:w-80 md:max-w-[calc(100vw-32px)] bg-stitch-surface border border-surface-variant/30 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.2)] z-50 overflow-hidden flex flex-col max-h-[400px]",
+            align === "right" ? "md:right-0 md:top-12" : "md:left-0 md:right-auto md:top-12"
           )}
-          style={{
-            top: "calc(3.5rem + var(--safe-area-top, env(safe-area-inset-top, 0px)) + 0.5rem)",
-          }}
         >
           <div className="flex items-center justify-between px-4 py-3 border-b border-surface-variant/30 bg-surface-container-low/50 backdrop-blur">
             <h3 className="font-bold text-on-surface">Notifications</h3>
@@ -156,7 +153,7 @@ export function NotificationsButton({ align = "right" }: { align?: "left" | "rig
                       </div>
                     </div>
                     {/* Actions */}
-                    <div className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col gap-2">
+                    <div className="absolute right-2 top-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex flex-col gap-2">
                       <button
                         onClick={(e) => {
                           e.stopPropagation();

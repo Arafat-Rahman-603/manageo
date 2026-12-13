@@ -58,9 +58,9 @@ export default function SettingsClient({
   const { t } = useLanguage();
 
   return (
-    <div className="w-full min-h-full max-w-5xl mx-auto space-y-6 pb-10 flex flex-col md:flex-row gap-8">
+    <div className="w-full min-h-full max-w-5xl mx-auto space-y-6 pb-10 flex flex-col lg:flex-row gap-6 lg:gap-8">
       {/* Settings Sidebar */}
-      <div className="w-full md:w-64 lg:w-72 shrink-0 space-y-1">
+      <div className="w-full lg:w-64 xl:w-72 shrink-0 space-y-1">
         <div className="mb-6 px-3">
           <span className="text-xs font-semibold tracking-wider uppercase text-stitch-primary">{t("settings")}</span>
           <h2 className="text-2xl font-bold tracking-tight text-on-surface mt-1">{t("control_center")}</h2>

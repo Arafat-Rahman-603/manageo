@@ -1085,8 +1085,8 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
       ))}
       {/* HEADER BAR: Direct Personal Call vs Professional Meeting Studio */}
       {!isProfessionalMode ? (
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-outline-variant/40 bg-surface-container-low/90 px-4 py-3 backdrop-blur-md">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="flex shrink-0 items-center justify-between gap-2 sm:gap-3 border-b border-outline-variant/40 bg-surface-container-low/90 px-3 sm:px-4 pt-[calc(0.75rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] pb-3 backdrop-blur-md">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary-container/60 px-3 py-1 text-xs font-semibold text-on-primary-container">
               {activeCall.mode === "video" ? (
                 <Video className="h-3.5 w-3.5" />
@@ -1094,7 +1094,7 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
                 <Phone className="h-3.5 w-3.5" />
               )}
               <span>
-                {activeCall.mode === "video" ? "Direct Video Call" : "Direct Audio Call"}
+                <span className="hidden sm:inline">{activeCall.mode === "video" ? "Direct Video Call" : "Direct Audio Call"}</span>
               </span>
             </span>
 
@@ -1134,7 +1134,7 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
           </div>
         </header>
       ) : (
-        <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-outline-variant/40 bg-surface-container-low/95 px-4 py-2.5 backdrop-blur-md">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-outline-variant/40 bg-surface-container-low/95 px-4 pt-[calc(0.625rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] pb-2.5 backdrop-blur-md">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-stitch-primary px-2.5 py-1 text-[11px] font-bold tracking-wider text-on-primary shadow-xs">
               <Briefcase className="h-3.5 w-3.5" />
@@ -1391,7 +1391,7 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
 
       {/* Share & Invite Popover Sheet */}
       {showShareSheet && (
-        <div className="absolute right-4 top-16 z-40 w-[min(92vw,380px)] rounded-3xl border border-outline-variant/60 bg-surface-container-high p-4 shadow-2xl">
+        <div className="absolute right-4 top-28 sm:top-16 z-40 max-h-[calc(100dvh-6rem)] overflow-y-auto w-[min(92vw,380px)] rounded-3xl border border-outline-variant/60 bg-surface-container-high p-4 shadow-2xl">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-wider text-on-surface">
               Share Meeting Invite
@@ -1540,7 +1540,7 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
       {/* Main Content Area + Side Drawer */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* Call Stage */}
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto p-3 md:p-5">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-3 md:p-5">
           {reactions.length > 0 && (
             <div className="pointer-events-none absolute bottom-6 left-6 z-20 flex flex-wrap gap-2">
               {reactions.map((r) => (
@@ -1776,7 +1776,7 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
 
         {/* Right Side Drawer: Participants, Meeting Notes & Agenda, or In-Call Chat */}
         {isProfessionalMode && drawerTab !== "closed" && (
-          <aside className="flex w-full shrink-0 flex-col border-l border-outline-variant/40 bg-surface-container-low sm:w-80 lg:w-96">
+          <aside className="absolute inset-0 z-30 flex w-full shrink-0 flex-col border-l border-outline-variant/40 bg-surface-container-low sm:static sm:inset-auto sm:w-80 lg:w-96">
             <div className="flex items-center justify-between border-b border-outline-variant/40 px-4 py-3">
               <div className="flex items-center gap-1 rounded-xl bg-surface-container p-1">
                 <button
@@ -2011,10 +2011,10 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
       </div>
 
       {/* Bottom Floating Pill Controls Dock */}
-      <footer className="relative flex shrink-0 justify-center px-3 pb-4 pt-2">
+      <footer className="relative flex shrink-0 justify-center px-3 pb-[calc(1rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] pt-2">
         {/* Speaker & Audio Output Popover */}
         {showSpeakerMenu && (
-          <div className="absolute bottom-24 left-1/2 z-40 max-h-[70dvh] w-[min(92vw,340px)] -translate-x-1/2 overflow-y-auto rounded-2xl border border-outline-variant/60 bg-surface-container-high p-4 shadow-2xl">
+          <div className="absolute bottom-full mb-2 left-1/2 z-40 max-h-[70dvh] w-[min(92vw,340px)] -translate-x-1/2 overflow-y-auto rounded-2xl border border-outline-variant/60 bg-surface-container-high p-4 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Volume2 className="h-4 w-4 text-stitch-primary" />
@@ -2172,7 +2172,7 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
 
         {/* Device Settings Popover */}
         {showDeviceMenu && (
-          <div className="absolute bottom-24 left-1/2 z-40 w-[min(92vw,320px)] -translate-x-1/2 rounded-2xl border border-outline-variant/60 bg-surface-container-high p-4 shadow-2xl">
+          <div className="absolute bottom-full mb-2 left-1/2 z-40 max-h-[70dvh] overflow-y-auto w-[min(92vw,320px)] -translate-x-1/2 rounded-2xl border border-outline-variant/60 bg-surface-container-high p-4 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-semibold text-on-surface">Audio & Video Devices</span>
               <button
@@ -2245,7 +2245,7 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
 
         {/* Reaction Picker Popover */}
         {showEmojiPicker && (
-          <div className="absolute bottom-24 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-outline-variant/60 bg-surface-container-high px-3 py-1.5 shadow-2xl">
+          <div className="absolute bottom-full mb-2 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-outline-variant/60 bg-surface-container-high px-3 py-1.5 shadow-2xl">
             {CALL_REACTIONS.map((emoji) => (
               <button
                 key={emoji}

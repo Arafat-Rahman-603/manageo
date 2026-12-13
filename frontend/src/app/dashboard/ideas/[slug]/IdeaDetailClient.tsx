@@ -206,7 +206,7 @@ export default function IdeaDetailClient({
             </span>
           )}
           {isEditing ? (
-            <button onClick={handleSave} disabled={isSaving} className="flex items-center gap-2 px-4 py-2 bg-stitch-primary text-black rounded-lg font-medium hover:bg-primary-fixed-dim transition-colors">
+            <button onClick={handleSave} disabled={isSaving} className="flex items-center gap-2 px-4 py-2 bg-stitch-primary text-on-primary rounded-lg font-medium hover:bg-primary-fixed-dim transition-colors">
               <Save className="w-4 h-4" /> {isSaving ? "Saving..." : "Save"}
             </button>
           ) : (
@@ -258,7 +258,7 @@ export default function IdeaDetailClient({
         </div>
 
         {/* Metadata Grid */}
-        <div className="grid grid-cols-2 gap-4 p-4 bg-surface-container-low rounded-2xl border border-surface-variant/50">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-surface-container-low rounded-2xl border border-surface-variant/50">
           <div>
             <p className="text-xs text-on-surface-variant uppercase tracking-wider mb-1">Status</p>
             {isEditing ? (

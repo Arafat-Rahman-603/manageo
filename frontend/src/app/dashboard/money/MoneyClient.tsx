@@ -791,7 +791,7 @@ export default function MoneyClient({
       </div>
 
       {/* ───────── Sticky tablist ───────── */}
-      <div className="sticky top-0 z-20 -mx-1 px-1 py-1.5 bg-stitch-background/80 backdrop-blur-xl">
+      <div className="sticky top-[calc(3.5rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] md:top-0 z-20 -mx-1 px-1 py-1.5 bg-stitch-background/85 backdrop-blur-xl">
         <div
           role="tablist"
           aria-label="Money and Investments views"
@@ -1147,33 +1147,33 @@ export default function MoneyClient({
                       )}
 
                       {activityHoldingId === inv._id && (
-                        <form onSubmit={(e) => handleRecordHoldingActivity(e, inv._id)} className="grid grid-cols-2 gap-2 pt-3 border-t border-surface-container-high">
-                          <div className="flex flex-col gap-1">
+                        <form onSubmit={(e) => handleRecordHoldingActivity(e, inv._id)} className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-surface-container-high">
+                          <div className="flex flex-col gap-1 min-w-0">
                             <label htmlFor={`act-type-${inv._id}`} className="text-[10px] text-on-surface-variant">Action</label>
-                            <select id={`act-type-${inv._id}`} value={activityType} onChange={(e) => setActivityType(e.target.value as typeof activityType)} className="h-10 px-2 rounded-lg bg-surface-container-high text-on-surface text-xs">
+                            <select id={`act-type-${inv._id}`} value={activityType} onChange={(e) => setActivityType(e.target.value as typeof activityType)} className="h-10 w-full min-w-0 px-2 rounded-lg bg-surface-container-high text-on-surface text-xs">
                               <option value="BUY">Buy more</option>
                               <option value="SELL">Sell units</option>
                               <option value="DIVIDEND">Dividend / profit</option>
                               <option value="FEE">Fee</option>
                             </select>
                           </div>
-                          <div className="flex flex-col gap-1">
+                          <div className="flex flex-col gap-1 min-w-0">
                             <label htmlFor={`act-qty-${inv._id}`} className="text-[10px] text-on-surface-variant">
                               {activityType === "DIVIDEND" || activityType === "FEE" ? "Multiplier" : "Quantity"}
                             </label>
-                            <input id={`act-qty-${inv._id}`} type="number" step="any" min="0.0001" inputMode="decimal" value={activityQty} onChange={(e) => setActivityQty(e.target.value)} className="h-10 px-2 rounded-lg bg-surface-container-high text-on-surface text-xs" />
+                            <input id={`act-qty-${inv._id}`} type="number" step="any" min="0.0001" inputMode="decimal" value={activityQty} onChange={(e) => setActivityQty(e.target.value)} className="h-10 w-full min-w-0 px-2 rounded-lg bg-surface-container-high text-on-surface text-xs" />
                           </div>
-                          <div className="flex flex-col gap-1">
+                          <div className="flex flex-col gap-1 min-w-0">
                             <label htmlFor={`act-price-${inv._id}`} className="text-[10px] text-on-surface-variant">
                               {activityType === "DIVIDEND" ? "Dividend amount" : activityType === "FEE" ? "Fee amount" : "Unit price"}
                             </label>
-                            <input id={`act-price-${inv._id}`} type="number" step="any" min="0" required inputMode="decimal" value={activityPrice} onChange={(e) => setActivityPrice(e.target.value)} className="h-10 px-2 rounded-lg bg-surface-container-high text-on-surface text-xs" />
+                            <input id={`act-price-${inv._id}`} type="number" step="any" min="0" required inputMode="decimal" value={activityPrice} onChange={(e) => setActivityPrice(e.target.value)} className="h-10 w-full min-w-0 px-2 rounded-lg bg-surface-container-high text-on-surface text-xs" />
                           </div>
-                          <div className="flex flex-col gap-1">
+                          <div className="flex flex-col gap-1 min-w-0">
                             <label htmlFor={`act-note-${inv._id}`} className="text-[10px] text-on-surface-variant">Note</label>
-                            <input id={`act-note-${inv._id}`} type="text" value={activityNotes} onChange={(e) => setActivityNotes(e.target.value)} placeholder="Optional" className="h-10 px-2 rounded-lg bg-surface-container-high text-on-surface text-xs" />
+                            <input id={`act-note-${inv._id}`} type="text" value={activityNotes} onChange={(e) => setActivityNotes(e.target.value)} placeholder="Optional" className="h-10 w-full min-w-0 px-2 rounded-lg bg-surface-container-high text-on-surface text-xs" />
                           </div>
-                          <div className="col-span-2 flex justify-end gap-2">
+                          <div className="sm:col-span-2 flex justify-end gap-2">
                             <button type="button" onClick={() => setActivityHoldingId(null)} className="h-10 px-3 rounded-lg text-xs text-on-surface-variant">
                               Cancel
                             </button>

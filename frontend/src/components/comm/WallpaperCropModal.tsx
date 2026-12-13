@@ -185,8 +185,10 @@ export function WallpaperCropModal({
               onPointerCancel={handlePointerUp}
               style={{
                 aspectRatio: `${previewGeometry.outW} / ${previewGeometry.outH}`,
+                width: previewGeometry.outW >= previewGeometry.outH ? "100%" : "auto",
+                height: previewGeometry.outW >= previewGeometry.outH ? "auto" : "min(42dvh, 340px)",
               }}
-              className="relative w-full max-h-[42dvh] cursor-grab touch-none overflow-hidden rounded-2xl border border-outline-variant/60 bg-black select-none active:cursor-grabbing"
+              className="relative max-w-full max-h-[42dvh] cursor-grab touch-none overflow-hidden rounded-2xl border border-outline-variant/60 bg-black select-none active:cursor-grabbing"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img

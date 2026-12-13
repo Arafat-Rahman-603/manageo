@@ -470,7 +470,7 @@ export function RichNoteEditor({
               onClick={() => setActiveTab("write")}
               className={`flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-all ${
                 activeTab === "write"
-                  ? "bg-stitch-primary text-black font-semibold shadow-sm"
+                  ? "bg-stitch-primary text-on-primary font-semibold shadow-sm"
                   : "text-on-surface-variant hover:text-on-surface"
               }`}
               title="Edit mode"
@@ -483,7 +483,7 @@ export function RichNoteEditor({
               onClick={() => setActiveTab("preview")}
               className={`flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-all ${
                 activeTab === "preview"
-                  ? "bg-stitch-primary text-black font-semibold shadow-sm"
+                  ? "bg-stitch-primary text-on-primary font-semibold shadow-sm"
                   : "text-on-surface-variant hover:text-on-surface"
               }`}
               title="Preview rendered markdown"
@@ -571,7 +571,7 @@ export function RichNoteEditor({
               </button>
               <button
                 type="submit"
-                className="px-3 py-1 bg-stitch-primary text-black font-semibold text-xs rounded-lg hover:opacity-90 transition-colors flex items-center gap-1 shadow-sm"
+                className="px-3 py-1 bg-stitch-primary text-on-primary font-semibold text-xs rounded-lg hover:opacity-90 transition-colors flex items-center gap-1 shadow-sm"
               >
                 <Check className="w-3 h-3" />
                 <span>Insert</span>

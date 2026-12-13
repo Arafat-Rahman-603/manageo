@@ -1025,7 +1025,7 @@ export default function AdminClient({
           </div>
           <div>
             <div className="flex items-center gap-2.5">
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
                 Platform Administration
               </h1>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
@@ -1033,7 +1033,7 @@ export default function AdminClient({
                 Live Operational
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+            <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5">
               Manageo Core System, Infrastructure Diagnostics & Multi-Tenant Oversight
             </p>
           </div>
@@ -1043,7 +1043,7 @@ export default function AdminClient({
           <button
             onClick={refreshData}
             disabled={isPending}
-            className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs font-semibold flex items-center gap-2 transition-all active:scale-95 disabled:opacity-50"
+            className="px-3.5 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-on-surface text-xs font-semibold flex items-center gap-2 transition-all active:scale-95 disabled:opacity-50"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${isPending ? "animate-spin text-stitch-primary" : ""}`}
@@ -1052,7 +1052,7 @@ export default function AdminClient({
           </button>
           <Link
             href="/dashboard"
-            className="px-4 py-2 rounded-xl bg-stitch-primary text-black font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.4)] transition-all active:scale-95"
+            className="px-4 py-2 rounded-xl bg-stitch-primary text-on-primary font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.4)] transition-all active:scale-95"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Return to App</span>
@@ -1137,8 +1137,8 @@ export default function AdminClient({
               onClick={() => setActiveTab(tab.id as Tab)}
               className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
                 isActive
-                  ? "bg-stitch-primary text-black shadow-[0_0_15px_rgba(125,211,252,0.3)]"
-                  : "text-slate-400 hover:text-white hover:bg-white/5"
+                  ? "bg-stitch-primary text-on-primary shadow-[0_0_15px_rgba(125,211,252,0.3)]"
+                  : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -1147,10 +1147,10 @@ export default function AdminClient({
                 <span
                   className={`ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
                     isActive
-                      ? "bg-black/20 text-black"
+                      ? "bg-on-primary/20 text-on-primary"
                       : tab.alertBadge
                       ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
-                      : "bg-white/10 text-slate-300"
+                      : "bg-surface-container-high text-on-surface-variant"
                   }`}
                 >
                   {tab.badge}
@@ -1167,57 +1167,57 @@ export default function AdminClient({
           {/* Key Metric KPI Cards Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider">Total Users</span>
                 <Users className="w-4 h-4 text-stitch-primary" />
               </div>
               <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-extrabold text-white">{m.totalUsers || 0}</span>
+                <span className="text-3xl font-extrabold text-on-surface">{m.totalUsers || 0}</span>
                 <span className="text-xs text-emerald-400 font-medium">
                   {m.verifiedUsers || 0} Verified
                 </span>
               </div>
-              <div className="mt-3 pt-3 border-t border-surface-variant flex items-center justify-between text-[11px] text-slate-400">
+              <div className="mt-3 pt-3 border-t border-surface-variant flex items-center justify-between text-[11px] text-on-surface-variant">
                 <span>Individuals: {m.individualUsers || 0}</span>
                 <span>Team Owners: {m.teamOwners || 0}</span>
               </div>
             </div>
 
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider">Workspaces</span>
                 <Building2 className="w-4 h-4 text-indigo-400" />
               </div>
               <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-extrabold text-white">{m.totalWorkspaces || 0}</span>
+                <span className="text-3xl font-extrabold text-on-surface">{m.totalWorkspaces || 0}</span>
                 <span className="text-xs text-indigo-300 font-medium">
                   {m.teamWorkspaces || 0} Teams
                 </span>
               </div>
-              <div className="mt-3 pt-3 border-t border-surface-variant flex items-center justify-between text-[11px] text-slate-400">
+              <div className="mt-3 pt-3 border-t border-surface-variant flex items-center justify-between text-[11px] text-on-surface-variant">
                 <span>Personal: {m.personalWorkspaces || 0}</span>
                 <span>Tenants: {m.totalWorkspaces || 0}</span>
               </div>
             </div>
 
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider">Pending Upgrades</span>
                 <Crown className="w-4 h-4 text-amber-400" />
               </div>
               <div className="flex items-baseline gap-2">
                 <span
                   className={`text-3xl font-extrabold ${
-                    pendingCount > 0 ? "text-amber-400" : "text-white"
+                    pendingCount > 0 ? "text-amber-400" : "text-on-surface"
                   }`}
                 >
                   {pendingCount}
                 </span>
-                <span className="text-xs text-slate-400 font-medium">
+                <span className="text-xs text-on-surface-variant font-medium">
                   Approved: {m.approvedUpgrades || 0}
                 </span>
               </div>
-              <div className="mt-3 pt-3 border-t border-surface-variant flex items-center justify-between text-[11px] text-slate-400">
+              <div className="mt-3 pt-3 border-t border-surface-variant flex items-center justify-between text-[11px] text-on-surface-variant">
                 <span>Rejected: {m.rejectedUpgrades || 0}</span>
                 <button
                   onClick={() => setActiveTab("upgrades")}
@@ -1229,7 +1229,7 @@ export default function AdminClient({
             </div>
 
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider">System Availability</span>
                 <Server className="w-4 h-4 text-emerald-400" />
               </div>
@@ -1237,9 +1237,9 @@ export default function AdminClient({
                 <span className="text-3xl font-extrabold text-emerald-400">
                   {diag.system?.availability || "99.98%"}
                 </span>
-                <span className="text-xs text-slate-400 font-medium">Uptime: {diag.system?.uptime || "Running"}</span>
+                <span className="text-xs text-on-surface-variant font-medium">Uptime: {diag.system?.uptime || "Running"}</span>
               </div>
-              <div className="mt-3 pt-3 border-t border-surface-variant flex items-center justify-between text-[11px] text-slate-400">
+              <div className="mt-3 pt-3 border-t border-surface-variant flex items-center justify-between text-[11px] text-on-surface-variant">
                 <span>Downtime: 0m</span>
                 <button
                   onClick={() => setActiveTab("system")}
@@ -1255,7 +1255,7 @@ export default function AdminClient({
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Plan Breakdown */}
             <div className="p-6 rounded-2xl bg-surface border border-surface-variant space-y-4">
-              <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+              <h2 className="text-sm font-bold text-on-surface uppercase tracking-wider flex items-center gap-2">
                 <Crown className="w-4 h-4 text-stitch-primary" />
                 <span>Subscription Plan Distribution</span>
               </h2>
@@ -1265,7 +1265,7 @@ export default function AdminClient({
                     name: "Free Tier",
                     count: m.planDistribution?.free || 0,
                     color: "bg-slate-400",
-                    textColor: "text-slate-300",
+                    textColor: "text-on-surface-variant",
                   },
                   {
                     name: "Pro Plan",
@@ -1287,12 +1287,12 @@ export default function AdminClient({
                   return (
                     <div key={plan.name} className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-300 font-medium">{plan.name}</span>
+                        <span className="text-on-surface-variant font-medium">{plan.name}</span>
                         <span className={`font-mono font-bold ${plan.textColor}`}>
                           {plan.count} ({percent}%)
                         </span>
                       </div>
-                      <div className="h-2 w-full rounded-full bg-black/40 overflow-hidden">
+                      <div className="h-2 w-full rounded-full bg-surface-container-high overflow-hidden">
                         <div
                           className={`h-full ${plan.color} rounded-full transition-all duration-500`}
                           style={{ width: `${Math.max(percent, 4)}%` }}
@@ -1306,27 +1306,27 @@ export default function AdminClient({
 
             {/* Platform Content Counts */}
             <div className="p-6 rounded-2xl bg-surface border border-surface-variant space-y-4">
-              <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+              <h2 className="text-sm font-bold text-on-surface uppercase tracking-wider flex items-center gap-2">
                 <Activity className="w-4 h-4 text-stitch-primary" />
                 <span>Platform Content & Records</span>
               </h2>
               <div className="grid grid-cols-3 gap-3 pt-2">
                 <div className="p-3 rounded-xl bg-surface-container-high border border-surface-variant text-center">
-                  <span className="text-xs text-slate-400">Tasks</span>
-                  <p className="text-xl font-extrabold text-white mt-1">{m.totalTasks || 0}</p>
+                  <span className="text-xs text-on-surface-variant">Tasks</span>
+                  <p className="text-xl font-extrabold text-on-surface mt-1">{m.totalTasks || 0}</p>
                 </div>
                 <div className="p-3 rounded-xl bg-surface-container-high border border-surface-variant text-center">
-                  <span className="text-xs text-slate-400">Invoices</span>
-                  <p className="text-xl font-extrabold text-white mt-1">{m.totalInvoices || 0}</p>
+                  <span className="text-xs text-on-surface-variant">Invoices</span>
+                  <p className="text-xl font-extrabold text-on-surface mt-1">{m.totalInvoices || 0}</p>
                 </div>
                 <div className="p-3 rounded-xl bg-surface-container-high border border-surface-variant text-center">
-                  <span className="text-xs text-slate-400">Transactions</span>
-                  <p className="text-xl font-extrabold text-white mt-1">
+                  <span className="text-xs text-on-surface-variant">Transactions</span>
+                  <p className="text-xl font-extrabold text-on-surface mt-1">
                     {transactionsData?.metrics?.transactionCount || m.totalTransactions || 0}
                   </p>
                 </div>
               </div>
-              <div className="p-3.5 rounded-xl bg-white/5 border border-white/5 flex items-center justify-between text-xs text-slate-300">
+              <div className="p-3.5 rounded-xl bg-surface-container border border-outline-variant/40 flex items-center justify-between text-xs text-on-surface-variant">
                 <span>Database Engine: MongoDB Cluster</span>
                 <span className="text-emerald-400 font-medium">{diag.database?.latencyMs || 5}ms latency</span>
               </div>
@@ -1334,7 +1334,7 @@ export default function AdminClient({
 
             {/* Quick Actions Shortcuts */}
             <div className="p-6 rounded-2xl bg-surface border border-surface-variant space-y-4">
-              <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+              <h2 className="text-sm font-bold text-on-surface uppercase tracking-wider flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-stitch-primary" />
                 <span>Admin Quick Actions</span>
               </h2>
@@ -1344,32 +1344,32 @@ export default function AdminClient({
                   className="p-3 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-surface-variant text-left transition-all"
                 >
                   <Users className="w-4 h-4 text-stitch-primary mb-1.5" />
-                  <p className="text-xs font-bold text-white">Manage Users</p>
-                  <p className="text-[10px] text-slate-400">Rosters & messages</p>
+                  <p className="text-xs font-bold text-on-surface">Manage Users</p>
+                  <p className="text-[10px] text-on-surface-variant">Rosters & messages</p>
                 </button>
                 <button
                   onClick={() => setActiveTab("transactions")}
                   className="p-3 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-surface-variant text-left transition-all"
                 >
                   <DollarSign className="w-4 h-4 text-emerald-400 mb-1.5" />
-                  <p className="text-xs font-bold text-white">Transactions</p>
-                  <p className="text-[10px] text-slate-400">Platform billing records</p>
+                  <p className="text-xs font-bold text-on-surface">Transactions</p>
+                  <p className="text-[10px] text-on-surface-variant">Platform billing records</p>
                 </button>
                 <button
                   onClick={() => setActiveTab("plans")}
                   className="p-3 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-surface-variant text-left transition-all"
                 >
                   <Crown className="w-4 h-4 text-amber-400 mb-1.5" />
-                  <p className="text-xs font-bold text-white">Plan Builder</p>
-                  <p className="text-[10px] text-slate-400">Create custom plans</p>
+                  <p className="text-xs font-bold text-on-surface">Plan Builder</p>
+                  <p className="text-[10px] text-on-surface-variant">Create custom plans</p>
                 </button>
                 <button
                   onClick={() => setActiveTab("system")}
                   className="p-3 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-surface-variant text-left transition-all"
                 >
                   <Server className="w-4 h-4 text-purple-400 mb-1.5" />
-                  <p className="text-xs font-bold text-white">Diagnostics</p>
-                  <p className="text-[10px] text-slate-400">RAM, CPU & Uptime</p>
+                  <p className="text-xs font-bold text-on-surface">Diagnostics</p>
+                  <p className="text-[10px] text-on-surface-variant">RAM, CPU & Uptime</p>
                 </button>
               </div>
             </div>
@@ -1379,8 +1379,8 @@ export default function AdminClient({
           <div className="bg-surface rounded-2xl border border-surface-variant overflow-hidden">
             <div className="px-6 py-4 border-b border-surface-variant flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-white">Recent User Registrations</h3>
-                <p className="text-xs text-slate-400">Newest accounts created on the platform</p>
+                <h3 className="text-base font-bold text-on-surface">Recent User Registrations</h3>
+                <p className="text-xs text-on-surface-variant">Newest accounts created on the platform</p>
               </div>
               <button
                 onClick={() => setActiveTab("users")}
@@ -1392,7 +1392,7 @@ export default function AdminClient({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-surface-container-high border-b border-surface-variant text-slate-400 uppercase tracking-wider font-semibold">
+                  <tr className="bg-surface-container-high border-b border-surface-variant text-on-surface-variant uppercase tracking-wider font-semibold">
                     <th className="px-6 py-3">User</th>
                     <th className="px-6 py-3">Type</th>
                     <th className="px-6 py-3">Provider</th>
@@ -1403,7 +1403,7 @@ export default function AdminClient({
                 </thead>
                 <tbody className="divide-y divide-surface-variant/50">
                   {overview.recentUsers?.map((u: AdminAny) => (
-                    <tr key={u._id} className="hover:bg-white/[0.02] transition-colors">
+                    <tr key={u._id} className="hover:bg-surface-container/50 transition-colors">
                       <td className="px-6 py-3.5">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 rounded-full bg-stitch-primary/10 border border-stitch-primary/30 flex items-center justify-center font-bold text-stitch-primary">
@@ -1417,16 +1417,16 @@ export default function AdminClient({
                           </div>
                           <div>
                             <Link href={`/admin/users/${u._id}`} className="hover:underline">
-                              <span className="font-semibold text-white block">{u.name}</span>
+                              <span className="font-semibold text-on-surface block">{u.name}</span>
                             </Link>
-                            <span className="text-[11px] text-slate-400 block">{u.email}</span>
+                            <span className="text-[11px] text-on-surface-variant block">{u.email}</span>
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-3.5 capitalize text-slate-300">
+                      <td className="px-6 py-3.5 capitalize text-on-surface-variant">
                         {u.accountType?.replace("_", " ") || "individual"}
                       </td>
-                      <td className="px-6 py-3.5 capitalize text-slate-400">
+                      <td className="px-6 py-3.5 capitalize text-on-surface-variant">
                         {u.provider || "credentials"}
                       </td>
                       <td className="px-6 py-3.5">
@@ -1443,7 +1443,7 @@ export default function AdminClient({
                           <span className="text-amber-400 font-medium">Pending OTP</span>
                         )}
                       </td>
-                      <td className="px-6 py-3.5 text-slate-400 font-mono" suppressHydrationWarning>
+                      <td className="px-6 py-3.5 text-on-surface-variant font-mono" suppressHydrationWarning>
                         {formatDate(u.createdAt)}
                       </td>
                     </tr>
@@ -1461,13 +1461,13 @@ export default function AdminClient({
           {/* Controls & Search Toolbar */}
           <div className="p-4 rounded-2xl bg-surface border border-surface-variant flex flex-col md:flex-row gap-3 items-center justify-between">
             <div className="relative w-full md:w-80">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-variant" />
               <input
                 type="text"
                 placeholder="Search user by name or email..."
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
-                className="w-full h-10 pl-10 pr-4 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                className="w-full h-10 pl-10 pr-4 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
               />
             </div>
 
@@ -1485,14 +1485,14 @@ export default function AdminClient({
                       setMsgBody("");
                       setIsTargetedMsgModalOpen(true);
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-stitch-primary text-black font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
+                    className="px-2.5 py-1 rounded-lg bg-stitch-primary text-on-primary font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
                   >
                     <Mail className="w-3.5 h-3.5" />
                     <span>Message ({selectedUserIds.length})</span>
                   </button>
                   <button
                     onClick={() => setSelectedUserIds([])}
-                    className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold"
+                    className="px-2 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-xs font-semibold"
                   >
                     Clear
                   </button>
@@ -1507,7 +1507,7 @@ export default function AdminClient({
                   setMsgBody("");
                   setIsTargetedMsgModalOpen(true);
                 }}
-                className="h-10 px-3.5 rounded-xl bg-stitch-primary text-black font-bold text-xs flex items-center gap-1.5 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all"
+                className="h-10 px-3.5 rounded-xl bg-stitch-primary text-on-primary font-bold text-xs flex items-center gap-1.5 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Dispatch Announcement</span>
@@ -1517,23 +1517,23 @@ export default function AdminClient({
                 value={userPlanFilter}
                 onChange={(e) => setUserPlanFilter(e.target.value)}
                 style={{ colorScheme: "dark" }}
-                className="h-10 px-3 rounded-xl bg-surface-container-high border border-white/10 text-white text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-[#141c2e] [&>option]:text-white"
+                className="h-10 px-3 rounded-xl bg-surface-container-high border border-outline-variant/50 text-on-surface text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-surface [&>option]:text-on-surface"
               >
-                <option value="all" className="bg-[#141c2e] text-white">All Plans</option>
-                <option value="free" className="bg-[#141c2e] text-white">Free</option>
-                <option value="pro" className="bg-[#141c2e] text-white">Pro</option>
-                <option value="enterprise" className="bg-[#141c2e] text-white">Enterprise</option>
+                <option value="all" className="bg-surface text-on-surface">All Plans</option>
+                <option value="free" className="bg-surface text-on-surface">Free</option>
+                <option value="pro" className="bg-surface text-on-surface">Pro</option>
+                <option value="enterprise" className="bg-surface text-on-surface">Enterprise</option>
               </select>
 
               <select
                 value={userTypeFilter}
                 onChange={(e) => setUserTypeFilter(e.target.value)}
                 style={{ colorScheme: "dark" }}
-                className="h-10 px-3 rounded-xl bg-surface-container-high border border-white/10 text-white text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-[#141c2e] [&>option]:text-white"
+                className="h-10 px-3 rounded-xl bg-surface-container-high border border-outline-variant/50 text-on-surface text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-surface [&>option]:text-on-surface"
               >
-                <option value="all" className="bg-[#141c2e] text-white">All Types</option>
-                <option value="individual" className="bg-[#141c2e] text-white">Individual</option>
-                <option value="team_owner" className="bg-[#141c2e] text-white">Team Owner</option>
+                <option value="all" className="bg-surface text-on-surface">All Types</option>
+                <option value="individual" className="bg-surface text-on-surface">Individual</option>
+                <option value="team_owner" className="bg-surface text-on-surface">Team Owner</option>
               </select>
 
               <button
@@ -1542,7 +1542,7 @@ export default function AdminClient({
                 className={`h-10 px-3.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all ${
                   userAdminOnly
                     ? "bg-stitch-primary/20 text-stitch-primary border-stitch-primary/40"
-                    : "bg-black/20 text-slate-400 border-white/10 hover:text-white"
+                    : "bg-surface-container-low text-on-surface-variant border-outline-variant/50 hover:text-on-surface"
                 }`}
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -1556,7 +1556,7 @@ export default function AdminClient({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-surface-container-high border-b border-surface-variant text-slate-400 uppercase tracking-wider font-semibold">
+                  <tr className="bg-surface-container-high border-b border-surface-variant text-on-surface-variant uppercase tracking-wider font-semibold">
                     <th className="px-4 py-3.5 w-10 text-center">
                       <input
                         type="checkbox"
@@ -1578,7 +1578,7 @@ export default function AdminClient({
                 <tbody className="divide-y divide-surface-variant/50">
                   {filteredUsers.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="px-6 py-12 text-center text-slate-400">
+                      <td colSpan={8} className="px-6 py-12 text-center text-on-surface-variant">
                         No users found matching your filters.
                       </td>
                     </tr>
@@ -1589,7 +1589,7 @@ export default function AdminClient({
                         className={`transition-colors ${
                           selectedUserIds.includes(u._id)
                             ? "bg-stitch-primary/5 hover:bg-stitch-primary/10"
-                            : "hover:bg-white/[0.02]"
+                            : "hover:bg-surface-container/50"
                         }`}
                       >
                         <td className="px-4 py-4 text-center">
@@ -1614,16 +1614,16 @@ export default function AdminClient({
                             </div>
                             <div>
                               <Link href={`/admin/users/${u._id}`} className="hover:underline">
-                                <span className="font-semibold text-white block">{u.name}</span>
+                                <span className="font-semibold text-on-surface block">{u.name}</span>
                               </Link>
-                              <span className="text-[11px] text-slate-400 block">{u.email}</span>
+                              <span className="text-[11px] text-on-surface-variant block">{u.email}</span>
                             </div>
                           </div>
                         </td>
 
-                        <td className="px-6 py-4 capitalize text-slate-300">
+                        <td className="px-6 py-4 capitalize text-on-surface-variant">
                           {u.accountType?.replace("_", " ") || "individual"}
-                          <span className="block text-[10px] text-slate-500 font-mono">
+                          <span className="block text-[10px] text-on-surface-variant font-mono">
                             via {u.provider || "credentials"}
                           </span>
                         </td>
@@ -1650,7 +1650,7 @@ export default function AdminClient({
                                 <button
                                   key={p}
                                   onClick={() => handlePlanChange(u._id, p)}
-                                  className="w-full text-left px-3 py-1.5 rounded-lg text-xs font-semibold capitalize text-slate-200 hover:bg-stitch-primary hover:text-black transition-colors"
+                                  className="w-full text-left px-3 py-1.5 rounded-lg text-xs font-semibold capitalize text-on-surface hover:bg-stitch-primary hover:text-on-primary transition-colors"
                                 >
                                   {p}
                                 </button>
@@ -1683,7 +1683,7 @@ export default function AdminClient({
                         <td className="px-6 py-4">
                           <div className="flex flex-wrap gap-1 items-center">
                             {u.isPlatformAdmin && (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-stitch-primary text-black shadow-[0_0_10px_rgba(125,211,252,0.3)]">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-stitch-primary text-on-primary shadow-[0_0_10px_rgba(125,211,252,0.3)]">
                                 Admin
                               </span>
                             )}
@@ -1693,7 +1693,7 @@ export default function AdminClient({
                               </span>
                             )}
                             {!u.isPlatformAdmin && !u.isSupportTeam && (
-                              <span className="text-slate-500 text-[11px]">User</span>
+                              <span className="text-on-surface-variant text-[11px]">User</span>
                             )}
                           </div>
                         </td>
@@ -1707,10 +1707,10 @@ export default function AdminClient({
                                   href={`/admin/workspaces/${ws.id || ws._id}`}
                                   key={idx}
                                   title={ws.name}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-container-high border border-surface-variant hover:border-stitch-primary/40 text-slate-300 transition-colors whitespace-nowrap"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-container-high border border-surface-variant hover:border-stitch-primary/40 text-on-surface-variant transition-colors whitespace-nowrap"
                                 >
                                   <Building2 className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                                  <span className="font-medium text-white max-w-[140px] truncate">
+                                  <span className="font-medium text-on-surface max-w-[140px] truncate">
                                     {ws.name}
                                   </span>
                                   <span
@@ -1724,14 +1724,14 @@ export default function AdminClient({
                                   >
                                     {ws.role}
                                   </span>
-                                  <span className="text-slate-400 font-mono text-[9px] shrink-0">
+                                  <span className="text-on-surface-variant font-mono text-[9px] shrink-0">
                                     ({ws.memberCount || 1} {ws.memberCount === 1 ? "mbr" : "mbrs"})
                                   </span>
                                 </Link>
                               ))}
                             </div>
                           ) : (
-                            <span className="text-slate-500 text-[11px] italic">No active workspaces</span>
+                            <span className="text-on-surface-variant text-[11px] italic">No active workspaces</span>
                           )}
                         </td>
 
@@ -1740,7 +1740,7 @@ export default function AdminClient({
                             {/* Inspect User Details Page */}
                             <Link
                               href={`/admin/users/${u._id}`}
-                              className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 transition-all"
+                              className="p-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border border-outline-variant/50 transition-all"
                               title="Inspect Detailed User Profile & History"
                             >
                               <Eye className="w-4 h-4" />
@@ -1778,7 +1778,7 @@ export default function AdminClient({
                               className={`p-2 rounded-lg border transition-all ${
                                 u.isSupportTeam
                                   ? "bg-purple-500/20 text-purple-300 border-purple-500/40 hover:bg-purple-500/30"
-                                  : "bg-white/5 text-slate-400 border-white/10 hover:text-white hover:bg-white/10"
+                                  : "bg-surface-container text-on-surface-variant border-outline-variant/50 hover:text-on-surface hover:bg-surface-container-high"
                               }`}
                               title={
                                 u.isSupportTeam
@@ -1795,7 +1795,7 @@ export default function AdminClient({
                               className={`p-2 rounded-lg border transition-all ${
                                 u.isPlatformAdmin
                                   ? "bg-amber-500/10 text-amber-400 border-amber-500/30 hover:bg-amber-500/20"
-                                  : "bg-white/5 text-slate-300 border-white/10 hover:text-white hover:bg-white/10"
+                                  : "bg-surface-container text-on-surface-variant border-outline-variant/50 hover:text-on-surface hover:bg-surface-container-high"
                               }`}
                               title={
                                 u.isPlatformAdmin
@@ -1835,13 +1835,13 @@ export default function AdminClient({
         <div className="space-y-4">
           <div className="p-4 rounded-2xl bg-surface border border-surface-variant flex flex-col md:flex-row gap-3 items-center justify-between">
             <div className="relative w-full md:w-80">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-variant" />
               <input
                 type="text"
                 placeholder="Search workspace by name or owner..."
                 value={wsSearch}
                 onChange={(e) => setWsSearch(e.target.value)}
-                className="w-full h-10 pl-10 pr-4 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                className="w-full h-10 pl-10 pr-4 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
               />
             </div>
 
@@ -1849,11 +1849,11 @@ export default function AdminClient({
               value={wsTypeFilter}
               onChange={(e) => setWsTypeFilter(e.target.value)}
               style={{ colorScheme: "dark" }}
-              className="h-10 px-3 rounded-xl bg-surface-container-high border border-white/10 text-white text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-[#141c2e] [&>option]:text-white"
+              className="h-10 px-3 rounded-xl bg-surface-container-high border border-outline-variant/50 text-on-surface text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-surface [&>option]:text-on-surface"
             >
-              <option value="all" className="bg-[#141c2e] text-white">All Types</option>
-              <option value="personal" className="bg-[#141c2e] text-white">Personal Workspaces</option>
-              <option value="team" className="bg-[#141c2e] text-white">Team Workspaces</option>
+              <option value="all" className="bg-surface text-on-surface">All Types</option>
+              <option value="personal" className="bg-surface text-on-surface">Personal Workspaces</option>
+              <option value="team" className="bg-surface text-on-surface">Team Workspaces</option>
             </select>
           </div>
 
@@ -1861,7 +1861,7 @@ export default function AdminClient({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-surface-container-high border-b border-surface-variant text-slate-400 uppercase tracking-wider font-semibold">
+                  <tr className="bg-surface-container-high border-b border-surface-variant text-on-surface-variant uppercase tracking-wider font-semibold">
                     <th className="px-6 py-3.5">Workspace</th>
                     <th className="px-6 py-3.5">Type</th>
                     <th className="px-6 py-3.5">Owner Details</th>
@@ -1874,20 +1874,20 @@ export default function AdminClient({
                 <tbody className="divide-y divide-surface-variant/50">
                   {filteredWorkspaces.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-6 py-12 text-center text-slate-400">
+                      <td colSpan={7} className="px-6 py-12 text-center text-on-surface-variant">
                         No workspaces found matching your query.
                       </td>
                     </tr>
                   ) : (
                     filteredWorkspaces.map((ws) => (
-                      <tr key={ws._id} className="hover:bg-white/[0.02] transition-colors">
+                      <tr key={ws._id} className="hover:bg-surface-container/50 transition-colors">
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
                             <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center font-bold text-indigo-400 shrink-0">
                               <Building2 className="w-4 h-4" />
                             </div>
                             <Link href={`/admin/workspaces/${ws._id}`} className="hover:underline">
-                              <span className="font-semibold text-white block text-sm">
+                              <span className="font-semibold text-on-surface block text-sm">
                                 {ws.name}
                               </span>
                             </Link>
@@ -1899,7 +1899,7 @@ export default function AdminClient({
                             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                               ws.type === "team"
                                 ? "bg-indigo-500/10 text-indigo-400 border border-indigo-500/30"
-                                : "bg-white/5 text-slate-300 border border-white/10"
+                                : "bg-surface-container text-on-surface-variant border border-outline-variant/50"
                             }`}
                           >
                             {ws.type}
@@ -1909,21 +1909,21 @@ export default function AdminClient({
                         <td className="px-6 py-4">
                           {ws.ownerId ? (
                             <Link href={`/admin/users/${ws.ownerId._id}`} className="hover:underline">
-                              <span className="font-medium text-slate-200 block">
+                              <span className="font-medium text-on-surface block">
                                 {ws.ownerId.name || "Unknown"}
                               </span>
                             </Link>
                           ) : (
-                            <span className="font-medium text-slate-200 block">Unknown</span>
+                            <span className="font-medium text-on-surface block">Unknown</span>
                           )}
-                          <span className="text-[11px] text-slate-400 block font-mono">
+                          <span className="text-[11px] text-on-surface-variant block font-mono">
                             {ws.ownerId?.email || "N/A"}
                           </span>
                         </td>
 
                         <td className="px-6 py-4">
                           <div className="space-y-1">
-                            <span className="font-mono font-bold text-white text-xs block">
+                            <span className="font-mono font-bold text-on-surface text-xs block">
                               {ws.memberCount} {ws.memberCount === 1 ? "Member" : "Members"}
                             </span>
                             {ws.members && ws.members.length > 0 && (
@@ -1931,13 +1931,13 @@ export default function AdminClient({
                                 {ws.members.slice(0, 3).map((m: AdminAny, idx: number) => (
                                   <span
                                     key={idx}
-                                    className="px-1.5 py-0.5 rounded text-[9px] bg-white/5 border border-white/5 text-slate-300"
+                                    className="px-1.5 py-0.5 rounded text-[9px] bg-surface-container border border-outline-variant/40 text-on-surface-variant"
                                   >
                                     {m.name} ({m.role})
                                   </span>
                                 ))}
                                 {ws.members.length > 3 && (
-                                  <span className="px-1.5 py-0.5 rounded text-[9px] bg-white/10 text-slate-400">
+                                  <span className="px-1.5 py-0.5 rounded text-[9px] bg-surface-container-high text-on-surface-variant">
                                     +{ws.members.length - 3} more
                                   </span>
                                 )}
@@ -1952,14 +1952,14 @@ export default function AdminClient({
                           </span>
                         </td>
 
-                        <td className="px-6 py-4 font-mono text-slate-400" suppressHydrationWarning>
+                        <td className="px-6 py-4 font-mono text-on-surface-variant" suppressHydrationWarning>
                           {formatDate(ws.createdAt)}
                         </td>
 
                         <td className="px-6 py-4 text-right">
                           <Link
                             href={`/admin/workspaces/${ws._id}`}
-                            className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-all"
+                            className="px-3 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-semibold inline-flex items-center gap-1.5 transition-all"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             <span>Details</span>
@@ -1981,7 +1981,7 @@ export default function AdminClient({
           {/* Summary Volume KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider">Total Income Volume</span>
                 <TrendingUp className="w-4 h-4 text-emerald-400" />
               </div>
@@ -1990,11 +1990,11 @@ export default function AdminClient({
                   ${(transactionsData?.metrics?.totalIncome || 0).toLocaleString("en-US")}
                 </span>
               </div>
-              <p className="mt-2 text-[11px] text-slate-400">Total credited across user transactions</p>
+              <p className="mt-2 text-[11px] text-on-surface-variant">Total credited across user transactions</p>
             </div>
 
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider">Total Expense Volume</span>
                 <TrendingDown className="w-4 h-4 text-rose-400" />
               </div>
@@ -2003,11 +2003,11 @@ export default function AdminClient({
                   ${(transactionsData?.metrics?.totalExpense || 0).toLocaleString("en-US")}
                 </span>
               </div>
-              <p className="mt-2 text-[11px] text-slate-400">Total debited across user transactions</p>
+              <p className="mt-2 text-[11px] text-on-surface-variant">Total debited across user transactions</p>
             </div>
 
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider">Net Platform Volume</span>
                 <DollarSign className="w-4 h-4 text-stitch-primary" />
               </div>
@@ -2016,7 +2016,7 @@ export default function AdminClient({
                   ${(transactionsData?.metrics?.netVolume || 0).toLocaleString("en-US")}
                 </span>
               </div>
-              <p className="mt-2 text-[11px] text-slate-400">
+              <p className="mt-2 text-[11px] text-on-surface-variant">
                 {transactionsData?.metrics?.transactionCount || 0} Transactions, {transactionsData?.metrics?.invoiceCount || 0} Invoices
               </p>
             </div>
@@ -2025,13 +2025,13 @@ export default function AdminClient({
           {/* Search & Filters */}
           <div className="p-4 rounded-2xl bg-surface border border-surface-variant flex flex-col md:flex-row gap-3 items-center justify-between">
             <div className="relative w-full md:w-80">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-variant" />
               <input
                 type="text"
                 placeholder="Search transaction by notes, category or user..."
                 value={txSearch}
                 onChange={(e) => setTxSearch(e.target.value)}
-                className="w-full h-10 pl-10 pr-4 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                className="w-full h-10 pl-10 pr-4 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
               />
             </div>
 
@@ -2042,8 +2042,8 @@ export default function AdminClient({
                   onClick={() => setTxTypeFilter(t)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize transition-all ${
                     txTypeFilter === t
-                      ? "bg-stitch-primary text-black font-bold shadow-[0_0_10px_rgba(125,211,252,0.3)]"
-                      : "text-slate-400 hover:text-white hover:bg-white/5"
+                      ? "bg-stitch-primary text-on-primary font-bold shadow-[0_0_10px_rgba(125,211,252,0.3)]"
+                      : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
                   }`}
                 >
                   {t}
@@ -2055,18 +2055,18 @@ export default function AdminClient({
           {/* Transactions Table */}
           <div className="bg-surface rounded-2xl border border-surface-variant overflow-hidden">
             <div className="px-6 py-4 border-b border-surface-variant flex items-center justify-between">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
+              <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-stitch-primary" />
                 <span>Platform Transaction Records</span>
               </h3>
-              <span className="text-xs text-slate-400 font-mono">
+              <span className="text-xs text-on-surface-variant font-mono">
                 {filteredTransactions.length} records shown
               </span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-surface-container-high border-b border-surface-variant text-slate-400 uppercase tracking-wider font-semibold">
+                  <tr className="bg-surface-container-high border-b border-surface-variant text-on-surface-variant uppercase tracking-wider font-semibold">
                     <th className="px-6 py-3.5">Date</th>
                     <th className="px-6 py-3.5">User / Account</th>
                     <th className="px-6 py-3.5">Type</th>
@@ -2078,21 +2078,21 @@ export default function AdminClient({
                 <tbody className="divide-y divide-surface-variant/50">
                   {filteredTransactions.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-6 py-12 text-center text-slate-400">
+                      <td colSpan={6} className="px-6 py-12 text-center text-on-surface-variant">
                         No transactions recorded yet.
                       </td>
                     </tr>
                   ) : (
                     filteredTransactions.map((tx: AdminAny) => (
-                      <tr key={tx._id} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="px-6 py-4 font-mono text-slate-400" suppressHydrationWarning>
+                      <tr key={tx._id} className="hover:bg-surface-container/50 transition-colors">
+                        <td className="px-6 py-4 font-mono text-on-surface-variant" suppressHydrationWarning>
                           {tx.date ? formatDate(tx.date) : "N/A"}
                         </td>
                         <td className="px-6 py-4">
-                          <span className="font-semibold text-white block">
+                          <span className="font-semibold text-on-surface block">
                             {tx.userId?.name || "System"}
                           </span>
-                          <span className="text-[11px] text-slate-400 block font-mono">
+                          <span className="text-[11px] text-on-surface-variant block font-mono">
                             {tx.userId?.email || ""}
                           </span>
                         </td>
@@ -2107,10 +2107,10 @@ export default function AdminClient({
                             {tx.type}
                           </span>
                         </td>
-                        <td className="px-6 py-4 text-slate-300">
+                        <td className="px-6 py-4 text-on-surface-variant">
                           {tx.category || "General"}
                         </td>
-                        <td className="px-6 py-4 text-slate-400 max-w-xs truncate">
+                        <td className="px-6 py-4 text-on-surface-variant max-w-xs truncate">
                           {tx.notes || tx.description || "—"}
                         </td>
                         <td className="px-6 py-4 text-right font-mono font-bold text-sm">
@@ -2138,14 +2138,14 @@ export default function AdminClient({
           {/* Billing Overview KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider">Paid Subscribers</span>
                 <CreditCard className="w-4 h-4 text-stitch-primary" />
               </div>
-              <span className="text-3xl font-extrabold text-white">
+              <span className="text-3xl font-extrabold text-on-surface">
                 {billingOverview.totalPaidCount || 0}
               </span>
-              <p className="mt-2 text-[11px] text-slate-400">Total active recurring paid platform accounts</p>
+              <p className="mt-2 text-[11px] text-on-surface-variant">Total active recurring paid platform accounts</p>
             </div>
 
             <div
@@ -2155,7 +2155,7 @@ export default function AdminClient({
                   : "bg-surface border-surface-variant"
               }`}
             >
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-rose-300">
                   Overdue / Unpaid
                 </span>
@@ -2164,11 +2164,11 @@ export default function AdminClient({
               <span className="text-3xl font-extrabold text-rose-400">
                 {billingOverview.overdueCount || 0}
               </span>
-              <p className="mt-2 text-[11px] text-slate-400">Accounts past validity with renewal pending</p>
+              <p className="mt-2 text-[11px] text-on-surface-variant">Accounts past validity with renewal pending</p>
             </div>
 
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-amber-300">
                   Renewing in Next 30 Days
                 </span>
@@ -2177,7 +2177,7 @@ export default function AdminClient({
               <span className="text-3xl font-extrabold text-amber-400">
                 {billingOverview.dueSoonCount || 0}
               </span>
-              <p className="mt-2 text-[11px] text-slate-400">Upcoming renewals requiring attention</p>
+              <p className="mt-2 text-[11px] text-on-surface-variant">Upcoming renewals requiring attention</p>
             </div>
           </div>
 
@@ -2195,8 +2195,8 @@ export default function AdminClient({
                   onClick={() => setBillingSubTab(filter.id as AdminAny)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                     billingSubTab === filter.id
-                      ? "bg-stitch-primary text-black font-bold shadow-[0_0_10px_rgba(125,211,252,0.3)]"
-                      : "text-slate-400 hover:text-white hover:bg-white/5"
+                      ? "bg-stitch-primary text-on-primary font-bold shadow-[0_0_10px_rgba(125,211,252,0.3)]"
+                      : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
                   }`}
                 >
                   {filter.label} ({filter.count})
@@ -2213,7 +2213,7 @@ export default function AdminClient({
                   setMsgBody("");
                   setIsTargetedMsgModalOpen(true);
                 }}
-                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs font-semibold flex items-center gap-2 transition-all"
+                className="px-3.5 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-on-surface text-xs font-semibold flex items-center gap-2 transition-all"
               >
                 <Mail className="w-3.5 h-3.5 text-stitch-primary" />
                 <span>Message Plan Group</span>
@@ -2226,7 +2226,7 @@ export default function AdminClient({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-surface-container-high border-b border-surface-variant text-slate-400 uppercase tracking-wider font-semibold">
+                  <tr className="bg-surface-container-high border-b border-surface-variant text-on-surface-variant uppercase tracking-wider font-semibold">
                     <th className="px-6 py-3.5 min-w-[200px]">Subscriber</th>
                     <th className="px-6 py-3.5 min-w-[140px]">Plan Tier</th>
                     <th className="px-6 py-3.5 min-w-[140px]">Account Status</th>
@@ -2252,7 +2252,7 @@ export default function AdminClient({
                     if (list.length === 0) {
                       return (
                         <tr>
-                          <td colSpan={5} className="px-6 py-12 text-center text-slate-400">
+                          <td colSpan={5} className="px-6 py-12 text-center text-on-surface-variant">
                             No billing records found in this category.
                           </td>
                         </tr>
@@ -2268,7 +2268,7 @@ export default function AdminClient({
                         billingOverview.dueSoon?.some((d: AdminAny) => d.id === item.id);
 
                       return (
-                        <tr key={item.id || idx} className="hover:bg-white/[0.02] transition-colors">
+                        <tr key={item.id || idx} className="hover:bg-surface-container/50 transition-colors">
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-3">
                               <div className="w-9 h-9 rounded-full bg-stitch-primary/10 border border-stitch-primary/30 flex items-center justify-center font-bold text-stitch-primary shrink-0">
@@ -2282,9 +2282,9 @@ export default function AdminClient({
                               </div>
                               <div>
                                 <Link href={`/admin/users/${item.id}`} className="hover:underline">
-                                  <span className="font-semibold text-white block">{item.name}</span>
+                                  <span className="font-semibold text-on-surface block">{item.name}</span>
                                 </Link>
-                                <span className="text-[11px] text-slate-400 block font-mono">
+                                <span className="text-[11px] text-on-surface-variant block font-mono">
                                   {item.email}
                                 </span>
                               </div>
@@ -2322,7 +2322,7 @@ export default function AdminClient({
                           <td className="px-6 py-4">
                             {item.currentPeriodEnd ? (
                               <div className="space-y-0.5 font-mono text-xs">
-                                <span className="text-white block" suppressHydrationWarning>
+                                <span className="text-on-surface block" suppressHydrationWarning>
                                   {formatDate(item.currentPeriodEnd)}
                                 </span>
                                 <span
@@ -2331,7 +2331,7 @@ export default function AdminClient({
                                       ? "text-rose-400 font-semibold"
                                       : isDueSoon
                                       ? "text-amber-400 font-medium"
-                                      : "text-slate-400"
+                                      : "text-on-surface-variant"
                                   }`}
                                 >
                                   {isOverdue
@@ -2351,7 +2351,7 @@ export default function AdminClient({
                                 </span>
                               </div>
                             ) : (
-                              <span className="text-slate-500 italic">No period end set</span>
+                              <span className="text-on-surface-variant italic">No period end set</span>
                             )}
                           </td>
 
@@ -2426,17 +2426,17 @@ export default function AdminClient({
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-variant">
             <div>
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+              <h2 className="text-lg font-bold text-on-surface flex items-center gap-2">
                 <Sliders className="w-5 h-5 text-stitch-primary" />
                 <span>Subscription Plan Builder & Pricing Architecture</span>
               </h2>
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="text-xs text-on-surface-variant mt-1">
                 Configure base tiers or create customized plan limits (storage, workspaces, members).
               </p>
             </div>
             <button
               onClick={openNewPlanModal}
-              className="px-4 py-2 rounded-xl bg-stitch-primary text-black font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all"
+              className="px-4 py-2 rounded-xl bg-stitch-primary text-on-primary font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all"
             >
               <Plus className="w-4 h-4" />
               <span>Create Custom Plan</span>
@@ -2447,11 +2447,11 @@ export default function AdminClient({
           <div className="p-6 rounded-3xl bg-surface border border-surface-variant space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-variant">
               <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
                   <Sliders className="w-5 h-5 text-stitch-primary" />
                   <span>Dynamic Customizer Pricing Architecture (Tailored Plans)</span>
                 </h3>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className="text-xs text-on-surface-variant mt-1">
                   Configure live base rates and incremental unit prices for custom tailored plans built by users on their Profile page.
                 </p>
               </div>
@@ -2459,7 +2459,7 @@ export default function AdminClient({
                 type="button"
                 onClick={handleSaveCustomizerConfig}
                 disabled={customizerSaving}
-                className="px-5 py-2.5 rounded-xl bg-stitch-primary text-black font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50 self-start sm:self-auto"
+                className="px-5 py-2.5 rounded-xl bg-stitch-primary text-on-primary font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50 self-start sm:self-auto"
               >
                 <Check className="w-4 h-4" />
                 <span>{customizerSaving ? "Saving Rates..." : "Save Customizer Rates"}</span>
@@ -2470,11 +2470,11 @@ export default function AdminClient({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {/* Base Monthly Fee */}
                 <div className="p-4 rounded-2xl bg-surface-container-high/60 border border-surface-variant space-y-2">
-                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block">
+                  <label className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider block">
                     Base Platform Monthly Fee ($)
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">$</span>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-xs">$</span>
                     <input
                       type="number"
                       step="0.01"
@@ -2486,10 +2486,10 @@ export default function AdminClient({
                           basePrice: parseFloat(e.target.value) || 0,
                         })
                       }
-                      className="w-full h-10 pl-7 pr-3 rounded-xl bg-black/30 border border-white/10 text-white font-mono text-sm focus:outline-none focus:border-stitch-primary"
+                      className="w-full h-10 pl-7 pr-3 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface font-mono text-sm focus:outline-none focus:border-stitch-primary"
                     />
                   </div>
-                  <span className="text-[10px] text-slate-400 block">Baseline platform fee charged for any custom plan</span>
+                  <span className="text-[10px] text-on-surface-variant block">Baseline platform fee charged for any custom plan</span>
                 </div>
 
                 {/* Sections Config */}
@@ -2499,7 +2499,7 @@ export default function AdminClient({
                   </span>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] text-slate-400 block mb-1">Base Included</label>
+                      <label className="text-[10px] text-on-surface-variant block mb-1">Base Included</label>
                       <input
                         type="number"
                         min="0"
@@ -2510,11 +2510,11 @@ export default function AdminClient({
                             baseIncludedSections: parseInt(e.target.value) || 0,
                           })
                         }
-                        className="w-full h-9 px-2.5 rounded-lg bg-black/30 border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-stitch-primary"
+                        className="w-full h-9 px-2.5 rounded-lg bg-surface-container-low border border-outline-variant/50 text-on-surface font-mono text-xs focus:outline-none focus:border-stitch-primary"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-slate-400 block mb-1">$/Addtl Sec</label>
+                      <label className="text-[10px] text-on-surface-variant block mb-1">$/Addtl Sec</label>
                       <input
                         type="number"
                         step="0.01"
@@ -2526,11 +2526,11 @@ export default function AdminClient({
                             pricePerSection: parseFloat(e.target.value) || 0,
                           })
                         }
-                        className="w-full h-9 px-2.5 rounded-lg bg-black/30 border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-stitch-primary"
+                        className="w-full h-9 px-2.5 rounded-lg bg-surface-container-low border border-outline-variant/50 text-on-surface font-mono text-xs focus:outline-none focus:border-stitch-primary"
                       />
                     </div>
                   </div>
-                  <span className="text-[10px] text-slate-400 block">
+                  <span className="text-[10px] text-on-surface-variant block">
                     Base: {customizerConfig.baseIncludedSections} free, then ${Number(customizerConfig.pricePerSection).toFixed(2)}/ea
                   </span>
                 </div>
@@ -2542,7 +2542,7 @@ export default function AdminClient({
                   </span>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] text-slate-400 block mb-1">Base Included</label>
+                      <label className="text-[10px] text-on-surface-variant block mb-1">Base Included</label>
                       <input
                         type="number"
                         min="1"
@@ -2553,11 +2553,11 @@ export default function AdminClient({
                             baseIncludedMembers: parseInt(e.target.value) || 1,
                           })
                         }
-                        className="w-full h-9 px-2.5 rounded-lg bg-black/30 border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-stitch-primary"
+                        className="w-full h-9 px-2.5 rounded-lg bg-surface-container-low border border-outline-variant/50 text-on-surface font-mono text-xs focus:outline-none focus:border-stitch-primary"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-slate-400 block mb-1">$/Addtl Mbr</label>
+                      <label className="text-[10px] text-on-surface-variant block mb-1">$/Addtl Mbr</label>
                       <input
                         type="number"
                         step="0.01"
@@ -2569,11 +2569,11 @@ export default function AdminClient({
                             pricePerMember: parseFloat(e.target.value) || 0,
                           })
                         }
-                        className="w-full h-9 px-2.5 rounded-lg bg-black/30 border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-stitch-primary"
+                        className="w-full h-9 px-2.5 rounded-lg bg-surface-container-low border border-outline-variant/50 text-on-surface font-mono text-xs focus:outline-none focus:border-stitch-primary"
                       />
                     </div>
                   </div>
-                  <span className="text-[10px] text-slate-400 block">
+                  <span className="text-[10px] text-on-surface-variant block">
                     Base: {customizerConfig.baseIncludedMembers} free, then ${Number(customizerConfig.pricePerMember).toFixed(2)}/ea
                   </span>
                 </div>
@@ -2585,7 +2585,7 @@ export default function AdminClient({
                   </span>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] text-slate-400 block mb-1">Base GB</label>
+                      <label className="text-[10px] text-on-surface-variant block mb-1">Base GB</label>
                       <input
                         type="number"
                         min="1"
@@ -2596,11 +2596,11 @@ export default function AdminClient({
                             baseIncludedStorageGB: parseInt(e.target.value) || 1,
                           })
                         }
-                        className="w-full h-9 px-2.5 rounded-lg bg-black/30 border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-stitch-primary"
+                        className="w-full h-9 px-2.5 rounded-lg bg-surface-container-low border border-outline-variant/50 text-on-surface font-mono text-xs focus:outline-none focus:border-stitch-primary"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-slate-400 block mb-1">$/Addtl GB</label>
+                      <label className="text-[10px] text-on-surface-variant block mb-1">$/Addtl GB</label>
                       <input
                         type="number"
                         step="0.01"
@@ -2612,25 +2612,25 @@ export default function AdminClient({
                             pricePerGBStorage: parseFloat(e.target.value) || 0,
                           })
                         }
-                        className="w-full h-9 px-2.5 rounded-lg bg-black/30 border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-stitch-primary"
+                        className="w-full h-9 px-2.5 rounded-lg bg-surface-container-low border border-outline-variant/50 text-on-surface font-mono text-xs focus:outline-none focus:border-stitch-primary"
                       />
                     </div>
                   </div>
-                  <span className="text-[10px] text-slate-400 block">
+                  <span className="text-[10px] text-on-surface-variant block">
                     Base: {customizerConfig.baseIncludedStorageGB} GB free, then ${Number(customizerConfig.pricePerGBStorage).toFixed(2)}/GB
                   </span>
                 </div>
               </div>
 
               {/* Live Pricing Formula Simulator */}
-              <div className="p-4 rounded-2xl bg-black/20 border border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+              <div className="p-4 rounded-2xl bg-surface-container-low border border-outline-variant/50 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-xl bg-stitch-primary/10 border border-stitch-primary/30 flex items-center justify-center text-stitch-primary font-bold shrink-0">
                     Σ
                   </div>
                   <div>
-                    <span className="font-bold text-white block">Formula Preview (Sample: 15 Sections, 10 Members, 10 GB Storage):</span>
-                    <span className="text-slate-400 text-[11px] font-mono">
+                    <span className="font-bold text-on-surface block">Formula Preview (Sample: 15 Sections, 10 Members, 10 GB Storage):</span>
+                    <span className="text-on-surface-variant text-[11px] font-mono">
                       ${Number(customizerConfig.basePrice || 0).toFixed(2)} (Base) +{" "}
                       ${(Math.max(0, 15 - Number(customizerConfig.baseIncludedSections || 0)) * Number(customizerConfig.pricePerSection || 0)).toFixed(2)} (12 Secs) +{" "}
                       ${(Math.max(0, 10 - Number(customizerConfig.baseIncludedMembers || 0)) * Number(customizerConfig.pricePerMember || 0)).toFixed(2)} (9 Mbrs) +{" "}
@@ -2639,7 +2639,7 @@ export default function AdminClient({
                   </div>
                 </div>
                 <div className="px-4 py-2 rounded-xl bg-stitch-primary/20 border border-stitch-primary/40 text-right self-start md:self-auto shrink-0">
-                  <span className="text-[10px] text-slate-400 block uppercase font-bold">Simulated User Price</span>
+                  <span className="text-[10px] text-on-surface-variant block uppercase font-bold">Simulated User Price</span>
                   <span className="text-lg font-mono font-extrabold text-stitch-primary">
                     $
                     {(
@@ -2648,7 +2648,7 @@ export default function AdminClient({
                       Math.max(0, 10 - Number(customizerConfig.baseIncludedMembers || 0)) * Number(customizerConfig.pricePerMember || 0) +
                       Math.max(0, 10 - Number(customizerConfig.baseIncludedStorageGB || 0)) * Number(customizerConfig.pricePerGBStorage || 0)
                     ).toFixed(2)}
-                    <span className="text-xs text-slate-300">/mo</span>
+                    <span className="text-xs text-on-surface-variant">/mo</span>
                   </span>
                 </div>
               </div>
@@ -2671,35 +2671,35 @@ export default function AdminClient({
                 <div className="space-y-4">
                   <div className="flex items-center gap-2">
                     <Crown className="w-5 h-5 text-stitch-primary" />
-                    <h3 className="text-lg font-extrabold text-white">{plan.name}</h3>
+                    <h3 className="text-lg font-extrabold text-on-surface">{plan.name}</h3>
                   </div>
 
-                  <p className="text-xs text-slate-400 min-h-[32px]">{plan.description}</p>
+                  <p className="text-xs text-on-surface-variant min-h-[32px]">{plan.description}</p>
 
                   <div className="flex items-baseline gap-1">
-                    <span className="text-3xl font-extrabold text-white">{plan.price}</span>
-                    <span className="text-xs text-slate-400">{plan.period}</span>
+                    <span className="text-3xl font-extrabold text-on-surface">{plan.price}</span>
+                    <span className="text-xs text-on-surface-variant">{plan.period}</span>
                   </div>
 
                   <div className="pt-3 border-t border-surface-variant space-y-2 text-xs">
-                    <div className="flex justify-between text-slate-300">
-                      <span className="text-slate-400">Target Audience:</span>
-                      <span className="font-semibold capitalize text-white">{plan.target}</span>
+                    <div className="flex justify-between text-on-surface-variant">
+                      <span className="text-on-surface-variant">Target Audience:</span>
+                      <span className="font-semibold capitalize text-on-surface">{plan.target}</span>
                     </div>
-                    <div className="flex justify-between text-slate-300">
-                      <span className="text-slate-400">Max Workspace Members:</span>
+                    <div className="flex justify-between text-on-surface-variant">
+                      <span className="text-on-surface-variant">Max Workspace Members:</span>
                       <span className="font-mono font-bold text-stitch-primary">
                         {plan.maxMembers >= 9999 ? "Unlimited" : plan.maxMembers}
                       </span>
                     </div>
-                    <div className="flex justify-between text-slate-300">
-                      <span className="text-slate-400">Custom Sections / DBs:</span>
+                    <div className="flex justify-between text-on-surface-variant">
+                      <span className="text-on-surface-variant">Custom Sections / DBs:</span>
                       <span className="font-mono font-bold text-stitch-primary">
                         {plan.maxCustomSections >= 9999 ? "Unlimited" : plan.maxCustomSections}
                       </span>
                     </div>
-                    <div className="flex justify-between text-slate-300">
-                      <span className="text-slate-400">Storage Quota:</span>
+                    <div className="flex justify-between text-on-surface-variant">
+                      <span className="text-on-surface-variant">Storage Quota:</span>
                       <span className="font-mono font-bold text-stitch-primary">
                         {plan.maxStorageMB >= 1024
                           ? `${(plan.maxStorageMB / 1024).toFixed(0)} GB`
@@ -2710,12 +2710,12 @@ export default function AdminClient({
 
                   {plan.featureLabels && plan.featureLabels.length > 0 && (
                     <div className="pt-2">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant block mb-1.5">
                         Features Included:
                       </span>
                       <ul className="space-y-1">
                         {plan.featureLabels.map((feat: string, idx: number) => (
-                          <li key={idx} className="flex items-center gap-1.5 text-xs text-slate-300">
+                          <li key={idx} className="flex items-center gap-1.5 text-xs text-on-surface-variant">
                             <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                             <span>{feat}</span>
                           </li>
@@ -2728,7 +2728,7 @@ export default function AdminClient({
                 <div className="mt-6 pt-4 border-t border-surface-variant flex items-center justify-between gap-2">
                   <button
                     onClick={() => openEditPlanModal(plan)}
-                    className="flex-1 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all"
+                    className="flex-1 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-semibold flex items-center justify-center gap-1.5 transition-all"
                   >
                     <Edit className="w-3.5 h-3.5" />
                     <span>Configure</span>
@@ -2754,13 +2754,13 @@ export default function AdminClient({
         <div className="space-y-4">
           <div className="p-4 rounded-2xl bg-surface border border-surface-variant flex flex-col md:flex-row gap-3 items-center justify-between">
             <div className="relative w-full md:w-80">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-variant" />
               <input
                 type="text"
                 placeholder="Search contact inquiries by name, email or message..."
                 value={contactSearch}
                 onChange={(e) => setContactSearch(e.target.value)}
-                className="w-full h-10 pl-10 pr-4 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                className="w-full h-10 pl-10 pr-4 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
               />
             </div>
 
@@ -2771,8 +2771,8 @@ export default function AdminClient({
                   onClick={() => setContactStatusFilter(st)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize transition-all ${
                     contactStatusFilter === st
-                      ? "bg-stitch-primary text-black font-bold shadow-[0_0_10px_rgba(125,211,252,0.3)]"
-                      : "text-slate-400 hover:text-white hover:bg-white/5"
+                      ? "bg-stitch-primary text-on-primary font-bold shadow-[0_0_10px_rgba(125,211,252,0.3)]"
+                      : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
                   }`}
                 >
                   {st}
@@ -2785,7 +2785,7 @@ export default function AdminClient({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-surface-container-high border-b border-surface-variant text-slate-400 uppercase tracking-wider font-semibold">
+                  <tr className="bg-surface-container-high border-b border-surface-variant text-on-surface-variant uppercase tracking-wider font-semibold">
                     <th className="px-6 py-3.5">Date</th>
                     <th className="px-6 py-3.5">Sender</th>
                     <th className="px-6 py-3.5">Subject</th>
@@ -2797,25 +2797,25 @@ export default function AdminClient({
                 <tbody className="divide-y divide-surface-variant/50">
                   {filteredContacts.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-6 py-12 text-center text-slate-400">
+                      <td colSpan={6} className="px-6 py-12 text-center text-on-surface-variant">
                         No contact inquiries found.
                       </td>
                     </tr>
                   ) : (
                     filteredContacts.map((c: AdminAny) => (
-                      <tr key={c._id} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="px-6 py-4 font-mono text-slate-400" suppressHydrationWarning>
+                      <tr key={c._id} className="hover:bg-surface-container/50 transition-colors">
+                        <td className="px-6 py-4 font-mono text-on-surface-variant" suppressHydrationWarning>
                           {formatDate(c.createdAt)}
                         </td>
                         <td className="px-6 py-4">
-                          <span className="font-semibold text-white block">{c.name}</span>
-                          <span className="text-[11px] text-slate-400 block font-mono">{c.email}</span>
-                          {c.phone && <span className="text-[10px] text-slate-500 block">{c.phone}</span>}
+                          <span className="font-semibold text-on-surface block">{c.name}</span>
+                          <span className="text-[11px] text-on-surface-variant block font-mono">{c.email}</span>
+                          {c.phone && <span className="text-[10px] text-on-surface-variant block">{c.phone}</span>}
                         </td>
-                        <td className="px-6 py-4 font-medium text-slate-200">
+                        <td className="px-6 py-4 font-medium text-on-surface">
                           {c.subject || "General Inquiry"}
                         </td>
-                        <td className="px-6 py-4 text-slate-400 max-w-xs truncate">
+                        <td className="px-6 py-4 text-on-surface-variant max-w-xs truncate">
                           {c.message}
                         </td>
                         <td className="px-6 py-4">
@@ -2845,7 +2845,7 @@ export default function AdminClient({
                             </button>
                             <button
                               onClick={() => handleToggleContactStatus(c._id, c.status)}
-                              className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold transition-all"
+                              className="px-2.5 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-xs font-semibold transition-all"
                               title="Toggle read/unread"
                             >
                               {c.status === "unread" ? "Mark Read" : "Mark Unread"}
@@ -2868,14 +2868,14 @@ export default function AdminClient({
           {/* Support KPI Metrics Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider">Total Tickets</span>
                 <LifeBuoy className="w-4 h-4 text-stitch-primary" />
               </div>
-              <span className="text-3xl font-extrabold text-white">
+              <span className="text-3xl font-extrabold text-on-surface">
                 {supportStats.totalCount || supportTickets.length}
               </span>
-              <p className="mt-2 text-[11px] text-slate-400">All customer inquiries submitted</p>
+              <p className="mt-2 text-[11px] text-on-surface-variant">All customer inquiries submitted</p>
             </div>
 
             <div
@@ -2885,7 +2885,7 @@ export default function AdminClient({
                   : "bg-surface border-surface-variant"
               }`}
             >
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-amber-300">
                   Open & Unaddressed
                 </span>
@@ -2894,11 +2894,11 @@ export default function AdminClient({
               <span className="text-3xl font-extrabold text-amber-400">
                 {supportTickets.filter((t: AdminAny) => t.status === "open").length}
               </span>
-              <p className="mt-2 text-[11px] text-slate-400">Pending initial response from staff</p>
+              <p className="mt-2 text-[11px] text-on-surface-variant">Pending initial response from staff</p>
             </div>
 
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-purple-300">
                   In Progress
                 </span>
@@ -2907,11 +2907,11 @@ export default function AdminClient({
               <span className="text-3xl font-extrabold text-purple-400">
                 {supportTickets.filter((t: AdminAny) => t.status === "in_progress").length}
               </span>
-              <p className="mt-2 text-[11px] text-slate-400">Under active investigation</p>
+              <p className="mt-2 text-[11px] text-on-surface-variant">Under active investigation</p>
             </div>
 
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
                   Resolved / Closed
                 </span>
@@ -2924,20 +2924,20 @@ export default function AdminClient({
                   ).length
                 }
               </span>
-              <p className="mt-2 text-[11px] text-slate-400">Successfully closed issues</p>
+              <p className="mt-2 text-[11px] text-on-surface-variant">Successfully closed issues</p>
             </div>
           </div>
 
           {/* Search, Filter Toolbar & Staff Roles */}
           <div className="p-4 rounded-2xl bg-surface border border-surface-variant flex flex-col md:flex-row gap-3 items-center justify-between">
             <div className="relative w-full md:w-80">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-variant" />
               <input
                 type="text"
                 placeholder="Search ticket #, subject or user..."
                 value={ticketSearch}
                 onChange={(e) => setTicketSearch(e.target.value)}
-                className="w-full h-10 pl-10 pr-4 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                className="w-full h-10 pl-10 pr-4 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
               />
             </div>
 
@@ -2950,8 +2950,8 @@ export default function AdminClient({
                       onClick={() => setTicketStatusFilter(st)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize whitespace-nowrap transition-all ${
                         ticketStatusFilter === st
-                          ? "bg-stitch-primary text-black font-bold shadow-[0_0_10px_rgba(125,211,252,0.3)]"
-                          : "text-slate-400 hover:text-white hover:bg-white/5"
+                          ? "bg-stitch-primary text-on-primary font-bold shadow-[0_0_10px_rgba(125,211,252,0.3)]"
+                          : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
                       }`}
                     >
                       {st.replace("_", " ")}
@@ -2964,13 +2964,13 @@ export default function AdminClient({
                 value={ticketPriorityFilter}
                 onChange={(e) => setTicketPriorityFilter(e.target.value)}
                 style={{ colorScheme: "dark" }}
-                className="h-9 px-3 rounded-xl bg-surface-container-high border border-white/10 text-white text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-[#141c2e] [&>option]:text-white"
+                className="h-9 px-3 rounded-xl bg-surface-container-high border border-outline-variant/50 text-on-surface text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-surface [&>option]:text-on-surface"
               >
-                <option value="all" className="bg-[#141c2e] text-white">All Priorities</option>
-                <option value="low" className="bg-[#141c2e] text-white">Low</option>
-                <option value="medium" className="bg-[#141c2e] text-white">Medium</option>
-                <option value="high" className="bg-[#141c2e] text-white">High</option>
-                <option value="urgent" className="bg-[#141c2e] text-white">Urgent</option>
+                <option value="all" className="bg-surface text-on-surface">All Priorities</option>
+                <option value="low" className="bg-surface text-on-surface">Low</option>
+                <option value="medium" className="bg-surface text-on-surface">Medium</option>
+                <option value="high" className="bg-surface text-on-surface">High</option>
+                <option value="urgent" className="bg-surface text-on-surface">Urgent</option>
               </select>
             </div>
           </div>
@@ -2980,7 +2980,7 @@ export default function AdminClient({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-surface-container-high border-b border-surface-variant text-slate-400 uppercase tracking-wider font-semibold">
+                  <tr className="bg-surface-container-high border-b border-surface-variant text-on-surface-variant uppercase tracking-wider font-semibold">
                     <th className="px-6 py-3.5 min-w-[120px]">Ticket ID</th>
                     <th className="px-6 py-3.5 min-w-[180px]">Customer</th>
                     <th className="px-6 py-3.5 min-w-[220px]">Subject & Category</th>
@@ -3011,7 +3011,7 @@ export default function AdminClient({
                     if (filtered.length === 0) {
                       return (
                         <tr>
-                          <td colSpan={8} className="px-6 py-12 text-center text-slate-400">
+                          <td colSpan={8} className="px-6 py-12 text-center text-on-surface-variant">
                             No support tickets found matching your filters.
                           </td>
                         </tr>
@@ -3026,7 +3026,7 @@ export default function AdminClient({
                           ? "bg-amber-500/20 text-amber-400 border-amber-500/30"
                           : t.priority === "medium"
                           ? "bg-sky-500/20 text-sky-400 border-sky-500/30"
-                          : "bg-slate-500/20 text-slate-400 border-slate-500/30";
+                          : "bg-slate-500/20 text-on-surface-variant border-slate-500/30";
 
                       const statusColor =
                         t.status === "open"
@@ -3035,28 +3035,28 @@ export default function AdminClient({
                           ? "bg-purple-500/20 text-purple-300 border-purple-500/40"
                           : t.status === "resolved"
                           ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
-                          : "bg-slate-500/20 text-slate-400 border-slate-500/30";
+                          : "bg-slate-500/20 text-on-surface-variant border-slate-500/30";
 
                       return (
-                        <tr key={t._id} className="hover:bg-white/[0.02] transition-colors">
+                        <tr key={t._id} className="hover:bg-surface-container/50 transition-colors">
                           <td className="px-6 py-4 font-mono font-bold text-stitch-primary">
                             {t.ticketNumber}
                           </td>
 
                           <td className="px-6 py-4">
-                            <span className="font-semibold text-white block">
+                            <span className="font-semibold text-on-surface block">
                               {t.userId?.name || "Customer"}
                             </span>
-                            <span className="text-[11px] text-slate-400 block font-mono">
+                            <span className="text-[11px] text-on-surface-variant block font-mono">
                               {t.userId?.email || ""}
                             </span>
                           </td>
 
                           <td className="px-6 py-4">
-                            <span className="font-semibold text-slate-200 block">
+                            <span className="font-semibold text-on-surface block">
                               {t.subject}
                             </span>
-                            <span className="text-[10px] text-slate-500 uppercase tracking-wider">
+                            <span className="text-[10px] text-on-surface-variant uppercase tracking-wider">
                               Category: {t.category || "General"}
                             </span>
                           </td>
@@ -3083,18 +3083,18 @@ export default function AdminClient({
                               value={t.assignedTo?._id || t.assignedTo || ""}
                               onChange={(e) => handleAssignTicket(t._id, e.target.value)}
                               style={{ colorScheme: "dark" }}
-                              className="h-8 px-2.5 rounded-lg bg-surface-container border border-white/10 text-white text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-[#141c2e] [&>option]:text-white"
+                              className="h-8 px-2.5 rounded-lg bg-surface-container border border-outline-variant/50 text-on-surface text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-surface [&>option]:text-on-surface"
                             >
-                              <option value="" className="bg-[#141c2e] text-white">Unassigned</option>
+                              <option value="" className="bg-surface text-on-surface">Unassigned</option>
                               {supportAgents.map((agent: AdminAny) => (
-                                <option key={agent._id} value={agent._id} className="bg-[#141c2e] text-white">
+                                <option key={agent._id} value={agent._id} className="bg-surface text-on-surface">
                                   {agent.name} {agent.isPlatformAdmin ? "(Admin)" : "(Agent)"}
                                 </option>
                               ))}
                             </select>
                           </td>
 
-                          <td className="px-6 py-4 font-mono text-slate-400" suppressHydrationWarning>
+                          <td className="px-6 py-4 font-mono text-on-surface-variant" suppressHydrationWarning>
                             {formatDate(t.lastReplyAt || t.updatedAt || t.createdAt)}
                           </td>
 
@@ -3135,15 +3135,15 @@ export default function AdminClient({
                   onClick={() => setRequestStatusFilter(st)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize transition-all ${
                     requestStatusFilter === st
-                      ? "bg-stitch-primary text-black font-bold shadow-[0_0_10px_rgba(125,211,252,0.3)]"
-                      : "text-slate-400 hover:text-white hover:bg-white/5"
+                      ? "bg-stitch-primary text-on-primary font-bold shadow-[0_0_10px_rgba(125,211,252,0.3)]"
+                      : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
                   }`}
                 >
                   {st}
                 </button>
               ))}
             </div>
-            <span className="text-xs text-slate-400 font-medium">
+            <span className="text-xs text-on-surface-variant font-medium">
               Showing {filteredRequests.length} requests
             </span>
           </div>
@@ -3152,7 +3152,7 @@ export default function AdminClient({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-surface-container-high border-b border-surface-variant text-slate-400 uppercase tracking-wider font-semibold">
+                  <tr className="bg-surface-container-high border-b border-surface-variant text-on-surface-variant uppercase tracking-wider font-semibold">
                     <th className="px-6 py-3.5 min-w-[120px]">Date</th>
                     <th className="px-6 py-3.5 min-w-[180px]">Workspace</th>
                     <th className="px-6 py-3.5 min-w-[200px]">Requested By</th>
@@ -3165,31 +3165,31 @@ export default function AdminClient({
                 <tbody className="divide-y divide-surface-variant/50">
                   {filteredRequests.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-6 py-12 text-center text-slate-400">
+                      <td colSpan={7} className="px-6 py-12 text-center text-on-surface-variant">
                         No upgrade requests found.
                       </td>
                     </tr>
                   ) : (
                     filteredRequests.map((req) => (
-                      <tr key={req._id} className="hover:bg-white/[0.02] transition-colors">
-                        <td suppressHydrationWarning className="px-6 py-4 font-mono text-slate-400">
+                      <tr key={req._id} className="hover:bg-surface-container/50 transition-colors">
+                        <td suppressHydrationWarning className="px-6 py-4 font-mono text-on-surface-variant">
                           {formatDate(req.createdAt)}
                         </td>
 
                         <td className="px-6 py-4">
-                          <span className="font-semibold text-white block">
+                          <span className="font-semibold text-on-surface block">
                             {req.workspaceId?.name || "Unknown"}
                           </span>
-                          <span className="text-[10px] text-slate-500 uppercase">
+                          <span className="text-[10px] text-on-surface-variant uppercase">
                             {req.workspaceId?.type || ""}
                           </span>
                         </td>
 
                         <td className="px-6 py-4">
-                          <span className="font-medium text-slate-200 block">
+                          <span className="font-medium text-on-surface block">
                             {req.requestedBy?.name || "Unknown"}
                           </span>
-                          <span className="text-[11px] text-slate-400 block font-mono">
+                          <span className="text-[11px] text-on-surface-variant block font-mono">
                             {req.requestedBy?.email || ""}
                           </span>
                         </td>
@@ -3202,7 +3202,7 @@ export default function AdminClient({
                                 : req.requestedPlan}
                             </span>
                             {req.requestedPlan?.includes("(") && (
-                              <span className="text-[10px] text-slate-400 font-mono whitespace-nowrap">
+                              <span className="text-[10px] text-on-surface-variant font-mono whitespace-nowrap">
                                 {req.requestedPlan.substring(
                                   req.requestedPlan.indexOf("(") + 1,
                                   req.requestedPlan.lastIndexOf(")")
@@ -3215,7 +3215,7 @@ export default function AdminClient({
                         {/* Price Column */}
                         <td className="px-6 py-4">
                           <div className="flex flex-col">
-                            <span className="font-mono font-bold text-white text-sm">
+                            <span className="font-mono font-bold text-on-surface text-sm">
                               {req.price ||
                                 (req.priceNum ? `$${Number(req.priceNum).toFixed(2)}/mo` : null) ||
                                 (req.requestedPlan?.toLowerCase().includes("pro")
@@ -3225,7 +3225,7 @@ export default function AdminClient({
                                   : "$29.99/mo")}
                             </span>
                             {req.billingCycle && (
-                              <span className="text-[10px] text-slate-400 capitalize">
+                              <span className="text-[10px] text-on-surface-variant capitalize">
                                 Cycle: {req.billingCycle}
                               </span>
                             )}
@@ -3271,7 +3271,7 @@ export default function AdminClient({
                               </button>
                             </div>
                           ) : (
-                            <span className="text-[11px] text-slate-500">Processed</span>
+                            <span className="text-[11px] text-on-surface-variant">Processed</span>
                           )}
                         </td>
                       </tr>
@@ -3294,20 +3294,20 @@ export default function AdminClient({
           {/* Uptime, Availability & Health Summary */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider">Application Uptime</span>
                 <Clock className="w-4 h-4 text-stitch-primary" />
               </div>
               <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-extrabold text-white">
+                <span className="text-2xl font-extrabold text-on-surface">
                   {diag.system?.uptime || "Active"}
                 </span>
               </div>
-              <p className="mt-2 text-[11px] text-slate-400">Host Uptime: {diag.system?.sysUptime}</p>
+              <p className="mt-2 text-[11px] text-on-surface-variant">Host Uptime: {diag.system?.sysUptime}</p>
             </div>
 
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider">System Availability</span>
                 <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               </div>
@@ -3315,23 +3315,23 @@ export default function AdminClient({
                 <span className="text-2xl font-extrabold text-emerald-400">
                   {diag.system?.availability || "99.98%"}
                 </span>
-                <span className="text-xs text-slate-400 font-medium">SLO Target</span>
+                <span className="text-xs text-on-surface-variant font-medium">SLO Target</span>
               </div>
-              <p className="mt-2 text-[11px] text-slate-400">Downtime: {diag.system?.downtimeMinutes || 0} minutes</p>
+              <p className="mt-2 text-[11px] text-on-surface-variant">Downtime: {diag.system?.downtimeMinutes || 0} minutes</p>
             </div>
 
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider">System RAM Usage</span>
                 <Cpu className="w-4 h-4 text-purple-400" />
               </div>
               <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-extrabold text-white">
+                <span className="text-2xl font-extrabold text-on-surface">
                   {diag.memory?.usedRAM_GB || 0} GB
                 </span>
-                <span className="text-xs text-slate-400">/ {diag.memory?.totalRAM_GB || 0} GB</span>
+                <span className="text-xs text-on-surface-variant">/ {diag.memory?.totalRAM_GB || 0} GB</span>
               </div>
-              <div className="mt-2 w-full bg-black/40 h-2 rounded-full overflow-hidden">
+              <div className="mt-2 w-full bg-surface-container-high h-2 rounded-full overflow-hidden">
                 <div
                   className="bg-purple-500 h-full rounded-full transition-all duration-500"
                   style={{ width: `${diag.memory?.usagePercent || 30}%` }}
@@ -3340,7 +3340,7 @@ export default function AdminClient({
             </div>
 
             <div className="p-5 rounded-2xl bg-surface border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400 mb-2">
+              <div className="flex items-center justify-between text-on-surface-variant mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider">CPU Utilization</span>
                 <Activity className="w-4 h-4 text-amber-400" />
               </div>
@@ -3348,9 +3348,9 @@ export default function AdminClient({
                 <span className="text-2xl font-extrabold text-amber-400">
                   {diag.cpu?.usagePercent || 5}%
                 </span>
-                <span className="text-xs text-slate-400">({diag.cpu?.cores || 1} Cores)</span>
+                <span className="text-xs text-on-surface-variant">({diag.cpu?.cores || 1} Cores)</span>
               </div>
-              <p className="mt-2 text-[11px] text-slate-400 truncate">{diag.cpu?.model}</p>
+              <p className="mt-2 text-[11px] text-on-surface-variant truncate">{diag.cpu?.model}</p>
             </div>
           </div>
 
@@ -3359,7 +3359,7 @@ export default function AdminClient({
             {/* Real Hardware & Database Storage Diagnostics */}
             <div className="p-6 rounded-2xl bg-surface border border-surface-variant space-y-5">
               <div className="flex items-center justify-between pb-3 border-b border-surface-variant">
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <h2 className="text-base font-bold text-on-surface flex items-center gap-2">
                   <Database className="w-5 h-5 text-stitch-primary" />
                   <span>Database & Storage Diagnostics</span>
                 </h2>
@@ -3373,12 +3373,12 @@ export default function AdminClient({
                   <div className="flex items-center gap-2.5">
                     <Database className="w-4 h-4 text-emerald-400" />
                     <div>
-                      <span className="font-semibold text-white block">MongoDB Cluster</span>
-                      <span className="text-[10px] text-slate-400">Database: {diag.database?.name}</span>
+                      <span className="font-semibold text-on-surface block">MongoDB Cluster</span>
+                      <span className="text-[10px] text-on-surface-variant">Database: {diag.database?.name}</span>
                     </div>
                   </div>
                   <div className="text-right">
-                    <span className="text-slate-300 font-mono font-bold block">
+                    <span className="text-on-surface-variant font-mono font-bold block">
                       {diag.database?.latencyMs}ms Latency
                     </span>
                     <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-400">
@@ -3389,19 +3389,19 @@ export default function AdminClient({
 
                 <div className="grid grid-cols-3 gap-2.5">
                   <div className="p-3 rounded-xl bg-surface-container-high border border-surface-variant text-center">
-                    <span className="text-[10px] text-slate-400 block">Collections</span>
-                    <span className="text-lg font-mono font-bold text-white">
+                    <span className="text-[10px] text-on-surface-variant block">Collections</span>
+                    <span className="text-lg font-mono font-bold text-on-surface">
                       {diag.database?.totalCollections || 0}
                     </span>
                   </div>
                   <div className="p-3 rounded-xl bg-surface-container-high border border-surface-variant text-center">
-                    <span className="text-[10px] text-slate-400 block">Data Size</span>
+                    <span className="text-[10px] text-on-surface-variant block">Data Size</span>
                     <span className="text-lg font-mono font-bold text-stitch-primary">
                       {diag.database?.dataSizeMB || "0"} MB
                     </span>
                   </div>
                   <div className="p-3 rounded-xl bg-surface-container-high border border-surface-variant text-center">
-                    <span className="text-[10px] text-slate-400 block">Storage Allocated</span>
+                    <span className="text-[10px] text-on-surface-variant block">Storage Allocated</span>
                     <span className="text-lg font-mono font-bold text-indigo-400">
                       {diag.database?.storageSizeMB || "0"} MB
                     </span>
@@ -3409,25 +3409,25 @@ export default function AdminClient({
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-surface-container-high border border-surface-variant space-y-2">
-                  <span className="text-[11px] font-semibold text-slate-300 block">
+                  <span className="text-[11px] font-semibold text-on-surface-variant block">
                     Node.js Runtime Memory Breakdown
                   </span>
-                  <div className="grid grid-cols-2 gap-2 text-slate-400">
+                  <div className="grid grid-cols-2 gap-2 text-on-surface-variant">
                     <div>
                       <span>Process Heap Used:</span>{" "}
-                      <span className="font-mono text-white font-bold">
+                      <span className="font-mono text-on-surface font-bold">
                         {diag.memory?.processHeapUsedMB || 0} MB
                       </span>
                     </div>
                     <div>
                       <span>Process RSS:</span>{" "}
-                      <span className="font-mono text-white font-bold">
+                      <span className="font-mono text-on-surface font-bold">
                         {diag.memory?.processRssMB || 0} MB
                       </span>
                     </div>
                     <div>
                       <span>Free Host Memory:</span>{" "}
-                      <span className="font-mono text-white font-bold">
+                      <span className="font-mono text-on-surface font-bold">
                         {diag.memory?.freeRAM_GB || 0} GB
                       </span>
                     </div>
@@ -3445,7 +3445,7 @@ export default function AdminClient({
             {/* Integrations & Environment */}
             <div className="p-6 rounded-2xl bg-surface border border-surface-variant space-y-5">
               <div className="flex items-center justify-between pb-3 border-b border-surface-variant">
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <h2 className="text-base font-bold text-on-surface flex items-center gap-2">
                   <Server className="w-5 h-5 text-stitch-primary" />
                   <span>Integration Gateways & Environment</span>
                 </h2>
@@ -3459,8 +3459,8 @@ export default function AdminClient({
                   <div className="flex items-center gap-2.5">
                     <Mail className="w-4 h-4 text-stitch-primary" />
                     <div>
-                      <span className="font-semibold text-white block">Resend Email Gateway</span>
-                      <span className="text-[10px] text-slate-400">Transactional OTP & System Dispatch</span>
+                      <span className="font-semibold text-on-surface block">Resend Email Gateway</span>
+                      <span className="text-[10px] text-on-surface-variant">Transactional OTP & System Dispatch</span>
                     </div>
                   </div>
                   <span
@@ -3478,15 +3478,15 @@ export default function AdminClient({
                   <div className="flex items-center gap-2.5">
                     <HardDrive className="w-4 h-4 text-purple-400" />
                     <div>
-                      <span className="font-semibold text-white block">Cloudinary Media Gateway</span>
-                      <span className="text-[10px] text-slate-400">Authenticated Storage & Documents</span>
+                      <span className="font-semibold text-on-surface block">Cloudinary Media Gateway</span>
+                      <span className="text-[10px] text-on-surface-variant">Authenticated Storage & Documents</span>
                     </div>
                   </div>
                   <span
                     className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                       diag.integrations?.cloudinary
                         ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                        : "bg-slate-500/20 text-slate-400 border border-slate-500/30"
+                        : "bg-slate-500/20 text-on-surface-variant border border-slate-500/30"
                     }`}
                   >
                     {diag.integrations?.cloudinary ? "Authenticated Mode" : "Optional / Idle"}
@@ -3494,21 +3494,21 @@ export default function AdminClient({
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-surface-container-high border border-surface-variant space-y-1.5">
-                  <span className="text-[11px] font-semibold text-slate-300 block">
+                  <span className="text-[11px] font-semibold text-on-surface-variant block">
                     Server Runtime Environment
                   </span>
-                  <div className="space-y-1 text-slate-400">
+                  <div className="space-y-1 text-on-surface-variant">
                     <div className="flex justify-between">
                       <span>Node Engine:</span>
-                      <span className="font-mono text-white font-medium">{diag.environment?.nodeVersion}</span>
+                      <span className="font-mono text-on-surface font-medium">{diag.environment?.nodeVersion}</span>
                     </div>
                     <div className="flex justify-between">
                       <span>Operating Platform:</span>
-                      <span className="font-mono text-white font-medium">{diag.environment?.platform}</span>
+                      <span className="font-mono text-on-surface font-medium">{diag.environment?.platform}</span>
                     </div>
                     <div className="flex justify-between">
                       <span>Server Clock:</span>
-                      <span className="font-mono text-slate-300" suppressHydrationWarning>
+                      <span className="font-mono text-on-surface-variant" suppressHydrationWarning>
                         {diag?.timestamp ? formatTime(diag.timestamp) : "Live"} (UTC)
                       </span>
                     </div>
@@ -3521,11 +3521,11 @@ export default function AdminClient({
           {/* Broadcast Platform Notification Tool */}
           <div className="p-6 rounded-2xl bg-surface border border-surface-variant space-y-5">
             <div className="pb-3 border-b border-surface-variant">
-              <h2 className="text-base font-bold text-white flex items-center gap-2">
+              <h2 className="text-base font-bold text-on-surface flex items-center gap-2">
                 <Bell className="w-5 h-5 text-stitch-primary" />
                 <span>Broadcast System Announcement</span>
               </h2>
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="text-xs text-on-surface-variant mt-1">
                 Dispatches an in-app system notification to every registered user on the platform.
               </p>
             </div>
@@ -3533,7 +3533,7 @@ export default function AdminClient({
             <form onSubmit={handleBroadcast} className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-3.5">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                  <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                     Notification Title
                   </label>
                   <input
@@ -3542,12 +3542,12 @@ export default function AdminClient({
                     placeholder="e.g. Scheduled Maintenance or New Feature Release"
                     value={broadcastTitle}
                     onChange={(e) => setBroadcastTitle(e.target.value)}
-                    className="w-full h-10 px-3.5 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                    className="w-full h-10 px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                  <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                     Destination URL
                   </label>
                   <input
@@ -3555,14 +3555,14 @@ export default function AdminClient({
                     placeholder="/dashboard"
                     value={broadcastUrl}
                     onChange={(e) => setBroadcastUrl(e.target.value)}
-                    className="w-full h-10 px-3.5 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                    className="w-full h-10 px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                   />
                 </div>
               </div>
 
               <div className="space-y-3.5 flex flex-col justify-between">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                  <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                     Announcement Body
                   </label>
                   <textarea
@@ -3571,14 +3571,14 @@ export default function AdminClient({
                     placeholder="Enter detailed notification content here..."
                     value={broadcastBody}
                     onChange={(e) => setBroadcastBody(e.target.value)}
-                    className="w-full p-3 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                    className="w-full p-3 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={broadcastSending}
-                  className="w-full h-10 rounded-xl bg-gradient-to-r from-stitch-primary to-blue-400 text-black font-bold text-xs flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
+                  className="w-full h-10 rounded-xl bg-gradient-to-r from-stitch-primary to-blue-400 text-on-primary font-bold text-xs flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>
@@ -3593,21 +3593,21 @@ export default function AdminClient({
 
       {/* MODAL 1: DIRECT USER MESSAGING MODAL */}
       {directMsgUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-lg rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-surface-variant">
               <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
                   <Mail className="w-4 h-4 text-stitch-primary" />
                   <span>Dispatch Direct Message</span>
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Recipient: <span className="text-white font-medium">{directMsgUser.name}</span> ({directMsgUser.email})
+                <p className="text-xs text-on-surface-variant mt-0.5">
+                  Recipient: <span className="text-on-surface font-medium">{directMsgUser.name}</span> ({directMsgUser.email})
                 </p>
               </div>
               <button
                 onClick={() => setDirectMsgUser(null)}
-                className="text-slate-400 hover:text-white text-lg"
+                className="text-on-surface-variant hover:text-on-surface text-lg"
               >
                 ✕
               </button>
@@ -3615,7 +3615,7 @@ export default function AdminClient({
 
             <form onSubmit={handleSendDirectMessage} className="space-y-3.5">
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                   Subject Line
                 </label>
                 <input
@@ -3624,12 +3624,12 @@ export default function AdminClient({
                   placeholder="e.g. Account Verification or Custom Quota Notice"
                   value={directMsgSubject}
                   onChange={(e) => setDirectMsgSubject(e.target.value)}
-                  className="w-full h-10 px-3.5 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                  className="w-full h-10 px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                   Message Content
                 </label>
                 <textarea
@@ -3638,12 +3638,12 @@ export default function AdminClient({
                   placeholder="Write the message directly to the user..."
                   value={directMsgBody}
                   onChange={(e) => setDirectMsgBody(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                  className="w-full p-3 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                 />
               </div>
 
               <div className="p-3 rounded-xl bg-surface-container-high border border-surface-variant flex items-center justify-between">
-                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-on-surface-variant cursor-pointer">
                   <input
                     type="checkbox"
                     checked={directMsgSendNotification}
@@ -3653,7 +3653,7 @@ export default function AdminClient({
                   <span>Send In-App Notification</span>
                 </label>
 
-                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-on-surface-variant cursor-pointer">
                   <input
                     type="checkbox"
                     checked={directMsgSendEmail}
@@ -3668,14 +3668,14 @@ export default function AdminClient({
                 <button
                   type="button"
                   onClick={() => setDirectMsgUser(null)}
-                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold"
+                  className="px-4 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={directMsgSending}
-                  className="px-5 py-2 rounded-xl bg-stitch-primary text-black font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl bg-stitch-primary text-on-primary font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{directMsgSending ? "Sending..." : "Dispatch Message"}</span>
@@ -3688,32 +3688,32 @@ export default function AdminClient({
 
       {/* MODAL 2: CONTACT MESSAGE DETAIL & EMAIL REPLY MODAL */}
       {selectedContact && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-xl rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-surface-variant">
               <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
                   <Inbox className="w-4 h-4 text-stitch-primary" />
                   <span>Contact Inquiry Details</span>
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  From: <span className="text-white font-medium">{selectedContact.name}</span> ({selectedContact.email})
+                <p className="text-xs text-on-surface-variant mt-0.5">
+                  From: <span className="text-on-surface font-medium">{selectedContact.name}</span> ({selectedContact.email})
                 </p>
               </div>
               <button
                 onClick={() => setSelectedContact(null)}
-                className="text-slate-400 hover:text-white text-lg"
+                className="text-on-surface-variant hover:text-on-surface text-lg"
               >
                 ✕
               </button>
             </div>
 
             <div className="p-4 rounded-xl bg-surface-container-high border border-surface-variant space-y-2 text-xs">
-              <div className="flex justify-between text-slate-400 font-mono">
+              <div className="flex justify-between text-on-surface-variant font-mono">
                 <span>Subject: {selectedContact.subject || "General Inquiry"}</span>
                 <span suppressHydrationWarning>{formatDateTime(selectedContact.createdAt)}</span>
               </div>
-              <p className="text-slate-200 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed pt-1">
+              <p className="text-on-surface whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed pt-1">
                 {selectedContact.message}
               </p>
             </div>
@@ -3723,13 +3723,13 @@ export default function AdminClient({
                 <span className="font-semibold text-emerald-400 block" suppressHydrationWarning>
                   Previous Admin Reply (Replied on {formatDate(selectedContact.repliedAt)}):
                 </span>
-                <p className="text-slate-300">{selectedContact.adminReplyNotes}</p>
+                <p className="text-on-surface-variant">{selectedContact.adminReplyNotes}</p>
               </div>
             )}
 
             <form onSubmit={handleReplyContact} className="space-y-3.5">
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                   Dispatch Email Reply
                 </label>
                 <textarea
@@ -3738,7 +3738,7 @@ export default function AdminClient({
                   placeholder={`Write your response to ${selectedContact.name}...`}
                   value={replyText}
                   onChange={(e) => setReplyText(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                  className="w-full p-3 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                 />
               </div>
 
@@ -3746,14 +3746,14 @@ export default function AdminClient({
                 <button
                   type="button"
                   onClick={() => setSelectedContact(null)}
-                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold"
+                  className="px-4 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-xs font-semibold"
                 >
                   Close
                 </button>
                 <button
                   type="submit"
                   disabled={replySending || !replyText.trim()}
-                  className="px-5 py-2 rounded-xl bg-stitch-primary text-black font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl bg-stitch-primary text-on-primary font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{replySending ? "Dispatching Email..." : "Send Email Reply"}</span>
@@ -3766,21 +3766,21 @@ export default function AdminClient({
 
       {/* MODAL 3: CUSTOM PLAN BUILDER MODAL */}
       {isPlanModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-surface-variant">
               <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
                   <Sliders className="w-4 h-4 text-stitch-primary" />
                   <span>{editingPlanSlug ? "Configure Plan" : "Create Customized Plan"}</span>
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-on-surface-variant mt-0.5">
                   Define custom member counts, section limits, storage allocation, and pricing.
                 </p>
               </div>
               <button
                 onClick={() => setIsPlanModalOpen(false)}
-                className="text-slate-400 hover:text-white text-lg"
+                className="text-on-surface-variant hover:text-on-surface text-lg"
               >
                 ✕
               </button>
@@ -3789,7 +3789,7 @@ export default function AdminClient({
             <form onSubmit={handleSavePlan} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                  <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                     Plan Name
                   </label>
                   <input
@@ -3798,28 +3798,28 @@ export default function AdminClient({
                     placeholder="e.g. Agency Pro or Growth 25"
                     value={planFormName}
                     onChange={(e) => setPlanFormName(e.target.value)}
-                    className="w-full h-10 px-3.5 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                    className="w-full h-10 px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                  <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                     Target Audience
                   </label>
                   <select
                     value={planFormTarget}
                     onChange={(e) => setPlanFormTarget(e.target.value as AdminAny)}
                     style={{ colorScheme: "dark" }}
-                    className="w-full h-10 px-3 rounded-xl bg-surface-container-high border border-white/10 text-white text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-[#141c2e] [&>option]:text-white"
+                    className="w-full h-10 px-3 rounded-xl bg-surface-container-high border border-outline-variant/50 text-on-surface text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-surface [&>option]:text-on-surface"
                   >
-                    <option value="individual" className="bg-[#141c2e] text-white">Individual</option>
-                    <option value="team" className="bg-[#141c2e] text-white">Team Workspaces</option>
-                    <option value="enterprise" className="bg-[#141c2e] text-white">Enterprise</option>
+                    <option value="individual" className="bg-surface text-on-surface">Individual</option>
+                    <option value="team" className="bg-surface text-on-surface">Team Workspaces</option>
+                    <option value="enterprise" className="bg-surface text-on-surface">Enterprise</option>
                   </select>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                  <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                     Price Display (e.g. $29)
                   </label>
                   <input
@@ -3828,12 +3828,12 @@ export default function AdminClient({
                     placeholder="$29"
                     value={planFormPrice}
                     onChange={(e) => setPlanFormPrice(e.target.value)}
-                    className="w-full h-10 px-3.5 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                    className="w-full h-10 px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                  <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                     Price Numeric (for calculations)
                   </label>
                   <input
@@ -3841,13 +3841,13 @@ export default function AdminClient({
                     required
                     value={planFormPriceNum}
                     onChange={(e) => setPlanFormPriceNum(Number(e.target.value))}
-                    className="w-full h-10 px-3.5 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                    className="w-full h-10 px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                   />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                   Short Description
                 </label>
                 <input
@@ -3855,18 +3855,18 @@ export default function AdminClient({
                   placeholder="Tailored plan description..."
                   value={planFormDescription}
                   onChange={(e) => setPlanFormDescription(e.target.value)}
-                  className="w-full h-10 px-3.5 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                  className="w-full h-10 px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                 />
               </div>
 
               {/* Resource Quotas Grid */}
               <div className="p-4 rounded-xl bg-surface-container-high border border-surface-variant space-y-3">
-                <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                <h4 className="text-xs font-bold text-on-surface uppercase tracking-wider">
                   Resource Quotas & Allocation
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-1">
-                    <label className="text-[10px] text-slate-400 block">
+                    <label className="text-[10px] text-on-surface-variant block">
                       Max Members
                     </label>
                     <input
@@ -3874,12 +3874,12 @@ export default function AdminClient({
                       min={1}
                       value={planFormMaxMembers}
                       onChange={(e) => setPlanFormMaxMembers(Number(e.target.value))}
-                      className="w-full h-9 px-3 rounded-lg bg-black/30 border border-white/10 text-white text-xs"
+                      className="w-full h-9 px-3 rounded-lg bg-surface-container-low border border-outline-variant/50 text-on-surface text-xs"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] text-slate-400 block">
+                    <label className="text-[10px] text-on-surface-variant block">
                       Custom Sections
                     </label>
                     <input
@@ -3887,12 +3887,12 @@ export default function AdminClient({
                       min={1}
                       value={planFormMaxSections}
                       onChange={(e) => setPlanFormMaxSections(Number(e.target.value))}
-                      className="w-full h-9 px-3 rounded-lg bg-black/30 border border-white/10 text-white text-xs"
+                      className="w-full h-9 px-3 rounded-lg bg-surface-container-low border border-outline-variant/50 text-on-surface text-xs"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] text-slate-400 block">
+                    <label className="text-[10px] text-on-surface-variant block">
                       Storage Quota (MB)
                     </label>
                     <input
@@ -3900,14 +3900,14 @@ export default function AdminClient({
                       min={100}
                       value={planFormMaxStorageMB}
                       onChange={(e) => setPlanFormMaxStorageMB(Number(e.target.value))}
-                      className="w-full h-9 px-3 rounded-lg bg-black/30 border border-white/10 text-white text-xs"
+                      className="w-full h-9 px-3 rounded-lg bg-surface-container-low border border-outline-variant/50 text-on-surface text-xs"
                     />
                   </div>
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                   Features (One per line)
                 </label>
                 <textarea
@@ -3915,12 +3915,12 @@ export default function AdminClient({
                   placeholder={"Unlimited Tasks & Routines\nCustom Database Fields\nPriority Email Support"}
                   value={planFormFeatures}
                   onChange={(e) => setPlanFormFeatures(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                  className="w-full p-3 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                 />
               </div>
 
               <div className="flex items-center justify-between pt-2">
-                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-on-surface-variant cursor-pointer">
                   <input
                     type="checkbox"
                     checked={planFormIsActive}
@@ -3934,14 +3934,14 @@ export default function AdminClient({
                   <button
                     type="button"
                     onClick={() => setIsPlanModalOpen(false)}
-                    className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold"
+                    className="px-4 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-xs font-semibold"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={planFormSaving}
-                    className="px-5 py-2 rounded-xl bg-stitch-primary text-black font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
+                    className="px-5 py-2 rounded-xl bg-stitch-primary text-on-primary font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
                   >
                     <span>{planFormSaving ? "Saving..." : "Save Plan"}</span>
                   </button>
@@ -3954,21 +3954,21 @@ export default function AdminClient({
 
       {/* MODAL 4: MULTI-AUDIENCE TARGETED MESSAGING MODAL */}
       {isTargetedMsgModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-lg rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-surface-variant">
               <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
                   <Send className="w-4 h-4 text-stitch-primary" />
                   <span>Dispatch Targeted Platform Notice</span>
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-on-surface-variant mt-0.5">
                   Send transactional emails and in-app dashboard notifications to chosen recipients.
                 </p>
               </div>
               <button
                 onClick={() => setIsTargetedMsgModalOpen(false)}
-                className="text-slate-400 hover:text-white text-lg"
+                className="text-on-surface-variant hover:text-on-surface text-lg"
               >
                 ✕
               </button>
@@ -3977,7 +3977,7 @@ export default function AdminClient({
             <form onSubmit={handleSendTargetedMessage} className="space-y-4">
               {/* Audience Target Selector */}
               <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                   Target Audience
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -4005,7 +4005,7 @@ export default function AdminClient({
                       className={`p-2.5 rounded-xl border text-xs font-semibold text-left transition-all ${
                         msgTargetType === opt.id
                           ? "bg-stitch-primary/20 border-stitch-primary/50 text-stitch-primary"
-                          : "bg-surface-container-high border-surface-variant text-slate-300 hover:bg-white/5"
+                          : "bg-surface-container-high border-surface-variant text-on-surface-variant hover:bg-surface-container-high"
                       } ${opt.disabled ? "opacity-40 cursor-not-allowed" : ""}`}
                     >
                       {opt.label}
@@ -4017,27 +4017,27 @@ export default function AdminClient({
               {/* Plan filter if targetType === 'plan' */}
               {msgTargetType === "plan" && (
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                  <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                     Filter by Subscription Plan Tier
                   </label>
                   <select
                     value={msgPlanFilter}
                     onChange={(e) => setMsgPlanFilter(e.target.value)}
                     style={{ colorScheme: "dark" }}
-                    className="w-full h-10 px-3 rounded-xl bg-surface-container-high border border-white/10 text-white text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-[#141c2e] [&>option]:text-white"
+                    className="w-full h-10 px-3 rounded-xl bg-surface-container-high border border-outline-variant/50 text-on-surface text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-surface [&>option]:text-on-surface"
                   >
-                    <option value="pro" className="bg-[#141c2e] text-white">Pro Plan Subscribers</option>
-                    <option value="enterprise" className="bg-[#141c2e] text-white">Enterprise Plan Subscribers</option>
-                    <option value="free" className="bg-[#141c2e] text-white">Free Starter Users</option>
+                    <option value="pro" className="bg-surface text-on-surface">Pro Plan Subscribers</option>
+                    <option value="enterprise" className="bg-surface text-on-surface">Enterprise Plan Subscribers</option>
+                    <option value="free" className="bg-surface text-on-surface">Free Starter Users</option>
                   </select>
                 </div>
               )}
 
               {/* Channels checkboxes */}
               <div className="p-3 rounded-xl bg-surface-container-high border border-surface-variant flex items-center justify-between">
-                <span className="text-xs font-bold text-white">Delivery Channels:</span>
+                <span className="text-xs font-bold text-on-surface">Delivery Channels:</span>
                 <div className="flex items-center gap-4">
-                  <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                  <label className="flex items-center gap-1.5 text-xs text-on-surface-variant cursor-pointer">
                     <input
                       type="checkbox"
                       checked={msgSendNotif}
@@ -4046,7 +4046,7 @@ export default function AdminClient({
                     />
                     <span>In-App Alert</span>
                   </label>
-                  <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                  <label className="flex items-center gap-1.5 text-xs text-on-surface-variant cursor-pointer">
                     <input
                       type="checkbox"
                       checked={msgSendEmail}
@@ -4059,7 +4059,7 @@ export default function AdminClient({
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                   Subject Line
                 </label>
                 <input
@@ -4068,12 +4068,12 @@ export default function AdminClient({
                   placeholder="e.g. Important Notice: Scheduled Platform Update"
                   value={msgSubject}
                   onChange={(e) => setMsgSubject(e.target.value)}
-                  className="w-full h-10 px-3.5 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                  className="w-full h-10 px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                   Notice Body / Announcement Content
                 </label>
                 <textarea
@@ -4082,7 +4082,7 @@ export default function AdminClient({
                   placeholder="Type the message body to dispatch..."
                   value={msgBody}
                   onChange={(e) => setMsgBody(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                  className="w-full p-3 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                 />
               </div>
 
@@ -4090,14 +4090,14 @@ export default function AdminClient({
                 <button
                   type="button"
                   onClick={() => setIsTargetedMsgModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold"
+                  className="px-4 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={msgSending || !msgSubject.trim() || !msgBody.trim()}
-                  className="px-5 py-2 rounded-xl bg-stitch-primary text-black font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl bg-stitch-primary text-on-primary font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{msgSending ? "Dispatching..." : "Send Announcement"}</span>
@@ -4110,21 +4110,21 @@ export default function AdminClient({
 
       {/* MODAL 5: EDIT TERMS & APPROVE UPGRADE REQUEST */}
       {editingRequest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-md rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-surface-variant">
               <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
                   <Edit className="w-4 h-4 text-stitch-primary" />
                   <span>Edit Terms & Approve Request</span>
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-on-surface-variant mt-0.5">
                   Adjust custom pricing, tier label, or validity duration before approving.
                 </p>
               </div>
               <button
                 onClick={() => setEditingRequest(null)}
-                className="text-slate-400 hover:text-white text-lg"
+                className="text-on-surface-variant hover:text-on-surface text-lg"
               >
                 ✕
               </button>
@@ -4132,14 +4132,14 @@ export default function AdminClient({
 
             <div className="p-3.5 rounded-xl bg-surface-container-high border border-surface-variant space-y-1 text-xs">
               <div className="flex justify-between">
-                <span className="text-slate-400">Workspace:</span>
-                <span className="font-semibold text-white">
+                <span className="text-on-surface-variant">Workspace:</span>
+                <span className="font-semibold text-on-surface">
                   {editingRequest.workspaceId?.name || "Workspace"}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Requested By:</span>
-                <span className="font-semibold text-white">
+                <span className="text-on-surface-variant">Requested By:</span>
+                <span className="font-semibold text-on-surface">
                   {editingRequest.requestedBy?.name || editingRequest.requestedBy?.email}
                 </span>
               </div>
@@ -4147,7 +4147,7 @@ export default function AdminClient({
 
             <form onSubmit={handleApproveWithTerms} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                   Plan Tier / Name
                 </label>
                 <input
@@ -4155,17 +4155,17 @@ export default function AdminClient({
                   required
                   value={editReqPlan}
                   onChange={(e) => setEditReqPlan(e.target.value)}
-                  className="w-full h-10 px-3.5 rounded-xl bg-black/20 border border-white/10 text-white text-xs focus:outline-none focus:border-stitch-primary font-mono"
+                  className="w-full h-10 px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface text-xs focus:outline-none focus:border-stitch-primary font-mono"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                  <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                     Approved Price ($)
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">$</span>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-xs">$</span>
                     <input
                       type="number"
                       step="0.01"
@@ -4173,13 +4173,13 @@ export default function AdminClient({
                       required
                       value={editReqPrice}
                       onChange={(e) => setEditReqPrice(parseFloat(e.target.value) || 0)}
-                      className="w-full h-10 pl-7 pr-3 rounded-xl bg-black/20 border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-stitch-primary"
+                      className="w-full h-10 pl-7 pr-3 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface font-mono text-xs focus:outline-none focus:border-stitch-primary"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                  <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                     Validity (Days)
                   </label>
                   <input
@@ -4188,7 +4188,7 @@ export default function AdminClient({
                     required
                     value={editReqDuration}
                     onChange={(e) => setEditReqDuration(parseInt(e.target.value) || 30)}
-                    className="w-full h-10 px-3 rounded-xl bg-black/20 border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-stitch-primary"
+                    className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface font-mono text-xs focus:outline-none focus:border-stitch-primary"
                   />
                 </div>
               </div>
@@ -4201,14 +4201,14 @@ export default function AdminClient({
                 <button
                   type="button"
                   onClick={() => setEditingRequest(null)}
-                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold"
+                  className="px-4 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={editReqSubmitting}
-                  className="px-5 py-2 rounded-xl bg-emerald-500 text-black font-bold text-xs flex items-center gap-1.5 shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_20px_rgba(16,185,129,0.5)] transition-all disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_20px_rgba(16,185,129,0.5)] transition-all disabled:opacity-50"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>{editReqSubmitting ? "Approving..." : "Confirm & Record Income"}</span>
@@ -4221,21 +4221,21 @@ export default function AdminClient({
 
       {/* MODAL 6: MANUAL RENEWAL PAYMENT RECORDING */}
       {manualPaymentUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-md rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-surface-variant">
               <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
                   <DollarSign className="w-4 h-4 text-emerald-400" />
                   <span>Record Renewal Payment</span>
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-on-surface-variant mt-0.5">
                   Record offline or manual payment, extend validity date, and log platform income.
                 </p>
               </div>
               <button
                 onClick={() => setManualPaymentUser(null)}
-                className="text-slate-400 hover:text-white text-lg"
+                className="text-on-surface-variant hover:text-on-surface text-lg"
               >
                 ✕
               </button>
@@ -4243,13 +4243,13 @@ export default function AdminClient({
 
             <div className="p-3.5 rounded-xl bg-surface-container-high border border-surface-variant space-y-1 text-xs">
               <div className="flex justify-between">
-                <span className="text-slate-400">User:</span>
-                <span className="font-semibold text-white">
+                <span className="text-on-surface-variant">User:</span>
+                <span className="font-semibold text-on-surface">
                   {manualPaymentUser.name || manualPaymentUser.email}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Current Plan:</span>
+                <span className="text-on-surface-variant">Current Plan:</span>
                 <span className="font-mono text-stitch-primary uppercase font-bold">
                   {manualPaymentUser.plan || "PRO"}
                 </span>
@@ -4258,28 +4258,28 @@ export default function AdminClient({
 
             <form onSubmit={handleRecordManualPayment} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                   Subscription Plan
                 </label>
                 <select
                   value={paymentPlan}
                   onChange={(e) => setPaymentPlan(e.target.value)}
                   style={{ colorScheme: "dark" }}
-                  className="w-full h-10 px-3 rounded-xl bg-surface-container-high border border-white/10 text-white text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-[#141c2e] [&>option]:text-white"
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-high border border-outline-variant/50 text-on-surface text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-surface [&>option]:text-on-surface"
                 >
-                  <option value="pro" className="bg-[#141c2e] text-white">Pro Plan</option>
-                  <option value="enterprise" className="bg-[#141c2e] text-white">Enterprise Plan</option>
-                  <option value="custom" className="bg-[#141c2e] text-white">Custom Tailored Plan</option>
+                  <option value="pro" className="bg-surface text-on-surface">Pro Plan</option>
+                  <option value="enterprise" className="bg-surface text-on-surface">Enterprise Plan</option>
+                  <option value="custom" className="bg-surface text-on-surface">Custom Tailored Plan</option>
                 </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                  <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                     Amount Received ($)
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">$</span>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-xs">$</span>
                     <input
                       type="number"
                       step="0.01"
@@ -4287,13 +4287,13 @@ export default function AdminClient({
                       required
                       value={paymentAmount}
                       onChange={(e) => setPaymentAmount(parseFloat(e.target.value) || 0)}
-                      className="w-full h-10 pl-7 pr-3 rounded-xl bg-black/20 border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-stitch-primary"
+                      className="w-full h-10 pl-7 pr-3 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface font-mono text-xs focus:outline-none focus:border-stitch-primary"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-300 uppercase">
+                  <label className="text-[11px] font-semibold text-on-surface-variant uppercase">
                     Extend By (Days)
                   </label>
                   <input
@@ -4302,7 +4302,7 @@ export default function AdminClient({
                     required
                     value={paymentDurationDays}
                     onChange={(e) => setPaymentDurationDays(parseInt(e.target.value) || 30)}
-                    className="w-full h-10 px-3 rounded-xl bg-black/20 border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-stitch-primary"
+                    className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface font-mono text-xs focus:outline-none focus:border-stitch-primary"
                   />
                 </div>
               </div>
@@ -4315,14 +4315,14 @@ export default function AdminClient({
                 <button
                   type="button"
                   onClick={() => setManualPaymentUser(null)}
-                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold"
+                  className="px-4 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={paymentRecording}
-                  className="px-5 py-2 rounded-xl bg-emerald-500 text-black font-bold text-xs flex items-center gap-1.5 shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_20px_rgba(16,185,129,0.5)] transition-all disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_20px_rgba(16,185,129,0.5)] transition-all disabled:opacity-50"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>{paymentRecording ? "Recording..." : "Record Payment & Issue Renewal"}</span>
@@ -4335,25 +4335,25 @@ export default function AdminClient({
 
       {/* MODAL 7: SUPPORT TICKET DETAILS & REPLY THREAD */}
       {activeTicket && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4 overflow-hidden">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-2xl bg-surface border border-surface-variant shadow-2xl p-6 space-y-4 overflow-hidden">
             <div className="flex items-center justify-between pb-3 border-b border-surface-variant shrink-0">
               <div>
                 <div className="flex items-center gap-2">
                   <span className="font-mono font-bold text-stitch-primary text-sm">
                     {activeTicket.ticketNumber}
                   </span>
-                  <span className="text-white font-bold text-base truncate max-w-md">
+                  <span className="text-on-surface font-bold text-base truncate max-w-md">
                     {activeTicket.subject}
                   </span>
                 </div>
-                <p className="text-xs text-slate-400 mt-0.5" suppressHydrationWarning>
+                <p className="text-xs text-on-surface-variant mt-0.5" suppressHydrationWarning>
                   Opened by {activeTicket.userId?.name || "Customer"} ({activeTicket.userId?.email || ""}) • {formatDateTime(activeTicket.createdAt)}
                 </p>
               </div>
               <button
                 onClick={() => setActiveTicket(null)}
-                className="text-slate-400 hover:text-white text-lg shrink-0"
+                className="text-on-surface-variant hover:text-on-surface text-lg shrink-0"
               >
                 ✕
               </button>
@@ -4362,38 +4362,38 @@ export default function AdminClient({
             {/* Quick Status and Priority Toggles */}
             <div className="p-3 rounded-xl bg-surface-container-high border border-surface-variant flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
               <div className="flex items-center gap-2">
-                <span className="text-slate-400">Status:</span>
+                <span className="text-on-surface-variant">Status:</span>
                 <select
                   value={activeTicket.status}
                   onChange={(e) => handleUpdateTicketStatus(activeTicket._id, e.target.value)}
                   style={{ colorScheme: "dark" }}
-                  className="h-7 px-2 rounded-lg bg-surface-container border border-white/10 text-white font-semibold text-xs focus:outline-none focus:border-stitch-primary capitalize [&>option]:bg-[#141c2e] [&>option]:text-white"
+                  className="h-7 px-2 rounded-lg bg-surface-container border border-outline-variant/50 text-on-surface font-semibold text-xs focus:outline-none focus:border-stitch-primary capitalize [&>option]:bg-surface [&>option]:text-on-surface"
                 >
-                  <option value="open" className="bg-[#141c2e] text-white">Open</option>
-                  <option value="in_progress" className="bg-[#141c2e] text-white">In Progress</option>
-                  <option value="resolved" className="bg-[#141c2e] text-white">Resolved</option>
-                  <option value="closed" className="bg-[#141c2e] text-white">Closed</option>
+                  <option value="open" className="bg-surface text-on-surface">Open</option>
+                  <option value="in_progress" className="bg-surface text-on-surface">In Progress</option>
+                  <option value="resolved" className="bg-surface text-on-surface">Resolved</option>
+                  <option value="closed" className="bg-surface text-on-surface">Closed</option>
                 </select>
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-slate-400">Priority:</span>
+                <span className="text-on-surface-variant">Priority:</span>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-stitch-primary/10 text-stitch-primary border border-stitch-primary/30">
                   {activeTicket.priority}
                 </span>
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-slate-400">Assigned:</span>
+                <span className="text-on-surface-variant">Assigned:</span>
                 <select
                   value={activeTicket.assignedTo?._id || activeTicket.assignedTo || ""}
                   onChange={(e) => handleAssignTicket(activeTicket._id, e.target.value)}
                   style={{ colorScheme: "dark" }}
-                  className="h-7 px-2 rounded-lg bg-surface-container border border-white/10 text-white text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-[#141c2e] [&>option]:text-white"
+                  className="h-7 px-2 rounded-lg bg-surface-container border border-outline-variant/50 text-on-surface text-xs focus:outline-none focus:border-stitch-primary [&>option]:bg-surface [&>option]:text-on-surface"
                 >
-                  <option value="" className="bg-[#141c2e] text-white">Unassigned</option>
+                  <option value="" className="bg-surface text-on-surface">Unassigned</option>
                   {supportAgents.map((agent: AdminAny) => (
-                    <option key={agent._id} value={agent._id} className="bg-[#141c2e] text-white">
+                    <option key={agent._id} value={agent._id} className="bg-surface text-on-surface">
                       {agent.name}
                     </option>
                   ))}
@@ -4410,24 +4410,24 @@ export default function AdminClient({
                     key={i}
                     className={`flex flex-col ${isStaff ? "items-end" : "items-start"}`}
                   >
-                    <div className="flex items-center gap-2 mb-1 px-1 text-[11px] text-slate-400">
+                    <div className="flex items-center gap-2 mb-1 px-1 text-[11px] text-on-surface-variant">
                       {isStaff ? (
                         <>
-                          <span suppressHydrationWarning className="text-slate-500 font-mono text-[10px]">
+                          <span suppressHydrationWarning className="text-on-surface-variant font-mono text-[10px]">
                             {formatTime(msg.createdAt)}
                           </span>
-                          <span className="font-bold text-white">{msg.senderName}</span>
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-stitch-primary text-black">
+                          <span className="font-bold text-on-surface">{msg.senderName}</span>
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-stitch-primary text-on-primary">
                             Staff
                           </span>
                         </>
                       ) : (
                         <>
-                          <span className="font-bold text-white">{msg.senderName}</span>
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-white/10 text-slate-300">
+                          <span className="font-bold text-on-surface">{msg.senderName}</span>
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-surface-container-high text-on-surface-variant">
                             Customer
                           </span>
-                          <span suppressHydrationWarning className="text-slate-500 font-mono text-[10px]">
+                          <span suppressHydrationWarning className="text-on-surface-variant font-mono text-[10px]">
                             {formatTime(msg.createdAt)}
                           </span>
                         </>
@@ -4437,8 +4437,8 @@ export default function AdminClient({
                     <div
                       className={`p-3.5 rounded-2xl border text-xs sm:text-sm leading-relaxed max-w-[85%] ${
                         isStaff
-                          ? "bg-stitch-primary/15 border-stitch-primary/30 text-white rounded-tr-none shadow-[0_0_15px_rgba(125,211,252,0.1)]"
-                          : "bg-surface-container-high border-surface-variant text-slate-200 rounded-tl-none"
+                          ? "bg-stitch-primary/15 border-stitch-primary/30 text-on-surface rounded-tr-none shadow-[0_0_15px_rgba(125,211,252,0.1)]"
+                          : "bg-surface-container-high border-surface-variant text-on-surface rounded-tl-none"
                       }`}
                     >
                       <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{msg.message}</p>
@@ -4450,7 +4450,7 @@ export default function AdminClient({
                               href={att.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-black/40 border border-white/10 text-stitch-primary hover:underline text-[10px]"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-surface-container-high border border-outline-variant/50 text-stitch-primary hover:underline text-[10px]"
                             >
                               <ExternalLink className="w-3 h-3" />
                               <span>{att.originalFilename || "Attachment"}</span>
@@ -4478,22 +4478,22 @@ export default function AdminClient({
                   }...`}
                   value={ticketReplyText}
                   onChange={(e) => setTicketReplyText(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-black/20 border border-white/10 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-stitch-primary"
+                  className="w-full p-3 rounded-xl bg-surface-container-low border border-outline-variant/50 text-on-surface placeholder:text-on-surface-variant/60 text-xs focus:outline-none focus:border-stitch-primary"
                 />
               </div>
 
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-slate-400">Next status on reply:</span>
+                  <span className="text-[11px] text-on-surface-variant">Next status on reply:</span>
                   <select
                     value={ticketNextStatus}
                     onChange={(e) => setTicketNextStatus(e.target.value)}
                     style={{ colorScheme: "dark" }}
-                    className="h-7 px-2 rounded-lg bg-surface-container border border-white/10 text-white text-xs focus:outline-none focus:border-stitch-primary capitalize [&>option]:bg-[#141c2e] [&>option]:text-white"
+                    className="h-7 px-2 rounded-lg bg-surface-container border border-outline-variant/50 text-on-surface text-xs focus:outline-none focus:border-stitch-primary capitalize [&>option]:bg-surface [&>option]:text-on-surface"
                   >
-                    <option value="in_progress" className="bg-[#141c2e] text-white">Keep In Progress</option>
-                    <option value="resolved" className="bg-[#141c2e] text-white">Mark as Resolved</option>
-                    <option value="closed" className="bg-[#141c2e] text-white">Close Ticket</option>
+                    <option value="in_progress" className="bg-surface text-on-surface">Keep In Progress</option>
+                    <option value="resolved" className="bg-surface text-on-surface">Mark as Resolved</option>
+                    <option value="closed" className="bg-surface text-on-surface">Close Ticket</option>
                   </select>
                 </div>
 
@@ -4501,14 +4501,14 @@ export default function AdminClient({
                   <button
                     type="button"
                     onClick={() => setActiveTicket(null)}
-                    className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold"
+                    className="px-4 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-xs font-semibold"
                   >
                     Close
                   </button>
                   <button
                     type="submit"
                     disabled={ticketReplySending || !ticketReplyText.trim()}
-                    className="px-5 py-2 rounded-xl bg-stitch-primary text-black font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
+                    className="px-5 py-2 rounded-xl bg-stitch-primary text-on-primary font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(125,211,252,0.3)] hover:shadow-[0_0_20px_rgba(125,211,252,0.5)] transition-all disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{ticketReplySending ? "Sending..." : "Send Staff Reply"}</span>

@@ -408,12 +408,12 @@ export default function SupportAgentClient({
       </div>
 
       {/* Main Tabs Navigation */}
-      <div className="flex items-center gap-2 border-b border-outline-variant/40 pb-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant/40 pb-2">
         <button
           onClick={() => setActiveTab("tickets")}
           className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
             activeTab === "tickets"
-              ? "bg-cyan-500 text-black shadow-[0_0_15px_rgba(6,182,212,0.3)]"
+              ? "bg-stitch-primary text-on-primary shadow-[0_0_15px_rgba(6,182,212,0.3)]"
               : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container"
           }`}
         >
@@ -425,7 +425,7 @@ export default function SupportAgentClient({
           onClick={() => setActiveTab("customers")}
           className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
             activeTab === "customers"
-              ? "bg-cyan-500 text-black shadow-[0_0_15px_rgba(6,182,212,0.3)]"
+              ? "bg-stitch-primary text-on-primary shadow-[0_0_15px_rgba(6,182,212,0.3)]"
               : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container"
           }`}
         >
@@ -458,7 +458,7 @@ export default function SupportAgentClient({
                 onClick={() => setScopeFilter("mine")}
                 className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
                   scopeFilter === "mine"
-                    ? "bg-cyan-500 text-black"
+                    ? "bg-stitch-primary text-on-primary"
                     : "bg-surface-container-high text-on-surface-variant hover:text-on-surface"
                 }`}
               >
@@ -848,7 +848,7 @@ export default function SupportAgentClient({
                           type="button"
                           onClick={() => handleSendReply("in_progress")}
                           disabled={isReplying || !replyText.trim()}
-                          className="px-4 py-2 rounded-xl bg-cyan-500 text-black text-xs font-bold shadow-[0_0_15px_rgba(6,182,212,0.3)] hover:shadow-[0_0_20px_rgba(6,182,212,0.5)] transition-all flex items-center gap-2 disabled:opacity-50"
+                          className="px-4 py-2 rounded-xl bg-stitch-primary text-on-primary text-xs font-bold shadow-[0_0_15px_rgba(6,182,212,0.3)] hover:shadow-[0_0_20px_rgba(6,182,212,0.5)] transition-all flex items-center gap-2 disabled:opacity-50"
                         >
                           <Send className="w-3.5 h-3.5" />
                           <span>{isReplying ? "Sending..." : "Send Reply"}</span>
@@ -1022,8 +1022,8 @@ export default function SupportAgentClient({
 
       {/* DIRECT EMAIL MODAL */}
       {emailModal.isOpen && emailModal.customer && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-surface-container border border-outline-variant/60 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-[75] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-surface-container border border-outline-variant/60 rounded-2xl shadow-2xl animate-in fade-in zoom-in-95 duration-150">
             <div className="p-5 border-b border-outline-variant/40 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-extrabold text-on-surface flex items-center gap-2">

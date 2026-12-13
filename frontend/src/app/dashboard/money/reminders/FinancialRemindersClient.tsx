@@ -1274,8 +1274,8 @@ export default function FinancialRemindersClient({
 
       {/* CREATE / EDIT MODAL */}
       {isCreateOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto pt-safe pb-safe">
-          <div className="relative w-full max-w-xl rounded-2xl bg-surface-container p-6 shadow-2xl border border-surface-container-high my-auto max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto pt-[calc(1rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] pb-[calc(1rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))]">
+          <div className="relative w-full max-w-xl rounded-2xl bg-surface-container p-6 shadow-2xl border border-surface-container-high my-auto max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-surface-container-high">
               <h2 className="text-lg font-bold text-on-surface flex items-center gap-2">
                 <CalendarClock className="w-5 h-5 text-stitch-primary" />
@@ -1672,8 +1672,8 @@ export default function FinancialRemindersClient({
 
       {/* MARK PAID / COMPLETE MODAL */}
       {paymentModalReminder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm pt-safe pb-safe">
-          <div className="relative w-full max-w-md rounded-2xl bg-surface-container p-6 shadow-2xl border border-surface-container-high text-xs">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto pt-[calc(1rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] pb-[calc(1rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))]">
+          <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto my-auto rounded-2xl bg-surface-container p-6 shadow-2xl border border-surface-container-high text-xs">
             <div className="flex items-center justify-between pb-3 border-b border-surface-container-high">
               <h2 className="text-base font-bold text-on-surface flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
@@ -1730,7 +1730,7 @@ export default function FinancialRemindersClient({
                       </select>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="block text-on-surface-variant mb-1 font-medium">Actual Amount Paid</label>
                         <input
@@ -1782,8 +1782,8 @@ export default function FinancialRemindersClient({
 
       {/* SNOOZE MODAL */}
       {snoozeModalReminder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm pt-safe pb-safe">
-          <div className="relative w-full max-w-sm rounded-2xl bg-surface-container p-5 shadow-2xl border border-surface-container-high text-xs">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm pt-[calc(1rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] pb-[calc(1rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))]">
+          <div className="relative w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-surface-container p-5 shadow-2xl border border-surface-container-high text-xs">
             <div className="flex items-center justify-between pb-3 border-b border-surface-container-high">
               <h2 className="text-base font-bold text-on-surface flex items-center gap-2">
                 <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />

@@ -238,7 +238,7 @@ export default function TaskDetailClient({
         )}
 
         {/* Metadata Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 bg-surface-container-low rounded-2xl border border-surface-variant/50">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 p-4 bg-surface-container-low rounded-2xl border border-surface-variant/50">
           <div>
             <p className="text-xs text-on-surface-variant uppercase tracking-wider mb-1">Status</p>
             {isEditing ? (
@@ -451,7 +451,7 @@ export default function TaskDetailClient({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-4 p-4 bg-surface-container-low rounded-2xl border border-surface-variant/50">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-surface-container-low rounded-2xl border border-surface-variant/50">
               <div>
                 <p className="text-xs text-on-surface-variant uppercase tracking-wider mb-1">Active Reminder</p>
                 <span className="font-medium" suppressHydrationWarning>
@@ -463,7 +463,7 @@ export default function TaskDetailClient({
                 <span className="font-medium">{task.recurringSchedule || "Does not repeat"}</span>
               </div>
               {(task.startDate || task.startTime) && (
-                <div className="col-span-2 flex gap-4 mt-2 pt-2 border-t border-surface-variant/30">
+                <div className="sm:col-span-2 flex gap-4 mt-2 pt-2 border-t border-surface-variant/30">
                   <div>
                     <p className="text-xs text-on-surface-variant uppercase tracking-wider mb-1">Starts On</p>
                     <span className="font-medium" suppressHydrationWarning>

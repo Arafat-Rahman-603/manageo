@@ -255,7 +255,7 @@ export default function NoteClient({
             )}
           </div>
 
-          {error && <div className="mb-4 p-3 text-xs text-danger-foreground bg-danger/20 rounded-xl">{error}</div>}
+          {error && <div className="mb-4 p-3 text-xs text-error bg-error/15 rounded-xl">{error}</div>}
           
           <form onSubmit={handleUpdate} className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">

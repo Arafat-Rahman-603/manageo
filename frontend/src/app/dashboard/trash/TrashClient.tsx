@@ -138,7 +138,7 @@ export default function TrashClient({
     <div className="space-y-6">
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed top-6 right-6 z-50 animate-in fade-in slide-in-from-top-3">
+        <div className="fixed top-[calc(4.25rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] md:top-6 right-4 sm:right-6 z-[70] animate-in fade-in slide-in-from-top-3">
           <div
             className={`px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs font-semibold border ${
               toast.type === "success"
@@ -290,7 +290,7 @@ export default function TrashClient({
 
       {/* Confirmation Modal for Immediate Purge */}
       {confirmPermanentId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
           <div className="w-full max-w-sm rounded-3xl bg-surface-container-low border border-surface-container-high p-6 space-y-4 shadow-2xl">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-error/15 text-error flex items-center justify-center">
@@ -317,7 +317,7 @@ export default function TrashClient({
               <button
                 type="button"
                 onClick={() => handlePermanentDelete(confirmPermanentId)}
-                className="px-4 py-2 rounded-xl bg-error text-white text-xs font-semibold hover:bg-error/90 transition-colors"
+                className="px-4 py-2 rounded-xl bg-error text-on-error text-xs font-semibold hover:bg-error/90 transition-colors"
               >
                 Delete Forever
               </button>

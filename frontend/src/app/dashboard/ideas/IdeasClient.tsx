@@ -87,7 +87,7 @@ function IdeaCard({ idea, onDelete, onStatusChange }: { idea: IdeasAny; onDelete
               </span>
             )}
           </div>
-          <div className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity">
+          <div className="flex items-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
             {idea.canEdit !== false ? (
               <button
                 onClick={handleDelete}
@@ -277,13 +277,13 @@ export default function IdeasClient({
   return (
     <div className="flex flex-col w-full text-on-surface space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-col">
           <span className="text-xs font-semibold tracking-wider uppercase text-stitch-primary">Ideas</span>
           <h2 className="text-xl font-bold tracking-tight text-on-surface">Idea Pipeline</h2>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="relative hidden sm:block min-w-[200px]">
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="relative flex-1 min-w-0 sm:flex-none sm:min-w-[200px]">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-on-surface-variant pointer-events-none" />
             <input
               type="text"
@@ -332,7 +332,7 @@ export default function IdeasClient({
       {showAddForm && (
         <div className="rounded-2xl bg-surface-container/70 backdrop-blur-xl p-4 shadow-lg border border-primary/20">
           <h3 className="text-sm font-semibold text-on-surface mb-3">Capture New Idea</h3>
-          {error && <div className="mb-3 p-2 text-xs text-danger-foreground bg-danger/20 rounded-lg">{error}</div>}
+          {error && <div className="mb-3 p-2 text-xs text-error bg-error/15 rounded-lg">{error}</div>}
           <form onSubmit={handleCreate} className="flex flex-col gap-3">
             <input
               name="title"
@@ -508,7 +508,7 @@ export default function IdeasClient({
               className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${isActive ? `${config.bg} ${config.color}` : "text-on-surface-variant hover:text-on-surface"}`}
             >
               {config.label}
-              <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${isActive ? "bg-black/10" : "bg-surface-container text-on-surface-variant"}`}>
+              <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${isActive ? "bg-on-surface/10" : "bg-surface-container text-on-surface-variant"}`}>
                 {statusCounts[status] || 0}
               </span>
             </button>

@@ -858,7 +858,7 @@ export default function VaultClient({ initialItems, vaultSettings }: { initialIt
                 >
                   <span>{cat}</span>
                   <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                    isSelected ? "bg-black/20 text-on-primary" : "bg-surface-variant/50 text-on-surface-variant"
+                    isSelected ? "bg-on-primary/20 text-on-primary" : "bg-surface-variant/50 text-on-surface-variant"
                   }`}>
                     {count}
                   </span>
@@ -964,8 +964,8 @@ export default function VaultClient({ initialItems, vaultSettings }: { initialIt
 
       {/* Add Item Modal */}
       {isAdding && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4 overflow-hidden">
-          <div className="w-full sm:max-w-lg max-w-full bg-surface border-t sm:border border-surface-variant rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[88vh]">
+        <div className="fixed inset-0 z-[75] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4 overflow-hidden">
+          <div className="w-full sm:max-w-lg max-w-full bg-surface border-t sm:border border-surface-variant rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[88dvh]">
             <div className="p-4 sm:p-5 border-b border-surface-variant flex justify-between items-center bg-surface-container-low shrink-0 relative z-10 shadow-xs">
               <div>
                 <h2 className="text-lg sm:text-xl font-bold text-on-surface mb-0.5">Add Secret</h2>
@@ -1113,8 +1113,8 @@ export default function VaultClient({ initialItems, vaultSettings }: { initialIt
 
       {/* Decrypt / View / Edit Modal */}
       {activeItem && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4 overflow-hidden">
-          <div className={`w-full ${decryptedContent ? 'sm:max-w-lg' : 'sm:max-w-md'} max-w-full bg-surface border-t sm:border border-surface-variant rounded-t-3xl sm:rounded-3xl shadow-2xl p-4 sm:p-6 relative flex flex-col max-h-[92dvh] sm:max-h-[88vh] overflow-hidden`}>
+        <div className="fixed inset-0 z-[75] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4 overflow-hidden">
+          <div className={`w-full ${decryptedContent ? 'sm:max-w-lg' : 'sm:max-w-md'} max-w-full bg-surface border-t sm:border border-surface-variant rounded-t-3xl sm:rounded-3xl shadow-2xl p-4 sm:p-6 relative flex flex-col max-h-[92dvh] sm:max-h-[88dvh] overflow-hidden`}>
             <div className="flex items-center justify-between gap-3 mb-4 sm:mb-5 shrink-0 relative z-10">
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${activeItem.isCustomPassword ? 'bg-warning/10 text-warning' : 'bg-stitch-primary/10 text-stitch-primary'}`}>
@@ -1232,7 +1232,7 @@ export default function VaultClient({ initialItems, vaultSettings }: { initialIt
                     className="w-full px-4 py-3 bg-surface-container-low border border-warning/50 rounded-xl text-base sm:text-sm focus:border-warning focus:outline-none disabled:opacity-50" 
                   />
                 </div>
-                <button type="submit" disabled={loading || !!lockoutEndTime} className="w-full h-12 sm:h-11 py-3 bg-warning text-warning-on font-bold rounded-xl text-sm hover:opacity-90 active:scale-[0.99] disabled:opacity-50 transition-all text-black touch-manipulation">
+                <button type="submit" disabled={loading || !!lockoutEndTime} className="w-full h-12 sm:h-11 py-3 bg-amber-400 text-slate-950 font-bold rounded-xl text-sm hover:opacity-90 active:scale-[0.99] disabled:opacity-50 transition-all touch-manipulation">
                   {lockoutEndTime ? "Locked" : "Decrypt"}
                 </button>
                 <div className="text-center mt-2">
@@ -1252,7 +1252,7 @@ export default function VaultClient({ initialItems, vaultSettings }: { initialIt
                     {decryptError && <div className="text-xs text-error bg-error/10 p-2 rounded-lg leading-tight">{decryptError}</div>}
                     <div className="flex gap-2">
                       <button type="button" onClick={() => setIsResettingCustom(false)} className="flex-1 py-2.5 text-on-surface-variant text-sm hover:bg-surface-variant/20 rounded-xl touch-manipulation">Cancel</button>
-                      <button type="submit" disabled={loading} className="flex-1 py-2.5 bg-warning text-warning-on font-bold rounded-xl text-sm hover:opacity-90 active:scale-[0.99] disabled:opacity-50 text-black touch-manipulation">
+                      <button type="submit" disabled={loading} className="flex-1 py-2.5 bg-amber-400 text-slate-950 font-bold rounded-xl text-sm hover:opacity-90 active:scale-[0.99] disabled:opacity-50 touch-manipulation">
                         {loading ? "Sending Code..." : "Send OTP"}
                       </button>
                     </div>
@@ -1278,7 +1278,7 @@ export default function VaultClient({ initialItems, vaultSettings }: { initialIt
                     </div>
                     <div className="flex gap-2">
                       <button type="button" onClick={() => { setIsResettingCustom(false); setCustomResetStep(1); }} className="flex-1 py-2.5 text-on-surface-variant text-sm hover:bg-surface-variant/20 rounded-xl touch-manipulation">Cancel</button>
-                      <button type="submit" disabled={loading} className="flex-1 py-2.5 bg-warning text-warning-on font-bold rounded-xl text-sm hover:opacity-90 active:scale-[0.99] disabled:opacity-50 text-black touch-manipulation">
+                      <button type="submit" disabled={loading} className="flex-1 py-2.5 bg-amber-400 text-slate-950 font-bold rounded-xl text-sm hover:opacity-90 active:scale-[0.99] disabled:opacity-50 touch-manipulation">
                         {loading ? "Resetting..." : "Reset & Open"}
                       </button>
                     </div>
@@ -1726,7 +1726,7 @@ export default function VaultClient({ initialItems, vaultSettings }: { initialIt
 
       {/* Confirm Save Changes Modal */}
       {isConfirmingSave && activeItem && (
-        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4 overflow-hidden">
+        <div className="fixed inset-0 z-[75] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4 overflow-hidden">
           <div className="w-full sm:max-w-sm max-w-full bg-surface border-t sm:border border-surface-variant rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 sm:p-6 relative pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6">
             <button
               type="button"
@@ -1813,7 +1813,7 @@ export default function VaultClient({ initialItems, vaultSettings }: { initialIt
 
       {/* Delete Confirmation Modal */}
       {itemToDelete && (
-        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4 overflow-hidden">
+        <div className="fixed inset-0 z-[75] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4 overflow-hidden">
           <div className="w-full sm:max-w-sm max-w-full bg-surface border-t sm:border border-surface-variant rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 sm:p-6 relative pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6">
             <button onClick={() => setItemToDelete(null)} className="absolute right-4 top-4 p-1.5 text-on-surface-variant hover:text-on-surface rounded-xl touch-manipulation" aria-label="Close dialog"><X className="w-5 h-5"/></button>
             
@@ -1853,7 +1853,7 @@ export default function VaultClient({ initialItems, vaultSettings }: { initialIt
                 <button 
                   type="submit" 
                   disabled={loading} 
-                  className="flex-1 py-3 bg-error text-error-on font-bold rounded-xl text-sm hover:opacity-90 active:scale-[0.99] disabled:opacity-50 transition-all text-white touch-manipulation"
+                  className="flex-1 py-3 bg-error text-on-error font-bold rounded-xl text-sm hover:opacity-90 active:scale-[0.99] disabled:opacity-50 transition-all touch-manipulation"
                 >
                   {loading ? "Deleting..." : "Verify & Delete"}
                 </button>
