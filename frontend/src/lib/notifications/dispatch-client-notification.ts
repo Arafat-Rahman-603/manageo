@@ -11,6 +11,7 @@ export interface ClientNotificationPayload {
   body?: string;
   url?: string;
   tag?: string;
+  conversationId?: string;
   channel?: ClientNotificationChannel;
   requireInteraction?: boolean;
   renotify?: boolean;
@@ -21,6 +22,7 @@ declare global {
   interface Window {
     __MANAGEO_NATIVE_APP__?: boolean;
     __MANAGEO_NATIVE_NOTIF_PERM__?: string;
+    __MANAGEO_NATIVE_BUBBLES_ALLOWED__?: boolean;
     ReactNativeWebView?: {
       postMessage: (data: string) => void;
     };
@@ -101,6 +103,35 @@ export function openNativePhoneSettings(): boolean {
   }
 }
 
+export function isNativeBubblesAllowed(): boolean {
+  if (typeof window === "undefined" || !isNativeManageoApp()) return false;
+  return Boolean(window.__MANAGEO_NATIVE_BUBBLES_ALLOWED__);
+}
+
+export function openNativeBubbleSettings(): boolean {
+  if (typeof window === "undefined" || !window.ReactNativeWebView) return false;
+  try {
+    window.ReactNativeWebView.postMessage(
+      JSON.stringify({ type: "manageo_open_bubble_settings" })
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function triggerNativeTestBubble(): boolean {
+  if (typeof window === "undefined" || !window.ReactNativeWebView) return false;
+  try {
+    window.ReactNativeWebView.postMessage(
+      JSON.stringify({ type: "manageo_test_bubble" })
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function resolveServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
     return null;
@@ -136,6 +167,7 @@ export async function dispatchClientNotification(
           body,
           url,
           tag: payload.tag,
+          conversationId: payload.conversationId,
           channel,
           silent: Boolean(payload.silent),
         })

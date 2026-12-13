@@ -33,6 +33,7 @@ import {
 import {
   dispatchClientNotification,
   getEffectiveNotificationPermission,
+  isNativeManageoApp,
   requestEffectiveNotificationPermission,
 } from "@/lib/notifications/dispatch-client-notification";
 
@@ -443,21 +444,24 @@ export function CommProvider({
   const showOsNotification = useCallback(
     (
       title: string,
-      options: NotificationOptions & { url?: string },
+      options: NotificationOptions & { url?: string; conversationId?: string },
       callIdKey?: string
     ) => {
       if (getEffectiveNotificationPermission() !== "granted") {
         return;
       }
-      const { url, body, tag, requireInteraction, renotify, silent } = options as NotificationOptions & {
-        url?: string;
-        renotify?: boolean;
-      };
+      const { url, body, tag, conversationId, requireInteraction, renotify, silent } =
+        options as NotificationOptions & {
+          url?: string;
+          conversationId?: string;
+          renotify?: boolean;
+        };
       void dispatchClientNotification({
         title,
         body,
         url,
         tag,
+        conversationId,
         channel: callIdKey ? "calls" : "messages",
         requireInteraction,
         renotify,
@@ -869,10 +873,11 @@ export function CommProvider({
               }, 10000);
               toastTimersRef.current.set(toastItem.id, timerId);
 
-              if (isTabHidden || isWindowBlurred) {
+              if (isTabHidden || isWindowBlurred || isNativeManageoApp()) {
                 showOsNotification(ev.message.senderName, {
                   body: previewText,
                   tag: `manageo-msg-${ev.conversationId}`,
+                  conversationId: ev.conversationId,
                   url: `/dashboard/messages?chat=${encodeURIComponent(ev.conversationId)}`,
                 });
               }

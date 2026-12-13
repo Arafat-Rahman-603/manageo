@@ -16,9 +16,12 @@ import { useComm } from "@/context/CommContext";
 import {
   dispatchClientNotification,
   getEffectiveNotificationPermission,
+  isNativeBubblesAllowed,
   isNativeManageoApp,
+  openNativeBubbleSettings,
   openNativePhoneSettings,
   requestEffectiveNotificationPermission,
+  triggerNativeTestBubble,
   type EffectiveNotificationPermission,
 } from "@/lib/notifications/dispatch-client-notification";
 import { requestPushPermission } from "@/lib/notifications/firebase-client";
@@ -39,12 +42,14 @@ export default function MessagesSettings() {
   const [notifPerm, setNotifPerm] =
     useState<EffectiveNotificationPermission>("default");
   const [nativeApp, setNativeApp] = useState(false);
+  const [bubblesAllowed, setBubblesAllowed] = useState(false);
   const [testBanner, setTestBanner] = useState<string | null>(null);
 
   useEffect(() => {
     const sync = () => {
       setNativeApp(isNativeManageoApp());
       setNotifPerm(getEffectiveNotificationPermission());
+      setBubblesAllowed(isNativeBubblesAllowed());
     };
     const timer = window.setTimeout(sync, 0);
     window.addEventListener("manageo-native-perm-change", sync);
@@ -205,6 +210,70 @@ export default function MessagesSettings() {
               >
                 <Settings2 className="h-3.5 w-3.5" />
                 Phone Settings
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Android Native Messenger-Style Floating Chat Heads (Conversation Bubbles) */}
+      {nativeApp && (
+        <div
+          className={`rounded-2xl border p-4 text-xs space-y-2.5 ${
+            bubblesAllowed
+              ? "border-outline-variant/40 bg-surface-container"
+              : "border-warning/40 bg-warning/10"
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            {bubblesAllowed ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-success mt-0.5" />
+            ) : (
+              <AlertTriangle className="h-4 w-4 shrink-0 text-warning mt-0.5" />
+            )}
+            <div className="min-w-0 flex-1 space-y-1">
+              <p
+                className={`text-sm font-semibold ${
+                  bubblesAllowed ? "text-on-surface" : "text-warning"
+                }`}
+              >
+                {bubblesAllowed
+                  ? "Floating Chat Head Bubbles Enabled (Over All Apps)"
+                  : "Enable Android Floating Chat Bubbles (Messenger-Style)"}
+              </p>
+              <p className="text-on-surface-variant">
+                {bubblesAllowed
+                  ? "Incoming Manageo messages will show a circular Chat Head bubble over your phone screen alongside standard notifications."
+                  : 'Turn ON Android Bubbles for Manageo ("All conversations can bubble") so circular Chat Heads float over any app when messages arrive.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {!bubblesAllowed && (
+              <button
+                type="button"
+                onClick={() => openNativeBubbleSettings()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-stitch-primary px-3.5 py-2 text-xs font-semibold text-on-primary hover:opacity-90"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                Enable Chat Bubbles (Phone Settings)
+              </button>
+            )}
+            {notifPerm === "granted" && (
+              <button
+                type="button"
+                onClick={() => {
+                  const ok = triggerNativeTestBubble();
+                  setTestBanner(
+                    ok
+                      ? "Floating Chat Head bubble triggered! Minimize Manageo or check your screen edge."
+                      : "Could not trigger Chat Head bubble."
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-outline-variant/60 bg-surface-container-high px-3.5 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container-highest"
+              >
+                <MessageCircle className="h-3.5 w-3.5 text-stitch-primary" />
+                Test Floating Chat Head
               </button>
             )}
           </div>

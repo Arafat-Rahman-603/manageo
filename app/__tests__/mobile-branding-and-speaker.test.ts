@@ -61,7 +61,7 @@ describe("Production API Default, PWA Wrapper, Branding & Permissions", () => {
     expect(typeof getAdminOverview).toBe("function");
   });
 
-  it("configures valid PNG Manageo logos/icons, New Arch compatibility, audio/camera/notification permissions, and versionCode >= 9", () => {
+  it("configures valid PNG Manageo logos/icons, New Arch compatibility, Chat Bubbles plugin, audio/camera/notification permissions, and versionCode >= 10", () => {
     const expo = appConfig.expo;
     expect(expo.newArchEnabled).toBe(true);
     expect(expo.userInterfaceStyle).toBe("dark");
@@ -73,12 +73,16 @@ describe("Production API Default, PWA Wrapper, Branding & Permissions", () => {
     expect(expo.android?.adaptiveIcon?.monochromeImage).toBe(
       "./assets/monochrome-icon.png"
     );
+    expect(expo.plugins).toContain("./plugins/withAndroidChatBubbles");
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const bubblesPlugin = require("../plugins/withAndroidChatBubbles");
+    expect(typeof bubblesPlugin).toBe("function");
     expect(expo.android?.permissions).toContain("android.permission.INTERNET");
     expect(expo.android?.permissions).toContain("android.permission.CAMERA");
     expect(expo.android?.permissions).toContain("android.permission.RECORD_AUDIO");
     expect(expo.android?.permissions).toContain("android.permission.POST_NOTIFICATIONS");
     expect(expo.android?.permissions).not.toContain("android.permission.SYSTEM_ALERT_WINDOW");
-    expect(Number(expo.android?.versionCode)).toBeGreaterThanOrEqual(9);
+    expect(Number(expo.android?.versionCode)).toBeGreaterThanOrEqual(10);
 
     const assetsDir = path.resolve(__dirname, "../assets");
     const pngMagic = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

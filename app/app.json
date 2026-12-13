@@ -28,7 +28,7 @@
     },
     "android": {
       "package": "app.manageo.messenger",
-      "versionCode": 9,
+      "versionCode": 10,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/monochrome-icon.png",
@@ -48,6 +48,7 @@
       "expo-secure-store",
       "expo-asset",
       "expo-font",
+      "./plugins/withAndroidChatBubbles",
       [
         "expo-notifications",
         {

@@ -3,8 +3,11 @@ import path from "path";
 import {
   dispatchClientNotification,
   getEffectiveNotificationPermission,
+  isNativeBubblesAllowed,
   isNativeManageoApp,
+  openNativeBubbleSettings,
   openNativePhoneSettings,
+  triggerNativeTestBubble,
 } from "@/lib/notifications/dispatch-client-notification";
 import { openFloatingChatPopout } from "@/lib/comm/popout";
 
@@ -31,6 +34,7 @@ describe("Unified Client Notification Dispatch (PWA + Native WebView)", () => {
     (globalThis as { window?: unknown }).window = {
       __MANAGEO_NATIVE_APP__: true,
       __MANAGEO_NATIVE_NOTIF_PERM__: "granted",
+      __MANAGEO_NATIVE_BUBBLES_ALLOWED__: true,
       ReactNativeWebView: { postMessage },
       setTimeout: global.setTimeout.bind(global),
       clearTimeout: global.clearTimeout.bind(global),
@@ -38,9 +42,18 @@ describe("Unified Client Notification Dispatch (PWA + Native WebView)", () => {
 
     expect(isNativeManageoApp()).toBe(true);
     expect(getEffectiveNotificationPermission()).toBe("granted");
+    expect(isNativeBubblesAllowed()).toBe(true);
     expect(openNativePhoneSettings()).toBe(true);
     expect(postMessage).toHaveBeenCalledWith(
       JSON.stringify({ type: "manageo_open_settings" })
+    );
+    expect(openNativeBubbleSettings()).toBe(true);
+    expect(postMessage).toHaveBeenCalledWith(
+      JSON.stringify({ type: "manageo_open_bubble_settings" })
+    );
+    expect(triggerNativeTestBubble()).toBe(true);
+    expect(postMessage).toHaveBeenCalledWith(
+      JSON.stringify({ type: "manageo_test_bubble" })
     );
   });
 
@@ -57,6 +70,7 @@ describe("Unified Client Notification Dispatch (PWA + Native WebView)", () => {
       body: "New message",
       url: "/dashboard/messages?chat=123",
       tag: "msg-123",
+      conversationId: "123",
       channel: "messages",
     });
 
@@ -69,6 +83,7 @@ describe("Unified Client Notification Dispatch (PWA + Native WebView)", () => {
       body: "New message",
       url: "/dashboard/messages?chat=123",
       tag: "msg-123",
+      conversationId: "123",
       channel: "messages",
       silent: false,
     });
