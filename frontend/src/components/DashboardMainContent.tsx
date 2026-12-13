@@ -31,7 +31,10 @@ export function DashboardMainContent({
           }}
           aria-hidden="true"
         />
-        <div className="flex-1 min-h-0 w-full overflow-hidden">
+        <div
+          key={pathname}
+          className="flex-1 min-h-0 w-full overflow-hidden animate-manageo-page-enter"
+        >
           <SectionSecurityGuard>{children}</SectionSecurityGuard>
         </div>
         <div
@@ -59,7 +62,10 @@ export function DashboardMainContent({
         }}
         aria-hidden="true"
       />
-      <div className="mx-auto max-w-7xl pt-3 pb-6 px-3.5 sm:px-6 md:px-8 md:pt-8 md:pb-8">
+      <div
+        key={pathname}
+        className="mx-auto max-w-7xl pt-3 pb-6 px-3.5 sm:px-6 md:px-8 md:pt-8 md:pb-8 animate-manageo-page-enter"
+      >
         <SectionSecurityGuard>{children}</SectionSecurityGuard>
       </div>
       {/* Bottom safe-area spacer (mobile only) — pushes content above fixed bottom bar + home indicator */}

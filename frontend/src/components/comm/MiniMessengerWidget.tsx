@@ -470,7 +470,7 @@ export function MiniMessengerWidget() {
   const anchorSideClass =
     floatingChatPosition === "left"
       ? "left-4 md:left-6"
-      : "right-[104px] md:right-[116px]";
+      : "right-[98px] md:right-[116px]";
   const windowSideClass =
     floatingChatPosition === "left"
       ? "sm:left-6 sm:right-auto"
@@ -482,7 +482,7 @@ export function MiniMessengerWidget() {
       {/* Floating Messenger Chat-Head (aligned cleanly with AI Assistant baseline) */}
       {!miniChatOpen && chatHeadPeer ? (
         <div
-          className={`fixed bottom-20 md:bottom-6 ${anchorSideClass} ${mobileVisClass} z-40 items-center gap-2 max-w-[min(72vw,310px)] ${
+          className={`fixed bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-6 ${anchorSideClass} ${mobileVisClass} z-40 items-center gap-2 max-w-[min(70vw,310px)] ${
             floatingChatPosition === "left" ? "flex-row-reverse" : "flex-row"
           }`}
         >
@@ -546,7 +546,7 @@ export function MiniMessengerWidget() {
           }}
           aria-label="Toggle Quick Messenger"
           title="Quick Messenger"
-          className={`fixed bottom-20 md:bottom-6 ${anchorSideClass} z-40 h-11 items-center justify-center gap-2 rounded-full border border-outline-variant/60 bg-surface-container-high px-3.5 sm:px-4 text-on-surface font-bold leading-none shadow-[0_8px_24px_rgba(0,0,0,0.28)] ring-1 ring-outline-variant/40 hover:bg-surface-container-highest active:scale-95 transition-all ${
+          className={`fixed bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-6 ${anchorSideClass} z-40 h-11 items-center justify-center gap-2 rounded-full border border-outline-variant/60 bg-surface-container-high px-3.5 sm:px-4 text-on-surface font-bold leading-none shadow-[0_8px_24px_rgba(0,0,0,0.28)] ring-1 ring-outline-variant/40 hover:bg-surface-container-highest active:scale-95 transition-all ${
             miniChatOpen
               ? "hidden sm:flex"
               : floatingChatHideOnMobile
@@ -559,7 +559,7 @@ export function MiniMessengerWidget() {
           ) : (
             <MessageCircle className="h-4 w-4 shrink-0 text-stitch-primary" />
           )}
-          <span className="hidden sm:inline text-xs font-bold tracking-wide">
+          <span className="text-xs font-bold leading-none tracking-wide">
             {miniChatOpen ? "Close" : "Chat"}
           </span>
           {unreadMessagesCount > 0 && !miniChatOpen && (
@@ -573,7 +573,7 @@ export function MiniMessengerWidget() {
       {miniChatOpen && (
         <aside
           aria-label="Quick Messenger Window"
-          className={`fixed inset-x-2.5 bottom-20 sm:inset-auto sm:bottom-20 ${windowSideClass} z-[45] flex h-[min(68dvh,calc(100dvh-160px))] w-auto sm:w-[360px] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-low text-on-surface shadow-2xl`}
+          className={`fixed inset-x-2.5 top-[calc(4rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] sm:inset-auto sm:top-auto sm:bottom-20 ${windowSideClass} z-[45] flex h-auto sm:h-[min(68dvh,calc(100dvh-160px))] w-auto sm:w-[360px] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-low text-on-surface shadow-2xl animate-manageo-page-enter`}
         >
           {/* Window Header */}
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-outline-variant/40 bg-surface-container px-3 py-2.5">

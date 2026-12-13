@@ -27,6 +27,19 @@ export default function SafeAreaManager() {
     document.documentElement.appendChild(probe);
 
     const updateInsets = () => {
+      const root = document.documentElement;
+      const isNativeWrapper = Boolean(
+        (window as { __MANAGEO_NATIVE_APP__?: boolean }).__MANAGEO_NATIVE_APP__
+      );
+      if (isNativeWrapper) {
+        root.classList.add("pwa-standalone");
+        root.style.setProperty("--safe-area-top", "0px");
+        root.style.setProperty("--safe-area-bottom", "0px");
+        root.style.setProperty("--safe-area-left", "0px");
+        root.style.setProperty("--safe-area-right", "0px");
+        return;
+      }
+
       const isStandalone =
         window.matchMedia("(display-mode: standalone)").matches ||
         window.matchMedia("(display-mode: fullscreen)").matches ||
@@ -37,7 +50,6 @@ export default function SafeAreaManager() {
       const isIOS =
         /iphone|ipad|ipod/i.test(navigator.userAgent) ||
         (typeof navigator !== "undefined" && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-      const root = document.documentElement;
 
       if (isStandalone) {
         root.classList.add("pwa-standalone");

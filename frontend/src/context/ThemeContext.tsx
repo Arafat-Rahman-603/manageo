@@ -112,6 +112,17 @@ export function applyThemeToDom(mode: ThemeMode, resolved: ResolvedTheme) {
       meta.setAttribute("content", themeColor);
     }
   });
+
+  if (typeof window !== "undefined") {
+    try {
+      const bridge = (
+        window as { ReactNativeWebView?: { postMessage?: (msg: string) => void } }
+      ).ReactNativeWebView;
+      bridge?.postMessage?.(JSON.stringify({ type: "manageo_theme", resolved }));
+    } catch {
+      // Ignore bridge post errors outside WebView
+    }
+  }
 }
 
 function writeThemeCookie(mode: ThemeMode) {

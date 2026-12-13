@@ -1,4 +1,5 @@
 import appConfig from "../app.json";
+import appPkg from "../package.json";
 import { AnimatedScreenTransition } from "../src/components/AnimatedScreenTransition";
 import { ManageoLogo } from "../src/components/ManageoLogo";
 import {
@@ -39,11 +40,15 @@ describe("Mobile Call Speaker / Earpiece Routing", () => {
   });
 });
 
-describe("Production API Default, PWA Endpoints, Branding & Transitions", () => {
+describe("Production API Default, PWA Wrapper, Branding & Permissions", () => {
   it("defaults empty base URLs directly to production Manageo domain", () => {
     expect(PRODUCTION_API_URL).toBe("https://manageo.axiomixs.com");
     expect(normalizeBaseUrl("")).toBe(PRODUCTION_API_URL);
     expect(normalizeBaseUrl(undefined)).toBe(PRODUCTION_API_URL);
+  });
+
+  it("includes react-native-webview dependency for PWA mobile wrapper", () => {
+    expect(typeof appPkg.dependencies?.["react-native-webview"]).toBe("string");
   });
 
   it("exports AnimatedScreenTransition, ManageoLogo, and Trash/AI/Workspace/Admin API helpers", () => {
@@ -55,7 +60,7 @@ describe("Production API Default, PWA Endpoints, Branding & Transitions", () => 
     expect(typeof getAdminOverview).toBe("function");
   });
 
-  it("configures valid PNG Manageo logos/icons and versionCode >= 5 in app.json", () => {
+  it("configures valid PNG Manageo logos/icons, audio/camera permissions, and versionCode >= 7", () => {
     const expo = appConfig.expo;
     expect(expo.icon).toBe("./assets/icon.png");
     expect(expo.splash?.image).toBe("./assets/icon.png");
@@ -65,7 +70,10 @@ describe("Production API Default, PWA Endpoints, Branding & Transitions", () => 
     expect(expo.android?.adaptiveIcon?.monochromeImage).toBe(
       "./assets/monochrome-icon.png"
     );
-    expect(Number(expo.android?.versionCode)).toBeGreaterThanOrEqual(6);
+    expect(expo.android?.permissions).toContain("android.permission.INTERNET");
+    expect(expo.android?.permissions).toContain("android.permission.CAMERA");
+    expect(expo.android?.permissions).toContain("android.permission.RECORD_AUDIO");
+    expect(Number(expo.android?.versionCode)).toBeGreaterThanOrEqual(7);
 
     const assetsDir = path.resolve(__dirname, "../assets");
     const pngMagic = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

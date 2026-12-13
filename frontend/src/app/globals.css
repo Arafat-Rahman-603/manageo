@@ -478,6 +478,8 @@
   html {
     scroll-behavior: smooth;
     overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     /* Ensure background color fills the entire viewport including safe areas */
     background-color: var(--stitch-background);
     accent-color: var(--stitch-primary);
@@ -882,6 +884,27 @@ font {
   @keyframes money-line-draw {
     from {
       stroke-dashoffset: 1;
+    }
+  }
+
+  @keyframes manageo-page-enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.995);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .animate-manageo-page-enter {
+    animation: manageo-page-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-manageo-page-enter {
+      animation: none;
     }
   }
 }

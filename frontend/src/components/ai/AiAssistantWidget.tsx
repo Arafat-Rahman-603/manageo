@@ -618,7 +618,7 @@ export function AiAssistantWidget({
         }}
         aria-label="Toggle Manageo AI Assistant"
         title="Manageo AI (Ctrl + J)"
-        className={`fixed bottom-20 md:bottom-6 right-4 md:right-6 z-40 h-11 items-center justify-center gap-2 rounded-full border border-transparent bg-stitch-primary text-on-primary px-4 font-bold leading-none shadow-[0_8px_24px_rgba(0,0,0,0.35)] ring-1 ring-surface-container-highest/80 hover:brightness-105 active:scale-95 transition-all ${
+        className={`fixed bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-6 right-4 md:right-6 z-40 h-11 items-center justify-center gap-2 rounded-full border border-transparent bg-stitch-primary text-on-primary px-4 font-bold leading-none shadow-[0_8px_24px_rgba(0,0,0,0.35)] ring-1 ring-surface-container-highest/80 hover:brightness-105 active:scale-95 transition-all ${
           isOpen ? "hidden sm:flex" : "flex"
         }`}
       >
@@ -648,10 +648,10 @@ export function AiAssistantWidget({
           aria-label="Manageo AI Assistant"
           className={
             voiceActive && voiceExpanded
-              ? "fixed inset-2 sm:inset-6 z-50 w-auto max-w-[calc(100dvw-1rem)] sm:w-full sm:max-w-2xl sm:h-[min(700px,calc(100dvh-3rem))] sm:my-auto sm:mx-auto rounded-2xl bg-surface-container border border-surface-container-high shadow-2xl flex flex-col overflow-hidden text-on-surface"
+              ? "fixed inset-2 sm:inset-6 z-50 w-auto max-w-[calc(100dvw-1rem)] sm:w-full sm:max-w-2xl sm:h-[min(700px,calc(100dvh-3rem))] sm:my-auto sm:mx-auto rounded-2xl bg-surface-container border border-surface-container-high shadow-2xl flex flex-col overflow-hidden text-on-surface animate-manageo-page-enter"
               : voiceActive
-              ? "fixed inset-2.5 sm:inset-auto sm:bottom-20 sm:right-6 z-50 w-auto max-w-[calc(100dvw-1.25rem)] sm:w-[392px] sm:max-w-[calc(100dvw-3rem)] sm:h-[min(580px,calc(100dvh-7rem))] rounded-2xl bg-surface-container border border-surface-container-high shadow-2xl flex flex-col overflow-hidden text-on-surface"
-              : "fixed inset-x-2.5 top-14 bottom-20 sm:inset-auto sm:top-auto sm:bottom-20 sm:right-6 z-50 w-auto max-w-[calc(100dvw-1.25rem)] sm:w-[400px] sm:max-w-[calc(100dvw-3rem)] sm:h-[min(620px,calc(100dvh-7rem))] rounded-2xl bg-surface-container border border-surface-container-high shadow-2xl flex flex-col overflow-hidden text-on-surface"
+              ? "fixed inset-2.5 sm:inset-auto sm:bottom-20 sm:right-6 z-50 w-auto max-w-[calc(100dvw-1.25rem)] sm:w-[392px] sm:max-w-[calc(100dvw-3rem)] sm:h-[min(580px,calc(100dvh-7rem))] rounded-2xl bg-surface-container border border-surface-container-high shadow-2xl flex flex-col overflow-hidden text-on-surface animate-manageo-page-enter"
+              : "fixed inset-x-2.5 top-[calc(4rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] sm:inset-auto sm:top-auto sm:bottom-20 sm:right-6 z-50 w-auto max-w-[calc(100dvw-1.25rem)] sm:w-[400px] sm:max-w-[calc(100dvw-3rem)] sm:h-[min(620px,calc(100dvh-7rem))] rounded-2xl bg-surface-container border border-surface-container-high shadow-2xl flex flex-col overflow-hidden text-on-surface animate-manageo-page-enter"
           }
         >
           {/* Single Compact 44px Header (VoiceModeStage renders its own single bar) */}
