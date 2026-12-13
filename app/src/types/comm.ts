@@ -29,6 +29,7 @@ export interface CommUser {
   email: string;
   avatarUrl?: string;
   isPlatformAdmin?: boolean;
+  isSupportTeam?: boolean;
   commSettings?: CommSettingsDTO;
 }
 

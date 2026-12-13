@@ -29,7 +29,7 @@ export default function MessagesSettings() {
           Messages &amp; Floating Chat Window
         </h3>
         <p className="mt-1 text-xs text-on-surface-variant">
-          Control the floating Messenger chat bubble, incoming message chat-heads, screen placement, and quick access to offline encrypted chat.
+          Control the floating Messenger chat bubble, incoming message chat-heads, and screen placement.
         </p>
       </div>
 

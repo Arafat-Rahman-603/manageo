@@ -37,6 +37,7 @@ import {
 } from "./src/components/AnimatedScreenTransition";
 import { FloatingCallHead } from "./src/components/FloatingCallHead";
 import { ManageoLogo } from "./src/components/ManageoLogo";
+import { AdminPanelScreen } from "./src/screens/AdminPanelScreen";
 import { AiAssistantScreen } from "./src/screens/AiAssistantScreen";
 import { CallStageScreen, IncomingCallModal } from "./src/screens/CallStageScreen";
 import { ChatThreadScreen } from "./src/screens/ChatThreadScreen";
@@ -53,6 +54,7 @@ import { RoutinesScreen } from "./src/screens/RoutinesScreen";
 import { SoundSettingsModal } from "./src/screens/SoundSettingsModal";
 import { SupportScreen } from "./src/screens/SupportScreen";
 import { TasksScreen } from "./src/screens/TasksScreen";
+import { TeamWorkspaceScreen } from "./src/screens/TeamWorkspaceScreen";
 import { TodayDashboardScreen } from "./src/screens/TodayDashboardScreen";
 import { TrashScreen } from "./src/screens/TrashScreen";
 import { VaultScreen } from "./src/screens/VaultScreen";
@@ -88,6 +90,11 @@ export type AppRouteKey =
   | "trash"
   | "notifications"
   | "workspaces"
+  | "workspace_performance"
+  | "workspace_members"
+  | "workspace_roles"
+  | "workspace_audit"
+  | "admin"
   | "ai_assistant"
   | "support"
   | "profile"
@@ -171,6 +178,11 @@ const ROUTE_ORDER: AppRouteKey[] = [
   "custom_sections",
   "trash",
   "workspaces",
+  "workspace_performance",
+  "workspace_members",
+  "workspace_roles",
+  "workspace_audit",
+  "admin",
   "notifications",
   "ai_assistant",
   "profile",
@@ -196,6 +208,11 @@ function normalizeRouteKey(rawKey: string): AppRouteKey | null {
   if (k === "trash") return "trash";
   if (k === "notifications") return "notifications";
   if (k === "workspaces") return "workspaces";
+  if (k === "workspace_performance" || k === "performance") return "workspace_performance";
+  if (k === "workspace_members" || k === "members") return "workspace_members";
+  if (k === "workspace_roles" || k === "roles") return "workspace_roles";
+  if (k === "workspace_audit" || k === "audit") return "workspace_audit";
+  if (k === "admin") return "admin";
   if (k === "ai" || k === "ai_assistant" || k === "assistant") return "ai_assistant";
   if (k === "support") return "support";
   if (k === "profile") return "profile";
@@ -219,7 +236,9 @@ function AppShell() {
   const tabBounceAnim = useRef(new Animated.Value(1)).current;
 
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [activeWorkspaceIdState, setActiveWorkspaceIdState] = useState<string | null>(null);
   const [activeWorkspaceName, setActiveWorkspaceName] = useState("Personal");
+  const [activeWorkspaceType, setActiveWorkspaceType] = useState<"personal" | "team">("personal");
   const [workspaceEpoch, setWorkspaceEpoch] = useState(0);
 
   const [conversations, setConversations] = useState<CommConversationDTO[]>([]);
@@ -334,6 +353,8 @@ function AppShell() {
           wsTyped.workspaces.find((w) => w.type === "personal") ||
           wsTyped.workspaces[0];
         if (matched?.name) setActiveWorkspaceName(matched.name);
+        if (matched?._id) setActiveWorkspaceIdState(matched._id);
+        setActiveWorkspaceType(matched?.type === "team" ? "team" : "personal");
       }
     } catch {
       // Keep UI responsive on transient failures
@@ -639,13 +660,36 @@ function AppShell() {
         return (
           <WorkspacesScreen
             onWorkspaceSwitched={(ws) => {
+              setActiveWorkspaceIdState(ws._id);
               setActiveWorkspaceName(ws.name);
+              setActiveWorkspaceType(ws.type === "team" ? "team" : "personal");
               setWorkspaceEpoch((n) => n + 1);
               void syncWorkspace();
               void refreshOsMeta();
             }}
           />
         );
+      case "workspace_performance":
+      case "workspace_members":
+      case "workspace_roles":
+      case "workspace_audit":
+        return (
+          <TeamWorkspaceScreen
+            workspaceId={activeWorkspaceIdState}
+            workspaceName={activeWorkspaceName}
+            initialTab={
+              activeRoute === "workspace_members"
+                ? "members"
+                : activeRoute === "workspace_roles"
+                  ? "roles"
+                  : activeRoute === "workspace_audit"
+                    ? "audit"
+                    : "performance"
+            }
+          />
+        );
+      case "admin":
+        return <AdminPanelScreen />;
       case "ai_assistant":
         return <AiAssistantScreen />;
       case "support":
@@ -1038,62 +1082,119 @@ function AppShell() {
 
               <ScrollView contentContainerStyle={styles.drawerScroll}>
                 {PWA_DRAWER_GROUPS.map((group) => (
-                  <View key={group.title} style={styles.drawerGroup}>
-                    <Text style={[styles.drawerGroupLabel, { color: palette.onSurfaceVariant }]}>
-                      {group.title.toUpperCase()}
-                    </Text>
-                    {group.items.map((item) => {
-                      const active = activeRoute === item.key;
-                      const badgeCount =
-                        item.badgeKey === "messages"
-                          ? unreadMessagesCount
-                          : item.badgeKey === "notifications"
-                            ? unreadNotifications
-                            : 0;
-                      return (
-                        <Pressable
-                          key={item.key}
-                          onPress={() =>
-                            closeDrawer(() => navigateTo(item.key, "right"))
-                          }
-                          style={[
-                            styles.drawerItem,
-                            {
-                              backgroundColor: active
-                                ? palette.primaryContainer
-                                : "transparent",
-                            },
-                          ]}
-                        >
-                          <Ionicons
-                            name={item.icon}
-                            size={18}
-                            color={active ? palette.primary : palette.onSurfaceVariant}
-                          />
-                          <Text
+                  <React.Fragment key={group.title}>
+                    <View style={styles.drawerGroup}>
+                      <Text style={[styles.drawerGroupLabel, { color: palette.onSurfaceVariant }]}>
+                        {group.title.toUpperCase()}
+                      </Text>
+                      {group.items.map((item) => {
+                        const active = activeRoute === item.key;
+                        const badgeCount =
+                          item.badgeKey === "messages"
+                            ? unreadMessagesCount
+                            : item.badgeKey === "notifications"
+                              ? unreadNotifications
+                              : 0;
+                        return (
+                          <Pressable
+                            key={item.key}
+                            onPress={() =>
+                              closeDrawer(() => navigateTo(item.key, "right"))
+                            }
                             style={[
-                              styles.drawerItemText,
+                              styles.drawerItem,
                               {
-                                color: active
-                                  ? palette.onPrimaryContainer
-                                  : palette.onSurface,
+                                backgroundColor: active
+                                  ? palette.primaryContainer
+                                  : "transparent",
                               },
                             ]}
-                            numberOfLines={1}
                           >
-                            {item.label}
+                            <Ionicons
+                              name={item.icon}
+                              size={18}
+                              color={active ? palette.primary : palette.onSurfaceVariant}
+                            />
+                            <Text
+                              style={[
+                                styles.drawerItemText,
+                                {
+                                  color: active
+                                    ? palette.onPrimaryContainer
+                                    : palette.onSurface,
+                                },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {item.label}
+                            </Text>
+                            {badgeCount > 0 && (
+                              <View style={[styles.gridBadge, { backgroundColor: palette.error }]}>
+                                <Text style={[styles.gridBadgeText, { color: palette.onError }]}>
+                                  {badgeCount > 99 ? "99+" : badgeCount}
+                                </Text>
+                              </View>
+                            )}
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+
+                    {group.title === "System" && activeWorkspaceType === "team" && (
+                      <View style={styles.drawerGroup}>
+                        <View style={styles.teamGroupRow}>
+                          <Text style={[styles.drawerGroupLabel, { color: palette.primary }]}>
+                            {activeWorkspaceName.toUpperCase()}
                           </Text>
-                          {badgeCount > 0 && (
-                            <View style={[styles.gridBadge, { backgroundColor: palette.error }]}>
-                              <Text style={[styles.gridBadgeText, { color: palette.onError }]}>
-                                {badgeCount > 99 ? "99+" : badgeCount}
+                          <View style={[styles.teamTagBadge, { backgroundColor: palette.primaryContainer }]}>
+                            <Text style={[styles.teamTagText, { color: palette.primary }]}>TEAM</Text>
+                          </View>
+                        </View>
+                        {(
+                          [
+                            { key: "workspace_performance", label: "Team Performance", icon: "bar-chart-outline" },
+                            { key: "workspace_members", label: "Team Members", icon: "people-outline" },
+                            { key: "workspace_roles", label: "Custom Roles", icon: "shield-checkmark-outline" },
+                            { key: "workspace_audit", label: "Audit Log", icon: "time-outline" },
+                          ] as const
+                        ).map((tw) => {
+                          const active = activeRoute === tw.key;
+                          return (
+                            <Pressable
+                              key={tw.key}
+                              onPress={() => closeDrawer(() => navigateTo(tw.key, "right"))}
+                              style={[
+                                styles.drawerItem,
+                                {
+                                  backgroundColor: active
+                                    ? palette.primaryContainer
+                                    : "transparent",
+                                },
+                              ]}
+                            >
+                              <Ionicons
+                                name={tw.icon}
+                                size={18}
+                                color={active ? palette.primary : palette.onSurfaceVariant}
+                              />
+                              <Text
+                                style={[
+                                  styles.drawerItemText,
+                                  {
+                                    color: active
+                                      ? palette.onPrimaryContainer
+                                      : palette.onSurface,
+                                  },
+                                ]}
+                              >
+                                {tw.label}
                               </Text>
-                            </View>
-                          )}
-                        </Pressable>
-                      );
-                    })}
-                  </View>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    )}
+                  </React.Fragment>
                 ))}
               </ScrollView>
 
@@ -1171,6 +1272,31 @@ function AppShell() {
                     Support Desk
                   </Text>
                 </Pressable>
+
+                {currentUser.isPlatformAdmin && (
+                  <Pressable
+                    onPress={() =>
+                      closeDrawer(() => navigateTo("admin", "right"))
+                    }
+                    style={[
+                      styles.drawerItem,
+                      {
+                        backgroundColor:
+                          activeRoute === "admin"
+                            ? palette.primaryContainer
+                            : palette.secondaryContainer,
+                      },
+                    ]}
+                  >
+                    <Ionicons name="shield-outline" size={18} color={palette.warning} />
+                    <Text style={[styles.drawerItemText, { color: palette.onSurface }]}>
+                      Admin Panel
+                    </Text>
+                    <View style={[styles.teamTagBadge, { backgroundColor: palette.warning }]}>
+                      <Text style={[styles.teamTagText, { color: "#000000" }]}>ADMIN</Text>
+                    </View>
+                  </Pressable>
+                )}
 
                 <Pressable
                   onPress={() => {
@@ -1346,6 +1472,21 @@ const styles = StyleSheet.create({
   drawerGroup: {
     gap: 2,
     marginBottom: 6,
+  },
+  teamGroupRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingRight: 8,
+  },
+  teamTagBadge: {
+    borderRadius: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  teamTagText: {
+    fontSize: 9,
+    fontWeight: "800",
   },
   drawerGroupLabel: {
     fontSize: 10,

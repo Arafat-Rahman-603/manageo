@@ -1,5 +1,6 @@
 import React from "react";
 import { Image, StyleSheet, View } from "react-native";
+import { useStitchTheme } from "../theme/stitch";
 
 const FULL_LOGO = require("../../assets/logo.png");
 const ICON_LOGO = require("../../assets/logo-icon.png");
@@ -9,13 +10,17 @@ interface ManageoLogoProps {
 }
 
 export function ManageoLogo({ variant = "header" }: ManageoLogoProps) {
+  const { mode, palette } = useStitchTheme();
+  const tintStyle =
+    mode === "light" ? { tintColor: palette.primary } : undefined;
+
   if (variant === "icon") {
     return (
       <Image
         source={ICON_LOGO}
         accessibilityLabel="Manageo"
         resizeMode="contain"
-        style={styles.icon}
+        style={[styles.icon, tintStyle]}
       />
     );
   }
@@ -26,7 +31,10 @@ export function ManageoLogo({ variant = "header" }: ManageoLogoProps) {
         source={FULL_LOGO}
         accessibilityLabel="Manageo"
         resizeMode="contain"
-        style={variant === "auth" ? styles.authLogo : styles.headerLogo}
+        style={[
+          variant === "auth" ? styles.authLogo : styles.headerLogo,
+          tintStyle,
+        ]}
       />
     </View>
   );

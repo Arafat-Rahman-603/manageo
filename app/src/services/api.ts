@@ -1227,3 +1227,82 @@ export async function deleteAiConversation(id: string): Promise<void> {
     method: "DELETE",
   });
 }
+
+// ============================================================================
+// Team Workspace Suite & Platform Admin Panel Parity
+// ============================================================================
+
+export async function getWorkspaceMembers(
+  workspaceId: string
+): Promise<Record<string, unknown>> {
+  return apiFetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/members`);
+}
+
+export async function getWorkspaceInvitations(
+  workspaceId: string
+): Promise<Record<string, unknown>> {
+  return apiFetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/invitations`);
+}
+
+export async function inviteWorkspaceMember(
+  workspaceId: string,
+  payload: { email: string; role?: string }
+): Promise<Record<string, unknown>> {
+  return apiFetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/invitations`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getWorkspaceRoles(
+  workspaceId: string
+): Promise<Record<string, unknown>> {
+  return apiFetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/roles`);
+}
+
+export async function createWorkspaceRole(
+  workspaceId: string,
+  payload: { name: string; description?: string }
+): Promise<Record<string, unknown>> {
+  return apiFetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/roles`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getWorkspaceAuditLogs(
+  workspaceId: string
+): Promise<Record<string, unknown>> {
+  return apiFetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/audit-logs`);
+}
+
+export async function getWorkspaceAnalytics(
+  workspaceId: string
+): Promise<Record<string, unknown>> {
+  return apiFetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/analytics`);
+}
+
+export async function getAdminOverview(): Promise<Record<string, unknown>> {
+  return apiFetch("/api/admin/overview");
+}
+
+export async function getAdminUpgradeRequests(): Promise<Record<string, unknown>> {
+  return apiFetch("/api/admin/upgrade-requests");
+}
+
+export async function reviewAdminUpgradeRequest(
+  id: string,
+  payload: { status: "approved" | "rejected"; reviewNote?: string }
+): Promise<Record<string, unknown>> {
+  return apiFetch(`/api/admin/upgrade-requests/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      status: payload.status,
+      adminNotes: payload.reviewNote,
+    }),
+  });
+}
+
+export async function getAdminTickets(): Promise<Record<string, unknown>> {
+  return apiFetch("/api/admin/tickets");
+}
