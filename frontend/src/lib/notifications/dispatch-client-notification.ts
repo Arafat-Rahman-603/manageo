@@ -36,6 +36,8 @@ declare global {
     __MANAGEO_NATIVE_NOTIF_PERM__?: string;
     __MANAGEO_NATIVE_BUBBLES_ALLOWED__?: boolean;
     __MANAGEO_NATIVE_BUBBLE_STATUS__?: NativeBubbleStatus;
+    __MANAGEO_NATIVE_FCM_TOKEN__?: string;
+    __MANAGEO_NATIVE_FCM_SYNCED__?: boolean;
     ReactNativeWebView?: {
       postMessage: (data: string) => void;
     };
@@ -127,6 +129,17 @@ export function isNativeBubblesAllowed(): boolean {
 export function getNativeBubbleStatus(): NativeBubbleStatus | null {
   if (typeof window === "undefined" || !isNativeManageoApp()) return null;
   return window.__MANAGEO_NATIVE_BUBBLE_STATUS__ ?? null;
+}
+
+export function getNativeFcmToken(): string | null {
+  if (typeof window === "undefined" || !isNativeManageoApp()) return null;
+  const raw = window.__MANAGEO_NATIVE_FCM_TOKEN__;
+  return typeof raw === "string" && raw.trim() ? raw.trim() : null;
+}
+
+export function isNativeFcmSynced(): boolean {
+  if (typeof window === "undefined" || !isNativeManageoApp()) return false;
+  return Boolean(window.__MANAGEO_NATIVE_FCM_SYNCED__);
 }
 
 export function refreshNativeBubbleStatus(): boolean {

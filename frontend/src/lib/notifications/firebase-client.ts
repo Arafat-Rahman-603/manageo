@@ -4,51 +4,81 @@ import { notifyNotificationsChanged } from "@/lib/notifications/notification-eve
 import {
   dispatchClientNotification,
   getEffectiveNotificationPermission,
+  getNativeFcmToken,
   isNativeManageoApp,
   requestEffectiveNotificationPermission,
 } from "@/lib/notifications/dispatch-client-notification";
+
+let lastSyncedNativeToken = "";
 
 // Broadcast notification refresh to all tabs and local components
 export const broadcastNotificationRefresh = () => {
   notifyNotificationsChanged();
 };
 
-export const syncSubscriptionToBackend = async (fcmToken: string) => {
+export const syncSubscriptionToBackend = async (
+  fcmToken: string,
+  platformOverride?: string
+): Promise<boolean> => {
   try {
     const userAgent = navigator.userAgent;
-    const platform = navigator.platform;
+    const platform = platformOverride || navigator.platform;
 
-    console.log('[Firebase] Syncing FCM token to backend');
-    await fetch('/api/notifications/sync-subscription', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    console.log("[Firebase] Syncing FCM token to backend", platform);
+    const res = await fetch("/api/notifications/sync-subscription", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ fcmToken, userAgent, platform }),
     });
+    return res.ok;
   } catch (err) {
-    console.error('[Firebase] Failed to sync FCM token to backend:', err);
+    console.error("[Firebase] Failed to sync FCM token to backend:", err);
+    return false;
   }
 };
 
+async function syncNativeFcmIfAvailable(): Promise<boolean> {
+  if (!isNativeManageoApp()) return false;
+  const nativeToken = getNativeFcmToken();
+  if (!nativeToken) return false;
+  if (lastSyncedNativeToken === nativeToken && window.__MANAGEO_NATIVE_FCM_SYNCED__) {
+    return true;
+  }
+  const ok = await syncSubscriptionToBackend(nativeToken, "android_native");
+  if (ok) {
+    lastSyncedNativeToken = nativeToken;
+    window.__MANAGEO_NATIVE_FCM_SYNCED__ = true;
+    window.dispatchEvent(new Event("manageo-native-perm-change"));
+  }
+  return ok;
+}
+
 export const initFirebasePush = async (_userId?: string) => {
-  if (typeof window === 'undefined') return;
+  if (typeof window === "undefined") return;
+
+  if (isNativeManageoApp()) {
+    await syncNativeFcmIfAvailable();
+    return;
+  }
 
   try {
     const messaging = await getFirebaseMessaging();
     if (!messaging) return;
 
-    if (Notification.permission === 'granted') {
+    if (Notification.permission === "granted") {
       await registerFirebaseToken(messaging);
     }
   } catch (error) {
-    console.error('[Firebase] Error initializing Firebase Push:', error);
+    console.error("[Firebase] Error initializing Firebase Push:", error);
   }
 };
 
 export const requestPushPermission = async (): Promise<boolean> => {
-  if (typeof window === 'undefined') return false;
+  if (typeof window === "undefined") return false;
 
   if (isNativeManageoApp()) {
     const perm = await requestEffectiveNotificationPermission();
+    await syncNativeFcmIfAvailable();
     return perm === "granted";
   }
 

@@ -748,19 +748,27 @@ describe("Manageo Expo Companion Mobile App QA Suite", () => {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const bubblesPlugin = require("../plugins/withAndroidChatBubbles") as {
         MANAGEO_BUBBLES_MODULE_KT: string;
+        MANAGEO_FIREBASE_MESSAGING_SERVICE_KT: string;
       };
       const appConfig = JSON.parse(fs.readFileSync(appJsonPath, "utf-8")) as {
-        expo?: { android?: { versionCode?: number } };
+        expo?: { android?: { versionCode?: number; googleServicesFile?: string } };
       };
 
-      expect(appConfig.expo?.android?.versionCode).toBe(11);
+      expect(appConfig.expo?.android?.versionCode).toBe(12);
+      expect(appConfig.expo?.android?.googleServicesFile).toBe("./google-services.json");
+      expect(fs.existsSync(path.join(__dirname, "../google-services.json"))).toBe(true);
       expect(pluginSrc).toContain("getBubbleStatus");
       expect(pluginSrc).toContain("openSystemBubbleSettings");
+      expect(pluginSrc).toContain("getFcmToken");
+      expect(pluginSrc).toContain("ManageoFirebaseMessagingService");
+      expect(pluginSrc).toContain("com.google.firebase:firebase-messaging");
       expect(pluginSrc).toContain("manageo-bubble-view");
       expect(pluginSrc).not.toContain('Regex("\\\\s+")');
       expect(pluginSrc).not.toContain('Regex("\\s+")');
       expect(bubblesPlugin.MANAGEO_BUBBLES_MODULE_KT).not.toContain('promise.resolve("{"');
       expect(bubblesPlugin.MANAGEO_BUBBLES_MODULE_KT).toContain("JSONObject().apply");
+      expect(bubblesPlugin.MANAGEO_FIREBASE_MESSAGING_SERVICE_KT).toContain("onMessageReceived");
+      expect(bubblesPlugin.MANAGEO_FIREBASE_MESSAGING_SERVICE_KT).toContain("postChatBubble");
     });
   });
 });

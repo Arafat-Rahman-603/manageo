@@ -4,7 +4,9 @@ import {
   dispatchClientNotification,
   getEffectiveNotificationPermission,
   getNativeBubbleStatus,
+  getNativeFcmToken,
   isNativeBubblesAllowed,
+  isNativeFcmSynced,
   isNativeManageoApp,
   openNativeBubbleSettings,
   openNativePhoneSettings,
@@ -50,6 +52,8 @@ describe("Unified Client Notification Dispatch (PWA + Native WebView)", () => {
       __MANAGEO_NATIVE_NOTIF_PERM__: "granted",
       __MANAGEO_NATIVE_BUBBLES_ALLOWED__: false,
       __MANAGEO_NATIVE_BUBBLE_STATUS__: bubbleStatus,
+      __MANAGEO_NATIVE_FCM_TOKEN__: "fcm-native-tok-123",
+      __MANAGEO_NATIVE_FCM_SYNCED__: true,
       ReactNativeWebView: { postMessage },
       setTimeout: global.setTimeout.bind(global),
       clearTimeout: global.clearTimeout.bind(global),
@@ -59,6 +63,8 @@ describe("Unified Client Notification Dispatch (PWA + Native WebView)", () => {
     expect(getEffectiveNotificationPermission()).toBe("granted");
     expect(isNativeBubblesAllowed()).toBe(true);
     expect(getNativeBubbleStatus()).toEqual(bubbleStatus);
+    expect(getNativeFcmToken()).toBe("fcm-native-tok-123");
+    expect(isNativeFcmSynced()).toBe(true);
     expect(openNativePhoneSettings()).toBe(true);
     expect(postMessage).toHaveBeenCalledWith(
       JSON.stringify({ type: "manageo_open_settings" })

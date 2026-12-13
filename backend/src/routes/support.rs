@@ -16,7 +16,7 @@ use crate::bson_helpers::{
 };
 use crate::error::{AppError, AppResult};
 use crate::services::email::send_email;
-use crate::services::fcm::send_fcm_push_to_tokens;
+use crate::routes::notifications::send_push_to_users;
 use crate::services::workspace::ensure_personal_workspace;
 use crate::state::AppState;
 
@@ -99,36 +99,22 @@ async fn notify_user_channels(
         }),
     );
 
-    if let Ok(cursor) = state
-        .db
-        .col("pushregistrations")
-        .find(doc! { "userId": recipient_id, "provider": "fcm" })
-        .await
-    {
-        if let Ok(regs) = cursor.try_collect::<Vec<Document>>().await {
-            let tokens: Vec<String> = regs
-                .iter()
-                .filter_map(|r| r.get_str("token").ok().map(String::from))
-                .filter(|t| !t.is_empty())
-                .collect();
-            if !tokens.is_empty() {
-                let mut data = json!({ "type": sse_type });
-                if let Some(eid) = entity_id {
-                    data["entityId"] = json!(eid);
-                }
-                let _ = send_fcm_push_to_tokens(
-                    &state.http,
-                    &state.config,
-                    &tokens,
-                    title,
-                    body,
-                    Some(link),
-                    data,
-                )
-                .await;
-            }
-        }
-    }
+    let link_str = link.to_string();
+    let eid_str = entity_id.map(str::to_string);
+    let _ = send_push_to_users(
+        &state.http,
+        &state.config,
+        &state.db,
+        std::slice::from_ref(&uid_str),
+        title,
+        body,
+        Some(&link_str),
+        Some(sse_type),
+        eid_str.as_deref(),
+        None,
+        None,
+    )
+    .await;
 }
 
 async fn populate_ticket_users(state: &AppState, tickets: &[Document]) -> Vec<Value> {

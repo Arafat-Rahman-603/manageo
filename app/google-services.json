@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "192361065353",
+    "project_id": "manageo-axiomixs",
+    "storage_bucket": "manageo-axiomixs.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:192361065353:android:cde38f477460443d928f58",
+        "android_client_info": {
+          "package_name": "app.manageo.messenger"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC9iEkt2S_U2XvT5M87RdYy_eoqOvEtF2g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

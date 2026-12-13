@@ -34,6 +34,14 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       } else {
         initFirebasePush(userId).catch(console.warn);
       }
+
+      const onNativeSync = () => {
+        initFirebasePush(userId).catch(console.warn);
+      };
+      window.addEventListener("manageo-native-perm-change", onNativeSync);
+      return () => {
+        window.removeEventListener("manageo-native-perm-change", onNativeSync);
+      };
     } else {
       closeNotificationSSE();
     }

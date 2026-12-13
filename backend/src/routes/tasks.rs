@@ -16,7 +16,7 @@ use crate::bson_helpers::{bson_to_json, doc_to_json, get_id_string, json_to_bson
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::services::cloudinary::delete_attachments_list;
-use crate::services::fcm::send_fcm_push_to_tokens;
+use crate::services::fcm::{send_fcm_push_to_tokens, PushTarget};
 use crate::services::workspace::{
     has_module_permission, resolve_active_workspace, verify_workspace_access, workspace_scope_filter,
     Role,
@@ -1542,13 +1542,20 @@ async fn add_task_comment(
                 .find(doc! { "userId": rec_oid, "isActive": true })
                 .await
             {
-                let mut tokens = Vec::new();
+                let mut targets: Vec<PushTarget> = Vec::new();
                 while let Ok(Some(reg)) = reg_cursor.try_next().await {
                     if let Ok(tok) = reg.get_str("fcmToken") {
-                        tokens.push(tok.to_string());
+                        if !tok.is_empty() {
+                            let is_android_native =
+                                reg.get_str("platform").ok() == Some("android_native");
+                            targets.push(PushTarget {
+                                token: tok.to_string(),
+                                is_android_native,
+                            });
+                        }
                     }
                 }
-                if !tokens.is_empty() {
+                if !targets.is_empty() {
                     let http = state.http.clone();
                     let cfg = state.config.clone();
                     let title_p = format!("Comment on \"{task_title}\"");
@@ -1559,7 +1566,7 @@ async fn add_task_comment(
                         let _ = send_fcm_push_to_tokens(
                             &http,
                             &cfg,
-                            &tokens,
+                            &targets,
                             &title_p,
                             &body_p,
                             Some(&link_p),

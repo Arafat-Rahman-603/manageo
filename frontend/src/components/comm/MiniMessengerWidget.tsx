@@ -368,6 +368,7 @@ export function MiniMessengerWidget() {
     if (e) e.preventDefault();
     const content = draft.trim();
     if (!selectedId || !content || sending) return;
+    textareaRef.current?.focus({ preventScroll: true });
     setSending(true);
     try {
       const res = await fetch(
@@ -394,6 +395,9 @@ export function MiniMessengerWidget() {
       }
     } finally {
       setSending(false);
+      window.requestAnimationFrame(() => {
+        textareaRef.current?.focus({ preventScroll: true });
+      });
     }
   };
 
@@ -1049,6 +1053,7 @@ export function MiniMessengerWidget() {
                   <textarea
                     ref={textareaRef}
                     translate="no"
+                    enterKeyHint="send"
                     rows={1}
                     value={draft}
                     onChange={(e) => {
@@ -1079,6 +1084,8 @@ export function MiniMessengerWidget() {
                 </div>
                 <button
                   type="submit"
+                  tabIndex={-1}
+                  onMouseDown={(e) => e.preventDefault()}
                   disabled={!draft.trim() || sending || uploadingImage}
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stitch-primary text-on-primary transition hover:opacity-90 disabled:opacity-40"
                   aria-label="Send message"

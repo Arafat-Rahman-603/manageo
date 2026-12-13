@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const {
   withAndroidManifest,
+  withAppBuildGradle,
   withDangerousMod,
   withMainApplication,
 } = require("expo/config-plugins");
@@ -139,6 +140,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.google.firebase.messaging.FirebaseMessaging
 import org.json.JSONObject
 import kotlin.math.abs
 
@@ -146,7 +148,7 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
   ReactContextBaseJavaModule(reactContext) {
 
   companion object {
-    private const val BUBBLE_CHANNEL_ID = "manageo_chat_bubbles"
+    const val BUBBLE_CHANNEL_ID = "manageo_chat_bubbles"
     private val AVATAR_PALETTE = intArrayOf(
       Color.parseColor("#0e7490"),
       Color.parseColor("#2563eb"),
@@ -154,68 +156,261 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
       Color.parseColor("#059669"),
       Color.parseColor("#d97706")
     )
+
+    fun hasNotificationPermission(context: Context): Boolean {
+      if (Build.VERSION.SDK_INT < 33) return true
+      return ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.POST_NOTIFICATIONS
+      ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun ensureChannel(
+      context: Context,
+      channelId: String,
+      channelName: String,
+      importance: Int,
+      allowBubbles: Boolean
+    ) {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+      val nm =
+        context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+          ?: return
+      if (nm.getNotificationChannel(channelId) != null) return
+      val channel = NotificationChannel(channelId, channelName, importance).apply {
+        enableVibration(true)
+        if (allowBubbles && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          description = "Messenger-style floating chat heads for incoming Manageo messages"
+          setAllowBubbles(true)
+        }
+      }
+      nm.createNotificationChannel(channel)
+    }
+
+    fun ensureBubbleChannel(context: Context) {
+      ensureChannel(
+        context,
+        BUBBLE_CHANNEL_ID,
+        "Floating Chat Bubbles",
+        NotificationManager.IMPORTANCE_HIGH,
+        true
+      )
+    }
+
+    fun createAvatarBitmap(name: String, seed: String): Bitmap {
+      val size = 128
+      val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+      val canvas = Canvas(bmp)
+      val bgColor = AVATAR_PALETTE[abs(seed.hashCode()) % AVATAR_PALETTE.size]
+      val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = bgColor
+        style = Paint.Style.FILL
+      }
+      canvas.drawCircle(size / 2f, size / 2f, size * 0.42f, bgPaint)
+
+      val parts = name.trim().split(' ').filter { it.isNotBlank() }
+      val initials = when {
+        parts.size >= 2 -> parts.first().first().toString() + parts.last().first().toString()
+        parts.isNotEmpty() -> parts.first().take(2)
+        else -> "M"
+      }.uppercase()
+
+      val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = 40f
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+      }
+      val bounds = Rect()
+      textPaint.getTextBounds(initials, 0, initials.length, bounds)
+      val y = size / 2f - bounds.exactCenterY()
+      canvas.drawText(initials, size / 2f, y, textPaint)
+      return bmp
+    }
+
+    fun postChatBubble(
+      context: Context,
+      conversationId: String,
+      senderName: String,
+      messageText: String,
+      targetUrl: String,
+      autoExpand: Boolean
+    ): Boolean {
+      return try {
+        if (!hasNotificationPermission(context)) {
+          return false
+        }
+        ensureBubbleChannel(context)
+
+        val cleanConv = conversationId.ifBlank { "manageo-chat" }
+        val shortcutId = "manageo_conv_" + abs(cleanConv.hashCode())
+        val cleanSender = senderName.ifBlank { "Manageo" }
+        val cleanBody = messageText.ifBlank { "New message on Manageo" }
+        val safeUrl = BubbleChatActivity.sanitizeManageoUrl(targetUrl)
+
+        val avatarIcon = IconCompat.createWithAdaptiveBitmap(
+          createAvatarBitmap(cleanSender, cleanConv)
+        )
+
+        val bubbleIntent = Intent(context, BubbleChatActivity::class.java).apply {
+          action = Intent.ACTION_VIEW
+          putExtra(BubbleChatActivity.EXTRA_CHAT_URL, safeUrl)
+          putExtra(BubbleChatActivity.EXTRA_CONVERSATION_ID, shortcutId)
+        }
+
+        val requestCode = abs(shortcutId.hashCode())
+        val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        } else {
+          PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val bubblePendingIntent = PendingIntent.getActivity(
+          context,
+          requestCode,
+          bubbleIntent,
+          pendingFlags
+        )
+
+        val senderPerson = Person.Builder()
+          .setName(cleanSender)
+          .setKey(shortcutId)
+          .setIcon(avatarIcon)
+          .setImportant(true)
+          .build()
+
+        val selfPerson = Person.Builder()
+          .setName("You")
+          .setKey("manageo_self")
+          .build()
+
+        val shortcut = ShortcutInfoCompat.Builder(context, shortcutId)
+          .setLongLived(true)
+          .setShortLabel(cleanSender)
+          .setIcon(avatarIcon)
+          .setPerson(senderPerson)
+          .setIntent(bubbleIntent)
+          .build()
+
+        ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
+
+        val bubbleMeta = NotificationCompat.BubbleMetadata.Builder(bubblePendingIntent, avatarIcon)
+          .setDesiredHeight(600)
+          .setAutoExpandBubble(autoExpand)
+          .setSuppressNotification(false)
+          .build()
+
+        val resIcon = context.resources.getIdentifier(
+          "notification_icon",
+          "drawable",
+          context.packageName
+        )
+        val smallIcon = if (resIcon != 0) resIcon else context.applicationInfo.icon
+
+        val messagingStyle = NotificationCompat.MessagingStyle(selfPerson)
+          .addMessage(cleanBody, System.currentTimeMillis(), senderPerson)
+
+        val notif = NotificationCompat.Builder(context, BUBBLE_CHANNEL_ID)
+          .setSmallIcon(smallIcon)
+          .setLargeIcon(createAvatarBitmap(cleanSender, cleanConv))
+          .setContentTitle(cleanSender)
+          .setContentText(cleanBody)
+          .setStyle(messagingStyle)
+          .setShortcutId(shortcutId)
+          .setBubbleMetadata(bubbleMeta)
+          .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+          .setContentIntent(bubblePendingIntent)
+          .setAutoCancel(true)
+          .setPriority(NotificationCompat.PRIORITY_HIGH)
+          .build()
+
+        NotificationManagerCompat.from(context).notify(requestCode, notif)
+        true
+      } catch (_: Throwable) {
+        false
+      }
+    }
+
+    fun postStandardNotification(
+      context: Context,
+      channelId: String,
+      title: String,
+      body: String,
+      targetUrl: String
+    ): Boolean {
+      return try {
+        if (!hasNotificationPermission(context)) {
+          return false
+        }
+        val safeChannel = when (channelId) {
+          "calls" -> "calls"
+          "messages" -> "messages"
+          else -> "reminders"
+        }
+        val channelName = when (safeChannel) {
+          "calls" -> "Incoming Calls"
+          "messages" -> "Messages"
+          else -> "Reminders & Alerts"
+        }
+        ensureChannel(
+          context,
+          safeChannel,
+          channelName,
+          NotificationManager.IMPORTANCE_HIGH,
+          false
+        )
+
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+          ?: Intent(context, BubbleChatActivity::class.java)
+        launchIntent.apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+          putExtra("url", targetUrl)
+        }
+        val notifId = abs((safeChannel + title + System.currentTimeMillis().toString()).hashCode())
+        val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+          PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val pi = PendingIntent.getActivity(context, notifId, launchIntent, pendingFlags)
+
+        val resIcon = context.resources.getIdentifier(
+          "notification_icon",
+          "drawable",
+          context.packageName
+        )
+        val smallIcon = if (resIcon != 0) resIcon else context.applicationInfo.icon
+
+        val builder = NotificationCompat.Builder(context, safeChannel)
+          .setSmallIcon(smallIcon)
+          .setContentTitle(title.ifBlank { "Manageo" })
+          .setContentText(body.ifBlank { "You have a new Manageo update" })
+          .setStyle(NotificationCompat.BigTextStyle().bigText(body.ifBlank { "You have a new Manageo update" }))
+          .setContentIntent(pi)
+          .setAutoCancel(true)
+          .setDefaults(NotificationCompat.DEFAULT_ALL)
+          .setPriority(NotificationCompat.PRIORITY_MAX)
+
+        if (safeChannel == "calls") {
+          builder.setCategory(NotificationCompat.CATEGORY_CALL)
+        } else {
+          builder.setCategory(NotificationCompat.CATEGORY_REMINDER)
+        }
+
+        NotificationManagerCompat.from(context).notify(notifId, builder.build())
+        true
+      } catch (_: Throwable) {
+        false
+      }
+    }
   }
 
   override fun getName(): String = "ManageoBubbles"
 
-  private fun hasNotificationPermission(): Boolean {
-    if (Build.VERSION.SDK_INT < 33) return true
-    return ContextCompat.checkSelfPermission(
-      reactApplicationContext,
-      Manifest.permission.POST_NOTIFICATIONS
-    ) == PackageManager.PERMISSION_GRANTED
-  }
+  private fun hasNotificationPermission(): Boolean =
+    Companion.hasNotificationPermission(reactApplicationContext)
 
   private fun ensureBubbleChannel() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-    val nm =
-      reactApplicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        ?: return
-    val existing = nm.getNotificationChannel(BUBBLE_CHANNEL_ID)
-    if (existing != null) return
-    val channel = NotificationChannel(
-      BUBBLE_CHANNEL_ID,
-      "Floating Chat Bubbles",
-      NotificationManager.IMPORTANCE_HIGH
-    ).apply {
-      description = "Messenger-style floating chat heads for incoming Manageo messages"
-      enableVibration(true)
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        setAllowBubbles(true)
-      }
-    }
-    nm.createNotificationChannel(channel)
-  }
-
-  private fun createAvatarBitmap(name: String, seed: String): Bitmap {
-    val size = 128
-    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bmp)
-    val bgColor = AVATAR_PALETTE[abs(seed.hashCode()) % AVATAR_PALETTE.size]
-    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = bgColor
-      style = Paint.Style.FILL
-    }
-    canvas.drawCircle(size / 2f, size / 2f, size * 0.42f, bgPaint)
-
-    val parts = name.trim().split(' ').filter { it.isNotBlank() }
-    val initials = when {
-      parts.size >= 2 -> parts.first().first().toString() + parts.last().first().toString()
-      parts.isNotEmpty() -> parts.first().take(2)
-      else -> "M"
-    }.uppercase()
-
-    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = Color.WHITE
-      textSize = 40f
-      typeface = Typeface.DEFAULT_BOLD
-      textAlign = Paint.Align.CENTER
-    }
-    val bounds = Rect()
-    textPaint.getTextBounds(initials, 0, initials.length, bounds)
-    val y = size / 2f - bounds.exactCenterY()
-    canvas.drawText(initials, size / 2f, y, textPaint)
-    return bmp
+    Companion.ensureBubbleChannel(reactApplicationContext)
   }
 
   private fun resolveBubbleStatusJson(): JSONObject {
@@ -347,6 +542,21 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
   }
 
   @ReactMethod
+  fun getFcmToken(promise: Promise) {
+    try {
+      FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+        if (task.isSuccessful) {
+          promise.resolve(task.result ?: "")
+        } else {
+          promise.resolve("")
+        }
+      }
+    } catch (_: Throwable) {
+      promise.resolve("")
+    }
+  }
+
+  @ReactMethod
   fun showChatBubble(
     conversationId: String,
     senderName: String,
@@ -355,101 +565,75 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
     autoExpand: Boolean,
     promise: Promise
   ) {
-    try {
-      if (!hasNotificationPermission()) {
-        promise.resolve(false)
-        return
-      }
+    val ok = Companion.postChatBubble(
+      reactApplicationContext,
+      conversationId,
+      senderName,
+      messageText,
+      targetUrl,
+      autoExpand
+    )
+    promise.resolve(ok)
+  }
+}
+`;
 
-      ensureBubbleChannel()
+const MANAGEO_FIREBASE_MESSAGING_SERVICE_KT = `package ${ANDROID_PACKAGE}
 
-      val cleanConv = conversationId.ifBlank { "manageo-chat" }
-      val shortcutId = "manageo_conv_" + abs(cleanConv.hashCode())
-      val cleanSender = senderName.ifBlank { "Manageo" }
-      val cleanBody = messageText.ifBlank { "New message on Manageo" }
-      val safeUrl = BubbleChatActivity.sanitizeManageoUrl(targetUrl)
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
 
-      val avatarIcon = IconCompat.createWithAdaptiveBitmap(
-        createAvatarBitmap(cleanSender, cleanConv)
+class ManageoFirebaseMessagingService : FirebaseMessagingService() {
+  override fun onMessageReceived(remoteMessage: RemoteMessage) {
+    super.onMessageReceived(remoteMessage)
+    val data = remoteMessage.data
+    val notifType = data["type"] ?: ""
+    val title = data["title"] ?: remoteMessage.notification?.title ?: "Manageo"
+    val body = data["body"] ?: remoteMessage.notification?.body ?: "You have a new update"
+    val targetUrl = data["url"] ?: data["link"] ?: "https://manageo.axiomixs.com/dashboard"
+    val entityId = data["entityId"] ?: data["conversationId"] ?: "manageo-chat"
+    val channelId = data["channelId"] ?: "reminders"
+
+    if (notifType == "comm_message" || notifType == "bubble_test") {
+      val shown = ManageoBubblesModule.postChatBubble(
+        applicationContext,
+        entityId,
+        title,
+        body,
+        targetUrl,
+        notifType == "bubble_test"
       )
-
-      val bubbleIntent = Intent(reactApplicationContext, BubbleChatActivity::class.java).apply {
-        action = Intent.ACTION_VIEW
-        putExtra(BubbleChatActivity.EXTRA_CHAT_URL, safeUrl)
-        putExtra(BubbleChatActivity.EXTRA_CONVERSATION_ID, shortcutId)
+      if (!shown) {
+        ManageoBubblesModule.postStandardNotification(
+          applicationContext,
+          "messages",
+          title,
+          body,
+          targetUrl
+        )
       }
-
-      val requestCode = abs(shortcutId.hashCode())
-      val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-      } else {
-        PendingIntent.FLAG_UPDATE_CURRENT
-      }
-      val bubblePendingIntent = PendingIntent.getActivity(
-        reactApplicationContext,
-        requestCode,
-        bubbleIntent,
-        pendingFlags
-      )
-
-      val senderPerson = Person.Builder()
-        .setName(cleanSender)
-        .setKey(shortcutId)
-        .setIcon(avatarIcon)
-        .setImportant(true)
-        .build()
-
-      val selfPerson = Person.Builder()
-        .setName("You")
-        .setKey("manageo_self")
-        .build()
-
-      val shortcut = ShortcutInfoCompat.Builder(reactApplicationContext, shortcutId)
-        .setLongLived(true)
-        .setShortLabel(cleanSender)
-        .setIcon(avatarIcon)
-        .setPerson(senderPerson)
-        .setIntent(bubbleIntent)
-        .build()
-
-      ShortcutManagerCompat.pushDynamicShortcut(reactApplicationContext, shortcut)
-
-      val bubbleMeta = NotificationCompat.BubbleMetadata.Builder(bubblePendingIntent, avatarIcon)
-        .setDesiredHeight(600)
-        .setAutoExpandBubble(autoExpand)
-        .setSuppressNotification(false)
-        .build()
-
-      val resIcon = reactApplicationContext.resources.getIdentifier(
-        "notification_icon",
-        "drawable",
-        reactApplicationContext.packageName
-      )
-      val smallIcon = if (resIcon != 0) resIcon else reactApplicationContext.applicationInfo.icon
-
-      val messagingStyle = NotificationCompat.MessagingStyle(selfPerson)
-        .addMessage(cleanBody, System.currentTimeMillis(), senderPerson)
-
-      val notif = NotificationCompat.Builder(reactApplicationContext, BUBBLE_CHANNEL_ID)
-        .setSmallIcon(smallIcon)
-        .setLargeIcon(createAvatarBitmap(cleanSender, cleanConv))
-        .setContentTitle(cleanSender)
-        .setContentText(cleanBody)
-        .setStyle(messagingStyle)
-        .setShortcutId(shortcutId)
-        .setBubbleMetadata(bubbleMeta)
-        .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-        .setContentIntent(bubblePendingIntent)
-        .setAutoCancel(true)
-        .setPriority(NotificationCompat.PRIORITY_HIGH)
-        .build()
-
-      NotificationManagerCompat.from(reactApplicationContext)
-        .notify(requestCode, notif)
-      promise.resolve(true)
-    } catch (e: Throwable) {
-      promise.resolve(false)
+      return
     }
+
+    val resolvedChannel = if (notifType == "comm_call" || notifType == "ai_incident" || channelId == "calls") {
+      "calls"
+    } else if (channelId == "messages") {
+      "messages"
+    } else {
+      "reminders"
+    }
+
+    ManageoBubblesModule.postStandardNotification(
+      applicationContext,
+      resolvedChannel,
+      title,
+      body,
+      targetUrl
+    )
+  }
+
+  override fun onNewToken(token: String) {
+    super.onNewToken(token)
   }
 }
 `;
@@ -496,6 +680,45 @@ function withAndroidChatBubbles(config) {
           "android:windowSoftInputMode": "adjustResize",
         },
       });
+    }
+
+    app.service = app.service || [];
+    const fcmServiceExists = app.service.some(
+      (svc) => svc?.$?.["android:name"] === ".ManageoFirebaseMessagingService"
+    );
+    if (!fcmServiceExists) {
+      app.service.push({
+        $: {
+          "android:name": ".ManageoFirebaseMessagingService",
+          "android:exported": "false",
+        },
+        "intent-filter": [
+          {
+            $: {
+              "android:priority": "500",
+            },
+            action: [
+              {
+                $: {
+                  "android:name": "com.google.firebase.MESSAGING_EVENT",
+                },
+              },
+            ],
+          },
+        ],
+      });
+    }
+    return modConfig;
+  });
+
+  config = withAppBuildGradle(config, (modConfig) => {
+    let contents = modConfig.modResults.contents;
+    if (!contents.includes("com.google.firebase:firebase-messaging")) {
+      contents = contents.replace(
+        /dependencies\s*\{/,
+        'dependencies {\n    implementation "com.google.firebase:firebase-messaging:24.0.1"'
+      );
+      modConfig.modResults.contents = contents;
     }
     return modConfig;
   });
@@ -546,6 +769,11 @@ function withAndroidChatBubbles(config) {
         MANAGEO_BUBBLES_PACKAGE_KT,
         "utf8"
       );
+      fs.writeFileSync(
+        path.join(targetDir, "ManageoFirebaseMessagingService.kt"),
+        MANAGEO_FIREBASE_MESSAGING_SERVICE_KT,
+        "utf8"
+      );
       return modConfig;
     },
   ]);
@@ -556,3 +784,4 @@ function withAndroidChatBubbles(config) {
 module.exports = withAndroidChatBubbles;
 module.exports.BUBBLE_CHAT_ACTIVITY_KT = BUBBLE_CHAT_ACTIVITY_KT;
 module.exports.MANAGEO_BUBBLES_MODULE_KT = MANAGEO_BUBBLES_MODULE_KT;
+module.exports.MANAGEO_FIREBASE_MESSAGING_SERVICE_KT = MANAGEO_FIREBASE_MESSAGING_SERVICE_KT;

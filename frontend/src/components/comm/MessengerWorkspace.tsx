@@ -2375,9 +2375,16 @@ function MessengerWorkspaceInner({
     setActionError(null);
 
     const trimmed = draft.trim();
+    const shouldKeepKeyboardOpen =
+      Boolean(trimmed) || document.activeElement === composerTextareaRef.current;
+    const keepComposerFocused = () => {
+      if (!shouldKeepKeyboardOpen) return;
+      composerTextareaRef.current?.focus({ preventScroll: true });
+    };
 
     if (editingMessage) {
       if (!trimmed) return;
+      keepComposerFocused();
       setSending(true);
       try {
         const res = await fetch(
@@ -2403,6 +2410,11 @@ function MessengerWorkspaceInner({
         }
       } finally {
         setSending(false);
+        if (shouldKeepKeyboardOpen) {
+          window.requestAnimationFrame(() => {
+            composerTextareaRef.current?.focus({ preventScroll: true });
+          });
+        }
       }
       return;
     }
@@ -2413,6 +2425,7 @@ function MessengerWorkspaceInner({
       (a) => isImageAsset(a) || isVideoAsset(a)
     );
 
+    keepComposerFocused();
     setSending(true);
     emitTypingStatus(false);
     try {
@@ -2486,6 +2499,11 @@ function MessengerWorkspaceInner({
       }
     } finally {
       setSending(false);
+      if (shouldKeepKeyboardOpen) {
+        window.requestAnimationFrame(() => {
+          composerTextareaRef.current?.focus({ preventScroll: true });
+        });
+      }
     }
   };
 
@@ -6137,6 +6155,7 @@ function MessengerWorkspaceInner({
                   <textarea
                     ref={composerTextareaRef}
                     translate="no"
+                    enterKeyHint="send"
                     rows={1}
                     value={draft}
                     onChange={(e) => {
@@ -6217,6 +6236,7 @@ function MessengerWorkspaceInner({
                       type="button"
                       translate="no"
                       disabled={sending || uploadingVoiceNote}
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() =>
                         void handleSendQuickEmoji(activeThemeSpec.quickEmoji)
                       }
@@ -6236,6 +6256,8 @@ function MessengerWorkspaceInner({
                 ) : (
                   <button
                     type="submit"
+                    tabIndex={-1}
+                    onMouseDown={(e) => e.preventDefault()}
                     disabled={
                       sending ||
                       pastingImage ||

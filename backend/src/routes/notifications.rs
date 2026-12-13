@@ -26,7 +26,7 @@ use crate::bson_helpers::{
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
-use crate::services::fcm::send_fcm_push_to_tokens;
+use crate::services::fcm::{send_fcm_push_to_tokens, PushTarget};
 use crate::services::realtime_hub::RealtimeHub;
 use crate::state::AppState;
 
@@ -227,13 +227,22 @@ pub(crate) async fn send_push_to_users(
     };
 
     let regs: Vec<Document> = cursor.try_collect().await.unwrap_or_default();
-    let tokens: Vec<String> = regs
+    let targets: Vec<PushTarget> = regs
         .iter()
-        .filter_map(|d| d.get_str("fcmToken").ok().map(|s| s.to_string()))
-        .filter(|s| !s.is_empty())
+        .filter_map(|d| {
+            let tok = d.get_str("fcmToken").ok()?.to_string();
+            if tok.is_empty() {
+                return None;
+            }
+            let is_android_native = d.get_str("platform").ok() == Some("android_native");
+            Some(PushTarget {
+                token: tok,
+                is_android_native,
+            })
+        })
         .collect();
 
-    if tokens.is_empty() {
+    if targets.is_empty() {
         return (0, 0);
     }
 
@@ -268,16 +277,28 @@ pub(crate) async fn send_push_to_users(
         }
     }
 
-    send_fcm_push_to_tokens(
+    let (sent, failed, invalid_tokens) = send_fcm_push_to_tokens(
         http,
         config,
-        &tokens,
+        &targets,
         title,
         body_text,
         final_url.as_deref(),
         Value::Object(data_map),
     )
-    .await
+    .await;
+
+    if !invalid_tokens.is_empty() {
+        let _ = db
+            .col("pushregistrations")
+            .update_many(
+                doc! { "fcmToken": { "$in": invalid_tokens } },
+                doc! { "$set": { "isActive": false, "updatedAt": now_bson() } },
+            )
+            .await;
+    }
+
+    (sent, failed)
 }
 
 #[derive(Deserialize)]
@@ -913,12 +934,24 @@ async fn notifications_debug(
     })))
 }
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct TestNotificationBody {
+    mode: Option<String>,
+    delay_seconds: Option<u64>,
+}
+
 async fn send_test_notification(
     State(state): State<AppState>,
     user: AuthUser,
+    body: Option<Json<TestNotificationBody>>,
 ) -> AppResult<Json<Value>> {
     let user_oid =
         parse_oid(&user.id).ok_or_else(|| AppError::bad_request("Invalid user ID"))?;
+
+    let req = body.map(|b| b.0).unwrap_or_default();
+    let is_bubble = req.mode.as_deref() == Some("bubble");
+    let delay = req.delay_seconds.unwrap_or(0).min(15);
 
     let pref = state
         .db
@@ -926,14 +959,83 @@ async fn send_test_notification(
         .find_one(doc! { "userId": user_oid })
         .await?;
 
+    let active_cursor = state
+        .db
+        .col("pushregistrations")
+        .find(doc! { "userId": user_oid, "isActive": true })
+        .await?;
+    let regs: Vec<Document> = active_cursor.try_collect().await.unwrap_or_default();
+    let active_devices = regs.len();
+    let android_native_devices = regs
+        .iter()
+        .filter(|d| d.get_str("platform").ok() == Some("android_native"))
+        .count();
+
     let push_enabled = pref
         .as_ref()
         .and_then(|p| p.get_bool("pushEnabled").ok())
         .unwrap_or(false);
-    if !push_enabled {
+    if !push_enabled && active_devices == 0 {
         return Err(AppError::bad_request(
             "Push notifications are not enabled for this user",
         ));
+    }
+
+    if active_devices == 0 {
+        return Err(AppError::bad_request(
+            "No active push device token found yet. Tap Enable Notifications or Refresh Status first.",
+        ));
+    }
+
+    let (title, msg_body, target_url, notif_type) = if is_bubble {
+        (
+            "Manageo Bubble Check",
+            "Floating Chat Bubbles & background push are working!",
+            "/dashboard/messages?bubble=1",
+            "bubble_test",
+        )
+    } else {
+        (
+            "Manageo Test Notification",
+            "Push notifications are working correctly.",
+            "/dashboard/settings/notifications",
+            "SYSTEM",
+        )
+    };
+
+    if delay > 0 {
+        let http = state.http.clone();
+        let config = state.config.clone();
+        let db = state.db.clone();
+        let uid = user.id.clone();
+        let t = title.to_string();
+        let b = msg_body.to_string();
+        let u = target_url.to_string();
+        let nt = notif_type.to_string();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(delay)).await;
+            let _ = send_push_to_users(
+                &http,
+                &config,
+                &db,
+                std::slice::from_ref(&uid),
+                &t,
+                &b,
+                Some(&u),
+                Some(&nt),
+                None,
+                None,
+                None,
+            )
+            .await;
+        });
+
+        return Ok(Json(json!({
+            "success": true,
+            "scheduledInSeconds": delay,
+            "activeDevices": active_devices,
+            "androidNativeDevices": android_native_devices,
+        })));
     }
 
     let (sent, failed) = send_push_to_users(
@@ -941,10 +1043,10 @@ async fn send_test_notification(
         &state.config,
         &state.db,
         std::slice::from_ref(&user.id),
-        "Manageo Test Notification",
-        "Push notifications are working correctly.",
-        Some("/dashboard/settings/notifications"),
-        Some("SYSTEM"),
+        title,
+        msg_body,
+        Some(target_url),
+        Some(notif_type),
         None,
         None,
         None,
@@ -953,12 +1055,14 @@ async fn send_test_notification(
 
     if sent == 0 {
         return Err(AppError::bad_request(
-            "Notification sent, but no active FCM devices found for your user. Please try enabling notifications again.",
+            "Notification failed to deliver to active devices. Check server Firebase credentials or re-enable notifications.",
         ));
     }
 
     Ok(Json(json!({
         "success": true,
+        "activeDevices": active_devices,
+        "androidNativeDevices": android_native_devices,
         "result": {
             "successCount": sent,
             "failureCount": failed,
@@ -2020,10 +2124,40 @@ async fn process_due_reminders(state: &AppState, filter_user_id: Option<&str>, l
         .unwrap_or(0) as usize;
     sent_count += midnight_sent + morning_sent;
 
+    // Report earliest upcoming pending reminder so adaptive scheduler wakes right on time
+    let after_now = Utc::now();
+    let after_dt = BsonDateTime::from_millis(after_now.timestamp_millis());
+    let mut next_query = doc! {
+        "status": "pending",
+        "remindAt": { "$gt": after_dt },
+    };
+    if let Some(uid) = filter_user_id {
+        if let Some(oid) = parse_oid(uid) {
+            next_query.insert("$or", vec![doc! { "userId": oid }, doc! { "userId": uid }]);
+        } else {
+            next_query.insert("userId", uid);
+        }
+    }
+    let next_due_in_ms: Option<i64> = match reminders_col
+        .find(next_query)
+        .sort(doc! { "remindAt": 1 })
+        .limit(1)
+        .await
+    {
+        Ok(cursor) => {
+            let docs: Vec<Document> = cursor.try_collect().await.unwrap_or_default();
+            docs.first()
+                .and_then(|d| d.get_datetime("remindAt").ok())
+                .map(|dt| (dt.timestamp_millis() - after_now.timestamp_millis()).max(1000))
+        }
+        Err(_) => None,
+    };
+
     json!({
         "success": true,
         "processedCount": processed_count,
         "sentCount": sent_count,
+        "nextDueInMs": next_due_in_ms,
         "errors": errors,
     })
 }

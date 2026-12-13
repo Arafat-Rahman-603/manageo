@@ -40,6 +40,7 @@ interface NativeBubbleStatusPayload {
 interface ManageoBubblesNativeModule {
   areBubblesAllowed?: () => Promise<boolean>;
   getBubbleStatus?: () => Promise<string>;
+  getFcmToken?: () => Promise<string>;
   openBubbleSettings?: () => Promise<boolean>;
   openSystemBubbleSettings?: () => Promise<boolean>;
   showChatBubble?: (
@@ -149,12 +150,13 @@ function PwaShell() {
     return () => clearTimeout(timer);
   }, [dismissSplash]);
 
-  // Configure Android high-priority notification channels & sync initial OS permissions + Bubble diagnostics
+  // Configure Android high-priority notification channels & sync initial OS permissions + Bubble diagnostics + Native FCM token
   const pushPermissionToWebView = useCallback(
     (
       permStatus: string,
       bubblesAllowed?: boolean,
-      bubbleStatus?: NativeBubbleStatusPayload | null
+      bubbleStatus?: NativeBubbleStatusPayload | null,
+      fcmToken?: string | null
     ) => {
       const normalized =
         permStatus === "granted"
@@ -169,11 +171,16 @@ function PwaShell() {
       const statusExpr = bubbleStatus
         ? `window.__MANAGEO_NATIVE_BUBBLE_STATUS__ = ${JSON.stringify(bubbleStatus)};`
         : "";
+      const tokenExpr =
+        fcmToken && fcmToken.trim()
+          ? `window.__MANAGEO_NATIVE_FCM_TOKEN__ = ${JSON.stringify(fcmToken.trim())};`
+          : "";
       webViewRef.current?.injectJavaScript(`
         try {
           window.__MANAGEO_NATIVE_NOTIF_PERM__ = ${JSON.stringify(normalized)};
           ${bubblesExpr}
           ${statusExpr}
+          ${tokenExpr}
           window.dispatchEvent(new Event("manageo-native-perm-change"));
         } catch (e) {}
         true;
@@ -181,6 +188,27 @@ function PwaShell() {
     },
     []
   );
+
+  const readNativeFcmToken = useCallback(async (): Promise<string | null> => {
+    if (Platform.OS !== "android") return null;
+    try {
+      const modToken = await getNativeBubblesModule()
+        ?.getFcmToken?.()
+        .catch(() => "");
+      if (modToken && modToken.trim()) {
+        return modToken.trim();
+      }
+      const deviceToken = await Notifications.getDevicePushTokenAsync().catch(
+        () => null
+      );
+      if (deviceToken && typeof deviceToken.data === "string" && deviceToken.data.trim()) {
+        return deviceToken.data.trim();
+      }
+    } catch {
+      // Ignore FCM token lookup error
+    }
+    return null;
+  }, []);
 
   const readNativeBubbleStatus =
     useCallback(async (): Promise<{
@@ -209,20 +237,22 @@ function PwaShell() {
 
   const syncNativeNotificationPermission = useCallback(async () => {
     try {
-      const [current, bubbleInfo] = await Promise.all([
+      const [current, bubbleInfo, fcmToken] = await Promise.all([
         Notifications.getPermissionsAsync(),
         readNativeBubbleStatus(),
+        readNativeFcmToken(),
       ]);
       pushPermissionToWebView(
         current.status,
         bubbleInfo.allowed,
-        bubbleInfo.status
+        bubbleInfo.status,
+        fcmToken
       );
       return current;
     } catch {
       return null;
     }
-  }, [pushPermissionToWebView, readNativeBubbleStatus]);
+  }, [pushPermissionToWebView, readNativeBubbleStatus, readNativeFcmToken]);
 
   // Setup foreground notification handler, Android channels, and initial runtime permissions
   useEffect(() => {
@@ -465,11 +495,15 @@ function PwaShell() {
         if (parsed.type === "manageo_request_notif_perm") {
           const req = await Notifications.requestPermissionsAsync().catch(() => null);
           const status = req?.status ?? "denied";
-          const bubbleInfo = await readNativeBubbleStatus();
+          const [bubbleInfo, fcmToken] = await Promise.all([
+            readNativeBubbleStatus(),
+            readNativeFcmToken(),
+          ]);
           pushPermissionToWebView(
             status,
             bubbleInfo.allowed,
-            bubbleInfo.status
+            bubbleInfo.status,
+            fcmToken
           );
           if (status !== "granted" && req?.canAskAgain === false) {
             void Linking.openSettings().catch(() => {});
@@ -483,7 +517,7 @@ function PwaShell() {
         // Ignore non-JSON messages from page scripts
       }
     },
-    [pushPermissionToWebView, readNativeBubbleStatus, setMode, syncNativeNotificationPermission]
+    [pushPermissionToWebView, readNativeBubbleStatus, readNativeFcmToken, setMode, syncNativeNotificationPermission]
   );
 
   const handleShouldStartLoad = useCallback(

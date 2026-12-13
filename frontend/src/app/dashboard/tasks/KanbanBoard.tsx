@@ -327,7 +327,7 @@ export default function KanbanBoard({
         
         {/* Modern Toolbar */}
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="relative flex-1 min-w-0 sm:min-w-[200px]">
+          <div className="relative w-full basis-full sm:basis-auto sm:flex-1 sm:min-w-[240px]">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-on-surface-variant pointer-events-none" />
             <input 
               type="text" 
