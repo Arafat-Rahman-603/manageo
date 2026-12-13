@@ -111,12 +111,12 @@ jobs:
             fs.writeFileSync(manifestPath, manifest, "utf8");
           '
 
-      - name: Compile Release APK (arm64 & armeabi-v7a)
+      - name: Compile Release APK (arm64, armeabi-v7a & x86_64)
         working-directory: app/android
         shell: bash
         env:
           EXPO_PUBLIC_API_URL: https://manageo.axiomixs.com
-          ORG_GRADLE_PROJECT_reactNativeArchitectures: armeabi-v7a,arm64-v8a
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: armeabi-v7a,arm64-v8a,x86_64
         run: |
           set -o pipefail
           chmod +x gradlew
@@ -203,12 +203,35 @@ jobs:
           rm -f Manageo-Android-raw.apk Manageo-Android-aligned.apk "$KEYSTORE_PATH"
           ls -lh Manageo-Android.apk
 
-      - name: Enable KVM for Android Emulator
+      - name: Enable KVM & Prepare Emulator Smoke Test Script
         shell: bash
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          cat << 'EOF' > /tmp/emulator-smoke-test.sh
+          #!/usr/bin/env bash
+          set -euo pipefail
+          adb wait-for-device
+          adb logcat -c
+          adb install -r Manageo-Android.apk
+          adb shell am start -W -n app.manageo.messenger/.MainActivity
+          sleep 12
+          adb logcat -d -v time > emulator-logcat.txt || true
+          PID=$(adb shell pidof app.manageo.messenger | tr -d '\r\n ' || true)
+          echo "APP_PID=$PID"
+          CRASH_LINES=$(grep -E "FATAL EXCEPTION|Fatal signal|AndroidRuntime|ReactNativeJS.*(Error|TypeError|ReferenceError)|SoLoader.*Error|UnsatisfiedLinkError" emulator-logcat.txt || true)
+          if [ -n "$CRASH_LINES" ]; then
+            echo "$CRASH_LINES"
+          fi
+          if [ -z "$PID" ] || { grep -Eq "FATAL EXCEPTION|Fatal signal" emulator-logcat.txt && grep -q "app\.manageo\.messenger" emulator-logcat.txt; }; then
+            echo "::error::Manageo APK crashed during Android Emulator launch smoke test (PID=$PID)"
+            tail -n 120 emulator-logcat.txt || true
+            exit 1
+          fi
+          echo "Android Emulator smoke test passed with live PID=$PID"
+          EOF
+          chmod +x /tmp/emulator-smoke-test.sh
 
       - name: Smoke Test APK on Real Android Emulator (Install, Launch & Zero-Crash Check)
         uses: reactivecircus/android-emulator-runner@v2
@@ -219,26 +242,7 @@ jobs:
           ram-size: 4096
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            set -euo pipefail
-            adb wait-for-device
-            adb logcat -c
-            adb install -r Manageo-Android.apk
-            adb shell am start -W -n app.manageo.messenger/.MainActivity
-            sleep 12
-            adb logcat -d -v time > emulator-logcat.txt || true
-            PID=$(adb shell pidof app.manageo.messenger | tr -d '\r\n ' || true)
-            echo "APP_PID=$PID"
-            CRASH_LINES=$(grep -E "FATAL EXCEPTION|Fatal signal|AndroidRuntime.*app\.manageo\.messenger|ReactNativeJS.*(Error|TypeError|ReferenceError)" emulator-logcat.txt || true)
-            if [ -n "$CRASH_LINES" ]; then
-              echo "$CRASH_LINES"
-            fi
-            if [ -z "$PID" ] || { grep -Eq "FATAL EXCEPTION|Fatal signal" emulator-logcat.txt && grep -q "app\.manageo\.messenger" emulator-logcat.txt; }; then
-              echo "::error::Manageo APK crashed during Android Emulator launch smoke test (PID=$PID)"
-              tail -n 120 emulator-logcat.txt || true
-              exit 1
-            fi
-            echo "Android Emulator smoke test passed with live PID=$PID"
+          script: bash /tmp/emulator-smoke-test.sh
 
       - name: Upload Emulator Logcat
         if: always()
@@ -261,7 +265,7 @@ jobs:
           tag_name: latest-android-apk
           name: Manageo Android App (APK)
           body: |
-            Direct installable Universal Android APK for **Manageo** (`https://manageo.axiomixs.com`) supporting Android 7.0–15+ (`armeabi-v7a` + `arm64-v8a`, v1+v2+v3 release-signed, legacy native library packaging).
+            Direct installable Universal Android APK for **Manageo** (`https://manageo.axiomixs.com`) supporting Android 7.0–15+ (`armeabi-v7a` + `arm64-v8a` + `x86_64`, v1+v2+v3 release-signed, legacy native library packaging, Emulator launch smoke-tested).
             Built automatically from commit `${{ github.sha }}`.
           files: Manageo-Android.apk
           draft: false
