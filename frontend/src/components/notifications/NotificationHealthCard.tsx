@@ -7,6 +7,12 @@ import { useNotificationHealth } from "@/hooks/useNotificationHealth";
 import { requestPushPermission, initFirebasePush } from "@/lib/notifications/firebase-client";
 import { useSession } from "next-auth/react";
 import { isActualIOS } from "@/lib/device";
+import {
+  dispatchClientNotification,
+  isNativeManageoApp,
+  openNativePhoneSettings,
+  requestEffectiveNotificationPermission,
+} from "@/lib/notifications/dispatch-client-notification";
 
 interface NotificationHealthCardProps {
   compact?: boolean;
@@ -25,6 +31,17 @@ export function NotificationHealthCard({ compact = false }: NotificationHealthCa
     setTestResult(null);
     
     try {
+      if (isNativeManageoApp()) {
+        const perm = await requestEffectiveNotificationPermission();
+        await refresh();
+        if (perm === "granted") {
+          setTestResult({ success: true, message: "Android notifications enabled successfully" });
+        } else {
+          setTestResult({ success: false, message: "Permission denied — open Phone Settings to allow Manageo notifications" });
+        }
+        return;
+      }
+
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const userId = (session?.user as any)?.id;
       
@@ -105,10 +122,30 @@ export function NotificationHealthCard({ compact = false }: NotificationHealthCa
     setTestResult(null);
     
     try {
+      const localSent = await dispatchClientNotification({
+        title: "Manageo Test Notification",
+        body: "Notifications are active and ready on this device.",
+        url: "/dashboard/settings",
+        tag: `manageo-test-${Date.now()}`,
+        channel: "reminders",
+      });
+      if (isNativeManageoApp()) {
+        if (localSent) {
+          setTestResult({ success: true, message: "Test notification sent to your phone" });
+        } else {
+          setTestResult({ success: false, message: "Enable notification permission in Phone Settings first" });
+        }
+        return;
+      }
+
       const res = await fetch("/api/notifications/test", { method: "POST" });
       const data = await res.json();
       
       if (!res.ok) {
+        if (localSent) {
+          setTestResult({ success: true, message: "Device test notification displayed (server push requires VAPID/FCM setup)" });
+          return;
+        }
         throw new Error(data.details || data.error || "Failed to send notification");
       }
       
@@ -122,8 +159,9 @@ export function NotificationHealthCard({ compact = false }: NotificationHealthCa
   };
 
   const handleOpenSettings = () => {
-    // Try to open browser settings if possible
-    // For most browsers, we need to show instructions
+    if (isNativeManageoApp() && openNativePhoneSettings()) {
+      return;
+    }
     setShowHelp(true);
   };
 

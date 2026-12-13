@@ -1,6 +1,12 @@
 import { getToken, Messaging } from "firebase/messaging";
 import { getFirebaseMessaging } from "@/lib/firebase";
 import { notifyNotificationsChanged } from "@/lib/notifications/notification-events";
+import {
+  dispatchClientNotification,
+  getEffectiveNotificationPermission,
+  isNativeManageoApp,
+  requestEffectiveNotificationPermission,
+} from "@/lib/notifications/dispatch-client-notification";
 
 // Broadcast notification refresh to all tabs and local components
 export const broadcastNotificationRefresh = () => {
@@ -40,20 +46,25 @@ export const initFirebasePush = async (_userId?: string) => {
 
 export const requestPushPermission = async (): Promise<boolean> => {
   if (typeof window === 'undefined') return false;
-  
+
+  if (isNativeManageoApp()) {
+    const perm = await requestEffectiveNotificationPermission();
+    return perm === "granted";
+  }
+
   try {
-    const permission = await Notification.requestPermission();
+    const permission = await requestEffectiveNotificationPermission();
     if (permission === 'granted') {
       const messaging = await getFirebaseMessaging();
       if (messaging) {
         await registerFirebaseToken(messaging);
-        return true;
       }
+      return true;
     }
     return false;
   } catch (error) {
     console.error('Error requesting push permission:', error);
-    return false;
+    return getEffectiveNotificationPermission() === 'granted';
   }
 };
 
@@ -107,7 +118,7 @@ const registerFirebaseToken = async (messaging: Messaging) => {
 
 export const checkPushPermission = (): boolean => {
   if (typeof window === 'undefined') return false;
-  return Notification.permission === 'granted';
+  return getEffectiveNotificationPermission() === 'granted';
 };
 
 // Listen for foreground messages
@@ -127,30 +138,14 @@ if (typeof window !== 'undefined') {
         const body = notification.body || data.body || '';
         const url = data.url || '/dashboard';
 
-        // 1. Show browser/system notification popup if permission granted
-        if (Notification.permission === 'granted') {
-          try {
-            const popup = new Notification(title, {
-              body,
-              icon: '/icon-192x192.png',
-              badge: '/monochrome-icon.png',
-              data: { url },
-            });
-            popup.onclick = (event) => {
-              event.preventDefault();
-              window.focus();
-              if (url) {
-                if (url.startsWith("/")) {
-                  window.location.href = url;
-                } else {
-                  window.open(url, "_blank");
-                }
-              }
-            };
-            console.log('[Firebase] Browser notification shown');
-          } catch (err) {
-            console.error('[Firebase] Failed to show browser notification:', err);
-          }
+        // 1. Show browser/PWA/native notification popup if permission granted
+        if (getEffectiveNotificationPermission() === 'granted') {
+          void dispatchClientNotification({
+            title,
+            body,
+            url,
+            channel: 'reminders',
+          });
         }
 
         // 2. Trigger immediate real-time revalidation across panel components and tabs

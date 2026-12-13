@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
+  AppState,
   BackHandler,
   Linking,
   PermissionsAndroid,
@@ -14,11 +15,22 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
+import * as Notifications from "expo-notifications";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { ManageoLogo } from "./src/components/ManageoLogo";
 import { StitchThemeProvider, useStitchTheme } from "./src/theme/stitch";
 
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+  }),
+});
+
 export const PWA_APP_URL = "https://manageo.axiomixs.com/dashboard?pwa=true";
+const PRODUCTION_ORIGIN = "https://manageo.axiomixs.com";
 const INTERNAL_HOSTS = new Set([
   "manageo.axiomixs.com",
   "www.manageo.axiomixs.com",
@@ -29,8 +41,29 @@ const NATIVE_BRIDGE_BEFORE_LOAD = `
   try {
     window.__MANAGEO_NATIVE_APP__ = true;
     document.documentElement.classList.add("pwa-standalone");
+    document.documentElement.classList.add("manageo-native-app");
     document.documentElement.style.setProperty("--safe-area-top", "0px");
     document.documentElement.style.setProperty("--safe-area-bottom", "0px");
+
+    var postTheme = function() {
+      try {
+        if (!window.ReactNativeWebView) return;
+        var isLight = document.documentElement.classList.contains("light");
+        window.ReactNativeWebView.postMessage(
+          JSON.stringify({ type: "manageo_theme", resolved: isLight ? "light" : "dark" })
+        );
+      } catch (e) {}
+    };
+
+    if (typeof MutationObserver !== "undefined") {
+      var obs = new MutationObserver(postTheme);
+      obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", postTheme);
+    } else {
+      postTheme();
+    }
   } catch (e) {}
 })();
 true;
@@ -89,15 +122,101 @@ function PwaShell() {
     return () => clearTimeout(timer);
   }, [dismissSplash]);
 
-  // Request Android runtime mic & camera permissions for calls / voice notes / attachments
+  // Configure Android high-priority notification channels & sync initial OS permissions
+  const pushPermissionToWebView = useCallback((permStatus: string) => {
+    const normalized =
+      permStatus === "granted"
+        ? "granted"
+        : permStatus === "denied"
+        ? "denied"
+        : "default";
+    webViewRef.current?.injectJavaScript(`
+      try {
+        window.__MANAGEO_NATIVE_NOTIF_PERM__ = ${JSON.stringify(normalized)};
+        window.dispatchEvent(new Event("manageo-native-perm-change"));
+      } catch (e) {}
+      true;
+    `);
+  }, []);
+
+  const syncNativeNotificationPermission = useCallback(async () => {
+    try {
+      const current = await Notifications.getPermissionsAsync();
+      pushPermissionToWebView(current.status);
+      return current;
+    } catch {
+      return null;
+    }
+  }, [pushPermissionToWebView]);
+
+  // Setup Android notification channels and request initial runtime permissions
   useEffect(() => {
-    if (Platform.OS !== "android") return;
-    void PermissionsAndroid.requestMultiple([
-      PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
-      PermissionsAndroid.PERMISSIONS.CAMERA,
-    ]).catch(() => {
-      // Ignore permission errors; OS prompts on demand if declined
+    let mounted = true;
+    (async () => {
+      if (Platform.OS === "android") {
+        await Notifications.setNotificationChannelAsync("messages", {
+          name: "Messages",
+          importance: Notifications.AndroidImportance.MAX,
+          vibrationPattern: [0, 220, 120, 220],
+          lightColor: "#7dd3fc",
+        }).catch(() => {});
+        await Notifications.setNotificationChannelAsync("calls", {
+          name: "Incoming Calls",
+          importance: Notifications.AndroidImportance.MAX,
+          vibrationPattern: [0, 400, 200, 400],
+          lightColor: "#7dd3fc",
+        }).catch(() => {});
+        await Notifications.setNotificationChannelAsync("reminders", {
+          name: "Reminders & Alerts",
+          importance: Notifications.AndroidImportance.HIGH,
+          lightColor: "#7dd3fc",
+        }).catch(() => {});
+
+        await PermissionsAndroid.requestMultiple([
+          PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+          PermissionsAndroid.PERMISSIONS.CAMERA,
+        ]).catch(() => {});
+      }
+
+      const existing = await Notifications.getPermissionsAsync().catch(() => null);
+      if (existing && existing.status === "undetermined" && existing.canAskAgain) {
+        const requested = await Notifications.requestPermissionsAsync().catch(() => existing);
+        if (mounted) {
+          pushPermissionToWebView(requested.status);
+        }
+      } else if (existing && mounted) {
+        pushPermissionToWebView(existing.status);
+      }
+    })();
+
+    const sub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        void syncNativeNotificationPermission();
+      }
     });
+    return () => {
+      mounted = false;
+      sub.remove();
+    };
+  }, [pushPermissionToWebView, syncNativeNotificationPermission]);
+
+  // Deep-link inside Manageo WebView when user taps an Android OS notification
+  useEffect(() => {
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const rawUrl = response.notification.request.content.data?.url;
+      if (typeof rawUrl !== "string" || !rawUrl.trim()) return;
+      const targetUrl = rawUrl.startsWith("/")
+        ? `${PRODUCTION_ORIGIN}${rawUrl}`
+        : rawUrl;
+      if (!isInternalManageoUrl(targetUrl)) return;
+      webViewRef.current?.injectJavaScript(`
+        try {
+          window.location.assign(${JSON.stringify(targetUrl)});
+        } catch (e) {}
+        true;
+      `);
+    });
+    return () => sub.remove();
   }, []);
 
   // Android hardware back button navigates inside Manageo PWA history first
@@ -114,23 +233,63 @@ function PwaShell() {
   }, [canGoBack]);
 
   const handleBridgeMessage = useCallback(
-    (event: WebViewMessageEvent) => {
+    async (event: WebViewMessageEvent) => {
       try {
         const parsed = JSON.parse(event.nativeEvent.data) as {
           type?: string;
           resolved?: string;
+          title?: string;
+          body?: string;
+          url?: string;
+          channel?: string;
+          silent?: boolean;
         };
         if (
           parsed.type === "manageo_theme" &&
           (parsed.resolved === "light" || parsed.resolved === "dark")
         ) {
           setMode(parsed.resolved);
+          return;
+        }
+        if (parsed.type === "manageo_notify") {
+          const perm = await Notifications.getPermissionsAsync().catch(() => null);
+          if (!perm || perm.status !== "granted") {
+            pushPermissionToWebView(perm?.status ?? "denied");
+            return;
+          }
+          const channelId =
+            parsed.channel === "calls" || parsed.channel === "messages"
+              ? parsed.channel
+              : "reminders";
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title: parsed.title || "Manageo",
+              body: parsed.body || "",
+              sound: !parsed.silent,
+              data: { url: parsed.url || "/dashboard" },
+              ...(Platform.OS === "android" ? { channelId } : {}),
+            },
+            trigger: null,
+          }).catch(() => {});
+          return;
+        }
+        if (parsed.type === "manageo_request_notif_perm") {
+          const req = await Notifications.requestPermissionsAsync().catch(() => null);
+          const status = req?.status ?? "denied";
+          pushPermissionToWebView(status);
+          if (status !== "granted" && req?.canAskAgain === false) {
+            void Linking.openSettings().catch(() => {});
+          }
+          return;
+        }
+        if (parsed.type === "manageo_open_settings") {
+          void Linking.openSettings().catch(() => {});
         }
       } catch {
         // Ignore non-JSON messages from page scripts
       }
     },
-    [setMode]
+    [pushPermissionToWebView, setMode]
   );
 
   const handleShouldStartLoad = useCallback(
@@ -206,48 +365,53 @@ function PwaShell() {
           </View>
         </View>
       ) : (
-        <WebView
-          ref={webViewRef}
-          source={{ uri: PWA_APP_URL }}
-          style={[styles.webview, { backgroundColor: palette.background }]}
-          injectedJavaScriptBeforeContentLoaded={NATIVE_BRIDGE_BEFORE_LOAD}
-          javaScriptEnabled
-          domStorageEnabled
-          sharedCookiesEnabled
-          thirdPartyCookiesEnabled
-          cacheEnabled
-          allowFileAccess
-          allowsInlineMediaPlayback
-          allowsFullscreenVideo
-          mediaPlaybackRequiresUserAction={false}
-          mediaCapturePermissionGrantType="grant"
-          pullToRefreshEnabled
-          setSupportMultipleWindows={false}
-          textZoom={100}
-          bounces={false}
-          overScrollMode="content"
-          onMessage={handleBridgeMessage}
-          onShouldStartLoadWithRequest={handleShouldStartLoad}
-          onNavigationStateChange={(nav) => setCanGoBack(nav.canGoBack)}
-          onLoadStart={() => {
-            setHasError(false);
-            setProgress(0.12);
-          }}
-          onLoadProgress={({ nativeEvent }) => setProgress(nativeEvent.progress)}
-          onLoadEnd={() => {
-            setProgress(1);
-            dismissSplash();
-          }}
-          onError={() => {
-            setHasError(true);
-            dismissSplash();
-          }}
-          onHttpError={(e) => {
-            if (e.nativeEvent.statusCode >= 500) {
+        <View style={[styles.webviewWrap, { backgroundColor: palette.background }]}>
+          <WebView
+            ref={webViewRef}
+            source={{ uri: PWA_APP_URL }}
+            style={[styles.webview, { backgroundColor: palette.background }]}
+            injectedJavaScriptBeforeContentLoaded={NATIVE_BRIDGE_BEFORE_LOAD}
+            javaScriptEnabled
+            domStorageEnabled
+            sharedCookiesEnabled
+            thirdPartyCookiesEnabled
+            cacheEnabled
+            allowFileAccess
+            allowsInlineMediaPlayback
+            allowsFullscreenVideo
+            mediaPlaybackRequiresUserAction={false}
+            mediaCapturePermissionGrantType="grant"
+            pullToRefreshEnabled
+            setSupportMultipleWindows={false}
+            textZoom={100}
+            bounces={false}
+            overScrollMode="content"
+            onMessage={(e) => {
+              void handleBridgeMessage(e);
+            }}
+            onShouldStartLoadWithRequest={handleShouldStartLoad}
+            onNavigationStateChange={(nav) => setCanGoBack(nav.canGoBack)}
+            onLoadStart={() => {
+              setHasError(false);
+              setProgress(0.12);
+            }}
+            onLoadProgress={({ nativeEvent }) => setProgress(nativeEvent.progress)}
+            onLoadEnd={() => {
+              setProgress(1);
+              void syncNativeNotificationPermission();
+              dismissSplash();
+            }}
+            onError={() => {
               setHasError(true);
-            }
-          }}
-        />
+              dismissSplash();
+            }}
+            onHttpError={(e) => {
+              if (e.nativeEvent.statusCode >= 500) {
+                setHasError(true);
+              }
+            }}
+          />
+        </View>
       )}
 
       {splashVisible && (
@@ -290,8 +454,13 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
   },
+  webviewWrap: {
+    flex: 1,
+    overflow: "hidden",
+  },
   webview: {
     flex: 1,
+    opacity: 0.99,
   },
   progressTrack: {
     height: 2.5,

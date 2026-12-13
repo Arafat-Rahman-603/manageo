@@ -30,6 +30,11 @@ import {
   broadcastCrossTabCallControl,
   subscribeToCommEvents,
 } from "@/lib/notifications/notification-events";
+import {
+  dispatchClientNotification,
+  getEffectiveNotificationPermission,
+  requestEffectiveNotificationPermission,
+} from "@/lib/notifications/dispatch-client-notification";
 
 export interface CommCurrentUser {
   id: string;
@@ -282,11 +287,22 @@ export function CommProvider({
   }, []);
   const [browserNotificationPermission, setBrowserNotificationPermission] = useState<
     NotificationPermission | "unsupported"
-  >(() =>
-    typeof window !== "undefined" && "Notification" in window
-      ? Notification.permission
-      : "unsupported"
-  );
+  >(() => getEffectiveNotificationPermission());
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncPerm = () => {
+      setBrowserNotificationPermission(getEffectiveNotificationPermission());
+    };
+    const timer = window.setTimeout(syncPerm, 0);
+    window.addEventListener("manageo-native-perm-change", syncPerm);
+    window.addEventListener("focus", syncPerm);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("manageo-native-perm-change", syncPerm);
+      window.removeEventListener("focus", syncPerm);
+    };
+  }, []);
   const [commSettings, setCommSettings] = useState<CommSettingsDTO>(() =>
     commRingtone.getConfig()
   );
@@ -377,19 +393,9 @@ export function CommProvider({
   const requestBrowserNotificationPermission = useCallback(async (): Promise<
     NotificationPermission | "unsupported"
   > => {
-    if (typeof window === "undefined" || !("Notification" in window)) {
-      setBrowserNotificationPermission("unsupported");
-      return "unsupported";
-    }
-    try {
-      const perm = await Notification.requestPermission();
-      setBrowserNotificationPermission(perm);
-      return perm;
-    } catch {
-      const fallback = Notification.permission;
-      setBrowserNotificationPermission(fallback);
-      return fallback;
-    }
+    const perm = await requestEffectiveNotificationPermission();
+    setBrowserNotificationPermission(perm);
+    return perm;
   }, []);
 
   const closeOsCallNotification = useCallback((callId: string) => {
@@ -402,6 +408,21 @@ export function CommProvider({
       }
       activeOsCallNotificationsRef.current.delete(callId);
     }
+    if (typeof navigator !== "undefined" && navigator.serviceWorker?.getRegistration) {
+      void navigator.serviceWorker
+        .getRegistration()
+        .then((reg) => reg?.getNotifications({ tag: `manageo-call-${callId}` }))
+        .then((notifs) => {
+          notifs?.forEach((n) => {
+            try {
+              n.close();
+            } catch {
+              // Ignore
+            }
+          });
+        })
+        .catch(() => {});
+    }
   }, []);
 
   const showOsNotification = useCallback(
@@ -410,56 +431,25 @@ export function CommProvider({
       options: NotificationOptions & { url?: string },
       callIdKey?: string
     ) => {
-      if (
-        typeof window === "undefined" ||
-        !("Notification" in window) ||
-        Notification.permission !== "granted"
-      ) {
+      if (getEffectiveNotificationPermission() !== "granted") {
         return;
       }
-      const { url, ...restOptions } = options;
-      const payload: NotificationOptions = {
-        icon: "/icon-192x192.png",
-        badge: "/icon-192x192.png",
-        ...restOptions,
+      const { url, body, tag, requireInteraction, renotify, silent } = options as NotificationOptions & {
+        url?: string;
+        renotify?: boolean;
       };
-      try {
-        const notif = new Notification(title, payload);
-        if (callIdKey) {
-          closeOsCallNotification(callIdKey);
-          activeOsCallNotificationsRef.current.set(callIdKey, notif);
-          notif.onclose = () => {
-            activeOsCallNotificationsRef.current.delete(callIdKey);
-          };
-        }
-        notif.onclick = () => {
-          try {
-            window.focus();
-            notif.close();
-            if (url) {
-              window.location.assign(url);
-            }
-          } catch {
-            // Ignore focus error
-          }
-        };
-      } catch {
-        // Fallback for browsers (e.g. Android Chrome) that require ServiceWorkerRegistration.showNotification
-        if (typeof navigator !== "undefined" && navigator.serviceWorker?.getRegistration) {
-          void navigator.serviceWorker
-            .getRegistration()
-            .then((reg) => {
-              if (!reg) return;
-              return reg.showNotification(title, {
-                ...payload,
-                data: url ? { url } : undefined,
-              });
-            })
-            .catch(() => {});
-        }
-      }
+      void dispatchClientNotification({
+        title,
+        body,
+        url,
+        tag,
+        channel: callIdKey ? "calls" : "messages",
+        requireInteraction,
+        renotify,
+        silent: silent ?? undefined,
+      });
     },
-    [closeOsCallNotification]
+    []
   );
 
   const flushPendingSignals = useCallback(

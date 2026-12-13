@@ -68,11 +68,11 @@ export function DashboardMainContent({
       >
         <SectionSecurityGuard>{children}</SectionSecurityGuard>
       </div>
-      {/* Bottom safe-area spacer (mobile only) — pushes content above fixed bottom bar + home indicator */}
+      {/* Bottom safe-area spacer (mobile only) — pushes content above fixed bottom bar + floating Chat/AI pills */}
       <div
         className="md:hidden shrink-0"
         style={{
-          height: "calc(4.5rem + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))",
+          height: "calc(8.25rem + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))",
         }}
         aria-hidden="true"
       />

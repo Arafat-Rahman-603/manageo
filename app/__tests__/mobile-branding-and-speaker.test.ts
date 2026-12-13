@@ -47,8 +47,9 @@ describe("Production API Default, PWA Wrapper, Branding & Permissions", () => {
     expect(normalizeBaseUrl(undefined)).toBe(PRODUCTION_API_URL);
   });
 
-  it("includes react-native-webview dependency for PWA mobile wrapper", () => {
+  it("includes react-native-webview and expo-notifications dependencies for PWA mobile wrapper", () => {
     expect(typeof appPkg.dependencies?.["react-native-webview"]).toBe("string");
+    expect(typeof appPkg.dependencies?.["expo-notifications"]).toBe("string");
   });
 
   it("exports AnimatedScreenTransition, ManageoLogo, and Trash/AI/Workspace/Admin API helpers", () => {
@@ -60,8 +61,10 @@ describe("Production API Default, PWA Wrapper, Branding & Permissions", () => {
     expect(typeof getAdminOverview).toBe("function");
   });
 
-  it("configures valid PNG Manageo logos/icons, audio/camera permissions, and versionCode >= 7", () => {
+  it("configures valid PNG Manageo logos/icons, Old Arch WebView stability, audio/camera/notification permissions, and versionCode >= 8", () => {
     const expo = appConfig.expo;
+    expect(expo.newArchEnabled).toBe(false);
+    expect(expo.userInterfaceStyle).toBe("dark");
     expect(expo.icon).toBe("./assets/icon.png");
     expect(expo.splash?.image).toBe("./assets/icon.png");
     expect(expo.android?.adaptiveIcon?.foregroundImage).toBe(
@@ -73,7 +76,9 @@ describe("Production API Default, PWA Wrapper, Branding & Permissions", () => {
     expect(expo.android?.permissions).toContain("android.permission.INTERNET");
     expect(expo.android?.permissions).toContain("android.permission.CAMERA");
     expect(expo.android?.permissions).toContain("android.permission.RECORD_AUDIO");
-    expect(Number(expo.android?.versionCode)).toBeGreaterThanOrEqual(7);
+    expect(expo.android?.permissions).toContain("android.permission.POST_NOTIFICATIONS");
+    expect(expo.android?.permissions).not.toContain("android.permission.SYSTEM_ALERT_WINDOW");
+    expect(Number(expo.android?.versionCode)).toBeGreaterThanOrEqual(8);
 
     const assetsDir = path.resolve(__dirname, "../assets");
     const pngMagic = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

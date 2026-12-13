@@ -1,6 +1,10 @@
 import { useState, useEffect, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { isActualIOS, isStandalonePWA } from "@/lib/device";
+import {
+  getEffectiveNotificationPermission,
+  isNativeManageoApp,
+} from "@/lib/notifications/dispatch-client-notification";
 
 export type NotificationHealthStatus = 
   | "UNKNOWN_ERROR"
@@ -87,7 +91,50 @@ export function useNotificationHealth() {
       const isIOS = isActualIOS();
       const isPWA = isStandalonePWA();
       const isIOSStandalone = isIOS && isPWA;
-      const browserSupport = "Notification" in window;
+      const isNativeApp = isNativeManageoApp();
+      const browserSupport = isNativeApp || "Notification" in window;
+
+      if (isNativeApp) {
+        const perm = getEffectiveNotificationPermission();
+        const status: NotificationHealthStatus =
+          perm === "granted"
+            ? "HEALTHY"
+            : perm === "denied"
+            ? "PERMISSION_DENIED"
+            : "PERMISSION_REQUIRED";
+        const message =
+          perm === "granted"
+            ? "Android app notifications are active"
+            : perm === "denied"
+            ? "Android notifications are blocked in Phone Settings"
+            : "Allow Android notifications so Manageo can alert you for chats, calls & reminders";
+        const nativeHealth: NotificationHealth = {
+          status,
+          canRequestPermission: perm !== "granted",
+          canReconnect: false,
+          needsManualSettings: perm === "denied",
+          isPWA: true,
+          isIOS: false,
+          isIOSStandalone: false,
+          message,
+          details: {
+            permission: perm,
+            hasSubscription: perm === "granted",
+            isOptedIn: perm === "granted",
+            hasExternalId: true,
+            externalIdMatches: true,
+            hasServiceWorker: true,
+            serviceWorkerReady: true,
+            browserSupport: true,
+            serverStatus: perm === "granted" ? "HEALTHY" : "NOT_SUBSCRIBED",
+            serverSubscribed: perm === "granted",
+          },
+        };
+        cachedHealth = nativeHealth;
+        setHealth(nativeHealth);
+        setIsChecking(false);
+        return;
+      }
 
       // On iOS Safari browser tabs, background push is blocked by Apple unless added to Home Screen (iOS 16.4+)
       // Only require iOS PWA if this is a genuine iOS device without PWA install and without native Notification support
@@ -235,6 +282,16 @@ export function useNotificationHealth() {
     const timer = setTimeout(() => {
       checkHealth();
     }, 0);
+    if (typeof window !== "undefined") {
+      const onPermChange = () => {
+        void checkHealth();
+      };
+      window.addEventListener("manageo-native-perm-change", onPermChange);
+      return () => {
+        clearTimeout(timer);
+        window.removeEventListener("manageo-native-perm-change", onPermChange);
+      };
+    }
     return () => clearTimeout(timer);
   }, [checkHealth, session]);
 

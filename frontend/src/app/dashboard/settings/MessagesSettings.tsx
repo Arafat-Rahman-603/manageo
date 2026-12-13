@@ -1,14 +1,25 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   Bell,
+  CheckCircle2,
   CornerDownRight,
   MessageCircle,
+  Settings2,
   Smartphone,
 } from "lucide-react";
 import { useComm } from "@/context/CommContext";
+import {
+  dispatchClientNotification,
+  getEffectiveNotificationPermission,
+  isNativeManageoApp,
+  openNativePhoneSettings,
+  requestEffectiveNotificationPermission,
+  type EffectiveNotificationPermission,
+} from "@/lib/notifications/dispatch-client-notification";
 
 export default function MessagesSettings() {
   const {
@@ -22,16 +33,183 @@ export default function MessagesSettings() {
     setFloatingChatHideOnMobile,
   } = useComm();
 
+  const [notifPerm, setNotifPerm] =
+    useState<EffectiveNotificationPermission>("default");
+  const [nativeApp, setNativeApp] = useState(false);
+  const [testBanner, setTestBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    const sync = () => {
+      setNativeApp(isNativeManageoApp());
+      setNotifPerm(getEffectiveNotificationPermission());
+    };
+    const timer = window.setTimeout(sync, 0);
+    window.addEventListener("manageo-native-perm-change", sync);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("manageo-native-perm-change", sync);
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
+
+  const showOnMobile = !floatingChatHideOnMobile;
+
+  const handleEnableNotifications = async () => {
+    const next = await requestEffectiveNotificationPermission();
+    setNotifPerm(next);
+    if (next === "granted") {
+      setTestBanner("Notifications are now enabled on this device.");
+    } else if (nativeApp) {
+      setTestBanner("Permission was declined — use Open Phone Settings below to allow notifications.");
+    }
+  };
+
+  const handleSendTestAlert = async () => {
+    const ok = await dispatchClientNotification({
+      title: "Manageo Messenger Alert",
+      body: "Message & call alerts are working properly on this device.",
+      url: "/dashboard/messages",
+      tag: `manageo-msg-test-${Date.now()}`,
+      channel: "messages",
+    });
+    setTestBanner(
+      ok
+        ? "Test notification dispatched! Check your notification shade."
+        : "Could not send alert — allow notifications first."
+    );
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
         <h3 className="text-lg font-bold text-on-surface">
           Messages &amp; Floating Chat Window
         </h3>
         <p className="mt-1 text-xs text-on-surface-variant">
-          Control the floating Messenger chat bubble, incoming message chat-heads, and screen placement.
+          Control the floating Messenger chat bubble, incoming message chat-heads, and device alerts.
         </p>
       </div>
+
+      {/* Warning if Floating Chat is currently hidden or turned off on Mobile */}
+      {(!floatingChatEnabled || floatingChatHideOnMobile) && (
+        <div className="rounded-2xl border border-warning/40 bg-warning/10 p-4 text-xs text-on-surface space-y-2">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-warning mt-0.5" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="font-semibold text-warning">
+                Floating Chat Bubble is currently hidden on mobile screens
+              </p>
+              <p className="text-on-surface-variant">
+                {!floatingChatEnabled
+                  ? "Floating Quick Chat Bubble is turned OFF."
+                  : "Show Floating Chat on Mobile Screens is turned OFF, so the bubble won't appear on phones."}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setFloatingChatEnabled(true);
+              setFloatingChatHideOnMobile(false);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-stitch-primary px-3 py-1.5 text-xs font-semibold text-on-primary hover:opacity-90"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            Enable Floating Chat on Mobile
+          </button>
+        </div>
+      )}
+
+      {/* Actionable Phone / Browser Notification Permission & Config Banner */}
+      {notifPerm !== "granted" ? (
+        <div className="rounded-2xl border border-warning/40 bg-surface-container p-4 text-xs space-y-3">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-warning mt-0.5" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-sm font-semibold text-on-surface">
+                Phone / Browser Notification Permission Required
+              </p>
+              <p className="text-on-surface-variant">
+                Notifications are not enabled yet ({notifPerm}). Without this permission, incoming calls, chat pop-ups, and reminders won&apos;t alert your phone.
+              </p>
+            </div>
+          </div>
+
+          <ul className="list-disc pl-5 space-y-1 text-on-surface-variant">
+            <li>
+              <strong>Notifications &amp; Pop on screen:</strong> Enable under{" "}
+              {nativeApp
+                ? "Phone Settings → Apps → Manageo → Notifications"
+                : "Browser Site Settings → Notifications"}
+              .
+            </li>
+            <li>
+              <strong>Unrestricted Battery:</strong> Allow background activity so alerts arrive promptly when the screen is off.
+            </li>
+            <li>
+              <strong>Floating Chat Scope:</strong> Manageo&apos;s floating chat bubble works across all pages inside Manageo; outside the app, Android uses your native notification pop-ups / bubbles.
+            </li>
+          </ul>
+
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={() => void handleEnableNotifications()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-stitch-primary px-3.5 py-2 text-xs font-semibold text-on-primary hover:opacity-90"
+            >
+              <Bell className="h-3.5 w-3.5" />
+              Enable Notifications Now
+            </button>
+            {nativeApp && (
+              <button
+                type="button"
+                onClick={() => openNativePhoneSettings()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-outline-variant/60 bg-surface-container-high px-3.5 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container-highest"
+              >
+                <Settings2 className="h-3.5 w-3.5 text-stitch-primary" />
+                Open Phone Settings
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-outline-variant/40 bg-surface-container p-3.5 text-xs">
+          <div className="flex items-center gap-2 text-on-surface">
+            <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
+            <span className="font-medium">
+              Device notifications are active for chats, calls &amp; reminders.
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleSendTestAlert()}
+              className="rounded-xl border border-outline-variant/60 bg-surface-container-high px-3 py-1.5 font-semibold text-on-surface hover:bg-surface-container-highest"
+            >
+              Send Test Alert
+            </button>
+            {nativeApp && (
+              <button
+                type="button"
+                onClick={() => openNativePhoneSettings()}
+                className="inline-flex items-center gap-1 rounded-xl border border-outline-variant/60 bg-surface-container-high px-3 py-1.5 font-semibold text-on-surface-variant hover:text-on-surface"
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+                Phone Settings
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {testBanner && (
+        <div className="rounded-xl border border-outline-variant/50 bg-surface-container-high px-3.5 py-2 text-xs text-on-surface">
+          {testBanner}
+        </div>
+      )}
 
       <div className="space-y-3 rounded-2xl border border-outline-variant/50 bg-surface-container p-4">
         {/* Enable / Disable Floating Chat */}
@@ -101,7 +279,7 @@ export default function MessagesSettings() {
           </button>
         </div>
 
-        {/* Hide on Mobile */}
+        {/* Show on Mobile Screens (positive switch!) */}
         <div className="flex items-center justify-between gap-4 border-b border-outline-variant/30 pb-3">
           <div className="flex min-w-0 items-start gap-3">
             <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-container-high text-on-surface">
@@ -109,28 +287,28 @@ export default function MessagesSettings() {
             </div>
             <div className="min-w-0">
               <p className="text-sm font-semibold text-on-surface">
-                Hide Floating Chat on Mobile Screens
+                Show Floating Chat on Mobile Screens
               </p>
               <p className="text-xs text-on-surface-variant">
-                Keep mobile viewports clean while retaining the floating chat widget on desktop/tablet.
+                Display the floating chat bubble on phones as well as tablets and desktops.
               </p>
             </div>
           </div>
           <button
             type="button"
             role="switch"
-            aria-checked={floatingChatHideOnMobile}
+            aria-checked={showOnMobile}
             disabled={!floatingChatEnabled}
             onClick={() => setFloatingChatHideOnMobile(!floatingChatHideOnMobile)}
             className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors disabled:opacity-40 ${
-              floatingChatHideOnMobile && floatingChatEnabled
+              showOnMobile && floatingChatEnabled
                 ? "bg-stitch-primary"
                 : "bg-surface-container-highest"
             }`}
           >
             <span
               className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-on-primary shadow-sm transition ${
-                floatingChatHideOnMobile ? "translate-x-5" : "translate-x-0"
+                showOnMobile ? "translate-x-5" : "translate-x-0"
               }`}
             />
           </button>

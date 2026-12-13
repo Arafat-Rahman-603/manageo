@@ -8,6 +8,10 @@ import {
   type NotificationPushPayload,
 } from "@/lib/notifications/notification-events";
 import { commRingtone } from "@/lib/comm/ringtone";
+import {
+  dispatchClientNotification,
+  getEffectiveNotificationPermission,
+} from "@/lib/notifications/dispatch-client-notification";
 
 interface LiveToastItem {
   id: string;
@@ -36,26 +40,16 @@ export function ReminderToastLayer() {
       commRingtone.playMessageChime();
 
       if (
-        typeof window !== "undefined" &&
-        "Notification" in window &&
-        Notification.permission === "granted" &&
+        getEffectiveNotificationPermission() === "granted" &&
         (document.hidden || !document.hasFocus())
       ) {
-        try {
-          const n = new Notification(title, {
-            body: message || "You have a new Manageo alert.",
-            tag: `manageo-notif-${id}`,
-          });
-          n.onclick = () => {
-            window.focus();
-            n.close();
-            if (payload.link) {
-              router.push(payload.link);
-            }
-          };
-        } catch {
-          // Ignore browser OS notification errors
-        }
+        void dispatchClientNotification({
+          title,
+          body: message || "You have a new Manageo alert.",
+          tag: `manageo-notif-${id}`,
+          url: payload.link || "/dashboard",
+          channel: payload.type === "MISSED_CALL" ? "calls" : "reminders",
+        });
       }
 
       setToasts((prev) => {

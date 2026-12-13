@@ -1,10 +1,16 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Bell, Moon, Sun } from "lucide-react";
+import { AlertTriangle, Bell, Moon, Settings2, Sun } from "lucide-react";
 import { requestPushPermission } from "@/lib/notifications/firebase-client";
 import { useSession } from "next-auth/react";
 import { NotificationHealthCard } from "@/components/notifications/NotificationHealthCard";
+import {
+  dispatchClientNotification,
+  getEffectiveNotificationPermission,
+  isNativeManageoApp,
+  openNativePhoneSettings,
+} from "@/lib/notifications/dispatch-client-notification";
 
 function formatTime12h(timeStr: string = "00:00") {
   if (!timeStr) return "12:00 AM";
@@ -65,19 +71,18 @@ export default function NotificationSettings() {
   };
 
   useEffect(() => {
-    // Check initial push status
-    if (typeof window !== "undefined") {
-      const getStatus = () => {
-        if (!("Notification" in window)) {
-          return "unsupported";
-        }
-        return Notification.permission as "granted" | "denied" | "default";
-      };
-      const timer = setTimeout(() => {
-        setPushStatus(getStatus());
-      }, 0);
-      return () => clearTimeout(timer);
-    }
+    if (typeof window === "undefined") return;
+    const syncStatus = () => {
+      setPushStatus(getEffectiveNotificationPermission());
+    };
+    const timer = setTimeout(syncStatus, 0);
+    window.addEventListener("manageo-native-perm-change", syncStatus);
+    window.addEventListener("focus", syncStatus);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("manageo-native-perm-change", syncStatus);
+      window.removeEventListener("focus", syncStatus);
+    };
   }, []);
 
   useEffect(() => {
@@ -153,10 +158,31 @@ export default function NotificationSettings() {
   const sendTestNotification = async () => {
     try {
       setTestStatus({ status: 'loading' });
+      const localSent = await dispatchClientNotification({
+        title: "Manageo Notification Test",
+        body: "Alerts, calls & reminders are active on this device.",
+        url: "/dashboard/settings",
+        tag: `manageo-settings-test-${Date.now()}`,
+        channel: "reminders",
+      });
+      if (isNativeManageoApp()) {
+        if (localSent) {
+          setTestStatus({ status: 'success', message: 'Test notification sent to your Android device!' });
+          setTimeout(() => setTestStatus({ status: 'idle' }), 5000);
+          return;
+        }
+        throw new Error("Allow Manageo notifications in Phone Settings first.");
+      }
+
       const res = await fetch("/api/notifications/test", { method: "POST" });
       const data = await res.json();
       
       if (!res.ok) {
+        if (localSent) {
+          setTestStatus({ status: 'success', message: 'Browser/PWA test notification triggered!' });
+          setTimeout(() => setTestStatus({ status: 'idle' }), 5000);
+          return;
+        }
         throw new Error(data.details || data.error || "Failed to send notification");
       }
       
@@ -199,41 +225,67 @@ export default function NotificationSettings() {
         <NotificationHealthCard />
         
         {/* Push Enable Section */}
-        <div className="bg-surface-container rounded-2xl p-6 border border-surface-variant/30 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
-            <h3 className="text-base font-semibold text-on-surface mb-1">Push Notifications</h3>
-            <p className="text-sm text-on-surface-variant">
-              Receive alerts directly on this device, even when the app is closed.
-            </p>
-            {pushStatus === "denied" && (
-              <p className="text-xs text-red-500 mt-2 font-medium">
-                Push notifications are blocked by your browser. You must allow them in your browser settings.
+        <div className="bg-surface-container rounded-2xl p-6 border border-surface-variant/30 space-y-4">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div>
+              <h3 className="text-base font-semibold text-on-surface mb-1">Push Notifications</h3>
+              <p className="text-sm text-on-surface-variant">
+                Receive alerts directly on this device for messages, calls, and reminders.
               </p>
-            )}
-            {pushStatus === "unsupported" && (
-              <p className="text-xs text-orange-400 mt-2 font-medium">
-                Web push is not supported on this browser or device. On iOS, add this app to your Home Screen to enable push.
+              {pushStatus === "denied" && (
+                <p className="text-xs text-red-500 mt-2 font-medium">
+                  Notifications are blocked by your {isNativeManageoApp() ? "phone OS" : "browser"}. Please enable them in settings.
+                </p>
+              )}
+              {pushStatus === "unsupported" && (
+                <p className="text-xs text-orange-400 mt-2 font-medium">
+                  Web push is not supported on this browser or device. On iOS, add this app to your Home Screen to enable push.
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {pushStatus === "granted" && (preferences.pushEnabled || isNativeManageoApp()) ? (
+                <button
+                  onClick={() => updatePreference("pushEnabled", false)}
+                  className="px-4 py-2 rounded-xl bg-surface-variant/50 text-on-surface text-sm font-medium hover:bg-surface-variant transition-colors"
+                >
+                  Disable Push
+                </button>
+              ) : (
+                <button
+                  onClick={enablePush}
+                  disabled={pushStatus === "unsupported"}
+                  className="px-4 py-2 rounded-xl bg-stitch-primary text-on-primary text-sm font-semibold hover:bg-primary-fixed-dim transition-colors disabled:opacity-50"
+                >
+                  Enable Notifications
+                </button>
+              )}
+              {isNativeManageoApp() && (
+                <button
+                  type="button"
+                  onClick={() => openNativePhoneSettings()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-outline-variant/60 bg-surface-container-high text-on-surface text-xs font-semibold hover:bg-surface-container-highest transition-colors"
+                >
+                  <Settings2 className="w-3.5 h-3.5 text-stitch-primary" />
+                  Open Phone Settings
+                </button>
+              )}
+            </div>
+          </div>
+
+          {pushStatus !== "granted" && (
+            <div className="rounded-xl border border-warning/40 bg-warning/10 p-3.5 text-xs text-on-surface space-y-1.5">
+              <p className="font-semibold text-warning flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                Action required: Notifications are not turned ON yet
               </p>
-            )}
-          </div>
-          <div>
-            {pushStatus === "granted" && preferences.pushEnabled ? (
-              <button
-                onClick={() => updatePreference("pushEnabled", false)}
-                className="px-4 py-2 rounded-xl bg-surface-variant/50 text-on-surface text-sm font-medium hover:bg-surface-variant transition-colors"
-              >
-                Disable Push
-              </button>
-            ) : (
-              <button
-                onClick={enablePush}
-                disabled={pushStatus === "unsupported"}
-                className="px-4 py-2 rounded-xl bg-stitch-primary text-on-primary text-sm font-semibold hover:bg-primary-fixed-dim transition-colors disabled:opacity-50"
-              >
-                Enable Notifications
-              </button>
-            )}
-          </div>
+              <ul className="list-disc pl-4 space-y-0.5 text-on-surface-variant">
+                <li>Tap <strong>Enable Notifications</strong> above to grant permission.</li>
+                <li>On Android: open <strong>Phone Settings → Apps → Manageo → Notifications</strong> and turn ON <strong>Allow notifications</strong> &amp; <strong>Pop on screen</strong>.</li>
+                <li>Set <strong>Battery</strong> to <strong>Unrestricted</strong> so alerts and call rings arrive promptly.</li>
+              </ul>
+            </div>
+          )}
         </div>
 
         {/* Channels Settings */}
@@ -400,7 +452,7 @@ export default function NotificationSettings() {
           <div className="flex flex-col items-start gap-3">
             <button 
               onClick={sendTestNotification}
-              disabled={!preferences.pushEnabled || pushStatus !== "granted" || testStatus.status === 'loading'}
+              disabled={pushStatus !== "granted" || testStatus.status === 'loading'}
               className="px-4 py-2 rounded-xl border border-surface-variant/50 text-on-surface text-sm font-medium hover:bg-surface-container transition-colors disabled:opacity-50"
             >
               {testStatus.status === 'loading' ? "Sending..." : "Send Test Notification"}
