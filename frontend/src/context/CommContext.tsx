@@ -90,6 +90,7 @@ interface CommContextValue {
   setUnreadMessagesCount: React.Dispatch<React.SetStateAction<number>>;
   incomingMessageToasts: IncomingMessageToastItem[];
   dismissMessageToast: (id: string) => void;
+  pinMessageToast: (id: string) => void;
   setActiveConversationId: (id: string | null) => void;
   chatHeadPeer: ChatHeadPeer | null;
   dismissChatHead: () => void;
@@ -318,6 +319,7 @@ export function CommProvider({
   const reportedConnectedCallIdRef = useRef<string | null>(null);
   const activeConversationIdRef = useRef<string | null>(null);
   const pendingSignalsRef = useRef<Map<string, QueuedRtcSignal[]>>(new Map());
+  const toastTimersRef = useRef<Map<string, number>>(new Map());
   const activeOsCallNotificationsRef = useRef<Map<string, Notification>>(new Map());
   const iceServersRef = useRef<RTCIceServer[] | null>(null);
 
@@ -387,7 +389,20 @@ export function CommProvider({
   );
 
   const dismissMessageToast = useCallback((id: string) => {
+    const existingTimer = toastTimersRef.current.get(id);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+      toastTimersRef.current.delete(id);
+    }
     setIncomingMessageToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const pinMessageToast = useCallback((id: string) => {
+    const existingTimer = toastTimersRef.current.get(id);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+      toastTimersRef.current.delete(id);
+    }
   }, []);
 
   const requestBrowserNotificationPermission = useCallback(async (): Promise<
@@ -842,11 +857,17 @@ export function CommProvider({
                   createdAt: ev.message.createdAt,
                 });
               }
-              window.setTimeout(() => {
+              const prevTimer = toastTimersRef.current.get(toastItem.id);
+              if (prevTimer !== undefined) {
+                window.clearTimeout(prevTimer);
+              }
+              const timerId = window.setTimeout(() => {
+                toastTimersRef.current.delete(toastItem.id);
                 setIncomingMessageToasts((prev) =>
                   prev.filter((t) => t.id !== toastItem.id)
                 );
-              }, 7000);
+              }, 10000);
+              toastTimersRef.current.set(toastItem.id, timerId);
 
               if (isTabHidden || isWindowBlurred) {
                 showOsNotification(ev.message.senderName, {
@@ -1821,6 +1842,7 @@ export function CommProvider({
         setUnreadMessagesCount,
         incomingMessageToasts,
         dismissMessageToast,
+        pinMessageToast,
         setActiveConversationId,
         chatHeadPeer,
         dismissChatHead,

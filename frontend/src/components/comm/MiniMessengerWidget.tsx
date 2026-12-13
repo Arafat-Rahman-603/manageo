@@ -14,6 +14,7 @@ import {
   MessageCircle,
   Paperclip,
   Phone,
+  PictureInPicture2,
   Search,
   Send,
   Smile,
@@ -24,6 +25,8 @@ import { useComm } from "@/context/CommContext";
 import { CommAvatar } from "@/components/comm/CommAvatar";
 import { EmojiPickerPopover } from "@/components/comm/EmojiPickerPopover";
 import { buildAssetProxyUrl } from "@/lib/media-utils";
+import { isNativeManageoApp } from "@/lib/notifications/dispatch-client-notification";
+import { openFloatingChatPopout } from "@/lib/comm/popout";
 import { subscribeToCommEvents } from "@/lib/notifications/notification-events";
 import type {
   CommConversationDTO,
@@ -73,6 +76,7 @@ export function MiniMessengerWidget() {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [typingNames, setTypingNames] = useState<Record<string, string>>({});
+  const nativeApp = isNativeManageoApp();
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const threadBottomRef = useRef<HTMLDivElement | null>(null);
@@ -482,7 +486,7 @@ export function MiniMessengerWidget() {
       {/* Floating Messenger Chat-Head (aligned cleanly with AI Assistant baseline) */}
       {!miniChatOpen && chatHeadPeer ? (
         <div
-          className={`fixed bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-6 ${anchorSideClass} ${mobileVisClass} z-40 items-center gap-2 max-w-[min(70vw,310px)] ${
+          className={`fixed bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-6 ${anchorSideClass} ${mobileVisClass} z-[50] items-center gap-2 max-w-[min(70vw,310px)] ${
             floatingChatPosition === "left" ? "flex-row-reverse" : "flex-row"
           }`}
         >
@@ -546,7 +550,7 @@ export function MiniMessengerWidget() {
           }}
           aria-label="Toggle Quick Messenger"
           title="Quick Messenger"
-          className={`fixed bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-6 ${anchorSideClass} z-40 h-11 items-center justify-center gap-2 rounded-full border border-outline-variant/60 bg-surface-container-high px-3.5 sm:px-4 text-on-surface font-bold leading-none shadow-[0_8px_24px_rgba(0,0,0,0.28)] ring-1 ring-outline-variant/40 hover:bg-surface-container-highest active:scale-95 transition-all ${
+          className={`fixed bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-6 ${anchorSideClass} z-[50] h-11 items-center justify-center gap-2 rounded-full border border-outline-variant/60 bg-surface-container-high px-3.5 sm:px-4 text-on-surface font-bold leading-none shadow-[0_8px_24px_rgba(0,0,0,0.28)] ring-1 ring-outline-variant/40 hover:bg-surface-container-highest active:scale-95 transition-all ${
             miniChatOpen
               ? "hidden sm:flex"
               : floatingChatHideOnMobile
@@ -573,7 +577,7 @@ export function MiniMessengerWidget() {
       {miniChatOpen && (
         <aside
           aria-label="Quick Messenger Window"
-          className={`fixed inset-x-2.5 top-[calc(4rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] sm:inset-auto sm:top-auto sm:bottom-20 ${windowSideClass} z-[45] flex h-auto sm:h-[min(68dvh,calc(100dvh-160px))] w-auto sm:w-[360px] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-low text-on-surface shadow-2xl animate-manageo-page-enter`}
+          className={`fixed inset-x-2 top-[calc(0.5rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] bottom-[calc(0.5rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] sm:inset-auto sm:top-auto sm:bottom-16 ${windowSideClass} z-[60] flex h-auto sm:h-[min(560px,calc(100dvh-5.5rem))] sm:min-h-[220px] w-auto sm:w-[min(360px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-low text-on-surface shadow-2xl animate-manageo-page-enter`}
         >
           {/* Window Header */}
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-outline-variant/40 bg-surface-container px-3 py-2.5">
@@ -649,6 +653,19 @@ export function MiniMessengerWidget() {
                   >
                     <Video className="h-3.5 w-3.5 text-stitch-primary" />
                   </button>
+                  {!nativeApp && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void openFloatingChatPopout(selectedConversation.id);
+                      }}
+                      className="hidden sm:flex h-8 w-8 items-center justify-center rounded-xl text-on-surface-variant hover:bg-surface-container-highest hover:text-stitch-primary"
+                      title="Pop out Always-on-Top Floating Window"
+                      aria-label="Pop out Always-on-Top Floating Window"
+                    >
+                      <PictureInPicture2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                   <Link
                     href={`/dashboard/messages?chat=${encodeURIComponent(selectedConversation.id)}`}
                     onClick={() => closeMiniChat()}
@@ -707,6 +724,19 @@ export function MiniMessengerWidget() {
                       <BellOff className="h-3.5 w-3.5" />
                     )}
                   </button>
+                  {!nativeApp && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void openFloatingChatPopout(selectedId);
+                      }}
+                      className="hidden sm:flex h-8 w-8 items-center justify-center rounded-xl text-on-surface-variant hover:bg-surface-container-highest hover:text-stitch-primary"
+                      title="Pop out Always-on-Top Floating Window"
+                      aria-label="Pop out Always-on-Top Floating Window"
+                    >
+                      <PictureInPicture2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                   <Link
                     href="/dashboard/messages"
                     onClick={() => closeMiniChat()}

@@ -87,9 +87,40 @@ pub async fn send_fcm_push_to_tokens(
     }
     if let Some(l) = link {
         string_data.insert("link".to_string(), Value::String(l.to_string()));
+        string_data.insert("url".to_string(), Value::String(l.to_string()));
     }
 
+    let notif_type = string_data
+        .get("type")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let is_call = notif_type == "comm_call" || notif_type == "ai_incident";
+    let channel_id = if is_call {
+        "calls"
+    } else if notif_type == "comm_message" {
+        "messages"
+    } else {
+        "reminders"
+    };
+
     for token in tokens {
+        let mut webpush = json!({
+            "headers": {
+                "Urgency": "high",
+                "TTL": "86400"
+            },
+            "notification": {
+                "title": title,
+                "body": body_text,
+                "icon": "/icon-192x192.png",
+                "badge": "/monochrome-icon.png",
+                "requireInteraction": is_call
+            }
+        });
+        if let Some(l) = link {
+            webpush["fcm_options"] = json!({ "link": l });
+        }
+
         let payload = json!({
             "message": {
                 "token": token,
@@ -97,7 +128,15 @@ pub async fn send_fcm_push_to_tokens(
                     "title": title,
                     "body": body_text
                 },
-                "data": Value::Object(string_data.clone())
+                "data": Value::Object(string_data.clone()),
+                "android": {
+                    "priority": "high",
+                    "notification": {
+                        "channel_id": channel_id,
+                        "sound": "default"
+                    }
+                },
+                "webpush": webpush
             }
         });
         match http

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Loader2, MessageCircle, MessageSquare, Send, X } from "lucide-react";
 import { useComm } from "@/context/CommContext";
@@ -9,11 +9,26 @@ import { CommAvatar } from "@/components/comm/CommAvatar";
 export function IncomingMessageToast() {
   const router = useRouter();
   const pathname = usePathname();
-  const { incomingCall, incomingMessageToasts, dismissMessageToast, openMiniChat } =
-    useComm();
+  const {
+    incomingCall,
+    incomingMessageToasts,
+    dismissMessageToast,
+    pinMessageToast,
+    openMiniChat,
+  } = useComm();
   const [replyOpenId, setReplyOpenId] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
   const [sendingReply, setSendingReply] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!replyOpenId) return;
+    pinMessageToast(replyOpenId);
+    const frame = window.requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [replyOpenId, pinMessageToast]);
 
   if (incomingMessageToasts.length === 0) return null;
 
@@ -57,7 +72,7 @@ export function IncomingMessageToast() {
 
   return (
     <div
-      className={`pointer-events-none fixed left-3 right-3 z-[55] flex flex-col gap-2.5 sm:left-auto sm:right-4 sm:w-[360px] ${
+      className={`pointer-events-none fixed left-3 right-3 z-[65] flex flex-col gap-2.5 sm:left-auto sm:right-4 sm:w-[360px] ${
         incomingCall ? "top-[196px]" : "top-16 md:top-4"
       }`}
       aria-live="polite"
@@ -67,10 +82,16 @@ export function IncomingMessageToast() {
         return (
           <div
             key={toast.id}
-            onClick={() => handleOpenChat(toast.id, toast.conversationId)}
+            onMouseEnter={() => pinMessageToast(toast.id)}
+            onTouchStart={() => pinMessageToast(toast.id)}
+            onClick={() => {
+              if (isReplying) return;
+              handleOpenChat(toast.id, toast.conversationId);
+            }}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
+              if (isReplying || e.target !== e.currentTarget) return;
               if (e.key === "Enter") {
                 handleOpenChat(toast.id, toast.conversationId);
               }
@@ -102,8 +123,11 @@ export function IncomingMessageToast() {
 
                   <button
                     type="button"
+                    onPointerDown={(ev) => ev.stopPropagation()}
+                    onMouseDown={(ev) => ev.stopPropagation()}
                     onClick={(ev) => {
                       ev.stopPropagation();
+                      if (isReplying) setReplyOpenId(null);
                       dismissMessageToast(toast.id);
                     }}
                     aria-label="Dismiss notification"
@@ -120,11 +144,20 @@ export function IncomingMessageToast() {
                   {toast.preview}
                 </p>
 
-                <div className="mt-2 flex items-center gap-2">
+                <div className="mt-2 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    onPointerDown={(ev) => {
+                      ev.stopPropagation();
+                      pinMessageToast(toast.id);
+                    }}
+                    onMouseDown={(ev) => {
+                      ev.stopPropagation();
+                      pinMessageToast(toast.id);
+                    }}
                     onClick={(ev) => {
                       ev.stopPropagation();
+                      pinMessageToast(toast.id);
                       setReplyOpenId((cur) => (cur === toast.id ? null : toast.id));
                     }}
                     className="inline-flex items-center gap-1 rounded-xl border border-outline-variant/60 bg-surface-container px-2.5 py-1 text-[11px] font-semibold text-on-surface transition hover:bg-surface-container-highest"
@@ -135,6 +168,8 @@ export function IncomingMessageToast() {
 
                   <button
                     type="button"
+                    onPointerDown={(ev) => ev.stopPropagation()}
+                    onMouseDown={(ev) => ev.stopPropagation()}
                     onClick={(ev) => {
                       ev.stopPropagation();
                       dismissMessageToast(toast.id);
@@ -156,6 +191,8 @@ export function IncomingMessageToast() {
 
                   <button
                     type="button"
+                    onPointerDown={(ev) => ev.stopPropagation()}
+                    onMouseDown={(ev) => ev.stopPropagation()}
                     onClick={(ev) => {
                       ev.stopPropagation();
                       dismissMessageToast(toast.id);
@@ -176,17 +213,23 @@ export function IncomingMessageToast() {
                 onSubmit={(ev) =>
                   void handleSendQuickReply(ev, toast.id, toast.conversationId)
                 }
+                onPointerDown={(ev) => ev.stopPropagation()}
+                onMouseDown={(ev) => ev.stopPropagation()}
                 onClick={(ev) => ev.stopPropagation()}
                 className="mt-2.5 flex items-center gap-1.5 border-t border-outline-variant/40 pt-2"
               >
                 <input
+                  ref={inputRef}
                   type="text"
                   translate="no"
-                  autoFocus
                   value={replyDraft}
-                  onChange={(ev) => setReplyDraft(ev.target.value)}
+                  onFocus={() => pinMessageToast(toast.id)}
+                  onChange={(ev) => {
+                    pinMessageToast(toast.id);
+                    setReplyDraft(ev.target.value);
+                  }}
                   placeholder={`Reply to ${toast.senderName}...`}
-                  className="notranslate min-w-0 flex-1 rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-1.5 text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
+                  className="notranslate min-w-0 flex-1 rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-1.5 text-[16px] sm:text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
                 />
                 <button
                   type="submit"

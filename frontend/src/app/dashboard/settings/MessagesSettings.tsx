@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   CornerDownRight,
   MessageCircle,
+  PictureInPicture2,
   Settings2,
   Smartphone,
 } from "lucide-react";
@@ -20,6 +21,8 @@ import {
   requestEffectiveNotificationPermission,
   type EffectiveNotificationPermission,
 } from "@/lib/notifications/dispatch-client-notification";
+import { requestPushPermission } from "@/lib/notifications/firebase-client";
+import { openFloatingChatPopout } from "@/lib/comm/popout";
 
 export default function MessagesSettings() {
   const {
@@ -61,7 +64,10 @@ export default function MessagesSettings() {
     const next = await requestEffectiveNotificationPermission();
     setNotifPerm(next);
     if (next === "granted") {
-      setTestBanner("Notifications are now enabled on this device.");
+      if (!nativeApp) {
+        await requestPushPermission().catch(() => false);
+      }
+      setTestBanner("Notifications & background push alerts are now enabled on this device.");
     } else if (nativeApp) {
       setTestBanner("Permission was declined — use Open Phone Settings below to allow notifications.");
     }
@@ -359,7 +365,7 @@ export default function MessagesSettings() {
         </div>
       </div>
 
-      {/* Quick Action to Full Messenger */}
+      {/* Quick Action to Full Messenger & Always-on-Top Pop-Out */}
       <div className="flex flex-wrap items-center gap-3">
         <Link
           href="/dashboard/messages"
@@ -368,6 +374,16 @@ export default function MessagesSettings() {
           <MessageCircle className="h-4 w-4" />
           <span>Open Full Messenger</span>
         </Link>
+        {!nativeApp && (
+          <button
+            type="button"
+            onClick={() => void openFloatingChatPopout(null)}
+            className="inline-flex items-center gap-2 rounded-xl border border-outline-variant/60 bg-surface-container-high px-4 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container-highest"
+          >
+            <PictureInPicture2 className="h-4 w-4 text-stitch-primary" />
+            <span>Pop Out Floating Chat Window</span>
+          </button>
+        )}
       </div>
     </div>
   );

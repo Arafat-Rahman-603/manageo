@@ -1,7 +1,7 @@
 // Manageo Service Worker - v2.0
 
 // PWA CACHING
-const CACHE_VERSION = "manageo-v5";
+const CACHE_VERSION = "manageo-v6";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DYNAMIC_CACHE = `${CACHE_VERSION}-dynamic`;
 
@@ -150,18 +150,21 @@ self.addEventListener("push", (event) => {
     const targetUrl =
       notification.data?.url ||
       data.url ||
+      data.link ||
       payload.fcmOptions?.link ||
       payload.webpush?.fcmOptions?.link ||
       payload.webpush?.notification?.data?.url ||
       "/dashboard";
 
+    const isCallPush = data.type === "comm_call" || data.type === "ai_incident";
     const options = {
       body: notification.body || data.body || "",
       icon: notification.icon || data.icon || "/icon-192x192.png",
       badge: notification.badge || data.badge || "/monochrome-icon.png",
       tag: data.notificationId || data.entityId || "manageo-notification",
       renotify: true,
-      vibrate: [200, 100, 200],
+      requireInteraction: isCallPush,
+      vibrate: isCallPush ? [300, 120, 300, 120, 300] : [200, 100, 200],
       data: { url: targetUrl },
     };
 

@@ -1,9 +1,12 @@
+import fs from "fs";
+import path from "path";
 import {
   dispatchClientNotification,
   getEffectiveNotificationPermission,
   isNativeManageoApp,
   openNativePhoneSettings,
 } from "@/lib/notifications/dispatch-client-notification";
+import { openFloatingChatPopout } from "@/lib/comm/popout";
 
 describe("Unified Client Notification Dispatch (PWA + Native WebView)", () => {
   const origWindow = (globalThis as { window?: unknown }).window;
@@ -109,5 +112,31 @@ describe("Unified Client Notification Dispatch (PWA + Native WebView)", () => {
     expect(ok).toBe(true);
     expect(showNotification).toHaveBeenCalledTimes(1);
     expect(ctorSpy).not.toHaveBeenCalled();
+  });
+
+  it("opens desktop floating chat popout via Document PiP or popup fallback", async () => {
+    const mockOpen = jest.fn().mockReturnValue({});
+    (globalThis as { window?: unknown }).window = {
+      open: mockOpen,
+      location: { origin: "https://manageo.axiomixs.com" },
+    };
+
+    const popupMode = await openFloatingChatPopout("conv-99");
+    expect(popupMode).toBe("popup");
+    expect(mockOpen).toHaveBeenCalledWith(
+      "/dashboard/messages?mini=1&chat=conv-99",
+      "manageo-floating-chat",
+      "popup=yes,width=390,height=600,resizable=yes,scrollbars=yes"
+    );
+  });
+
+  it("configures public/sw.js v6 to handle background data.link push notifications and call requireInteraction", () => {
+    const swSrc = fs.readFileSync(
+      path.resolve(__dirname, "../public/sw.js"),
+      "utf-8"
+    );
+    expect(swSrc).toContain('const CACHE_VERSION = "manageo-v6"');
+    expect(swSrc).toContain("data.link");
+    expect(swSrc).toContain("requireInteraction: isCallPush");
   });
 });

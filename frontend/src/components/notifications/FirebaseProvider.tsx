@@ -2,12 +2,23 @@
 
 import { useEffect, useRef } from "react";
 import { initFirebasePush } from "@/lib/notifications/firebase-client";
+import { isNativeManageoApp } from "@/lib/notifications/dispatch-client-notification";
 import { initNotificationSSE, closeNotificationSSE } from "@/lib/notifications/notification-events";
 import { useSession } from "next-auth/react";
 
 export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const { data: session, status } = useSession();
   const initAttempted = useRef(false);
+
+  useEffect(() => {
+    if (
+      typeof window !== "undefined" &&
+      !isNativeManageoApp() &&
+      "serviceWorker" in navigator
+    ) {
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+    }
+  }, []);
 
   useEffect(() => {
     if (status === "loading") return;

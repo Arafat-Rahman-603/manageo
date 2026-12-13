@@ -78,13 +78,20 @@ const registerFirebaseToken = async (messaging: Messaging) => {
       return;
     }
 
-    // Safety timeout: Never hang indefinitely waiting for serviceWorker.ready
+    // Ensure Manageo service worker (/sw.js) is registered for background push even when browser is closed
     let registration: ServiceWorkerRegistration | undefined;
     try {
-      registration = await Promise.race([
+      registration = await navigator.serviceWorker.getRegistration();
+      if (!registration) {
+        registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      }
+      const readyReg = await Promise.race([
         navigator.serviceWorker.ready,
-        new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 2000))
+        new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 3000))
       ]);
+      if (readyReg) {
+        registration = readyReg;
+      }
 
       if (!registration) {
         const registrations = await navigator.serviceWorker.getRegistrations();
@@ -102,7 +109,7 @@ const registerFirebaseToken = async (messaging: Messaging) => {
 
     const currentToken = await Promise.race([
       getToken(messaging, tokenOptions),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500))
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000))
     ]);
 
     if (currentToken) {
