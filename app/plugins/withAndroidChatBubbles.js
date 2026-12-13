@@ -41,9 +41,9 @@ class BubbleChatActivity : AppCompatActivity() {
       return if (base.contains("bubble=")) {
         base
       } else if (base.contains("?")) {
-        "$base&bubble=1"
+        base + "&bubble=1"
       } else {
-        "$base?bubble=1"
+        base + "?bubble=1"
       }
     }
   }
@@ -285,7 +285,7 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
     try {
       promise.resolve(resolveBubbleStatusJson().toString())
     } catch (_: Throwable) {
-      promise.resolve("{\"supported\":false,\"ready\":false}")
+      promise.resolve(JSONObject().apply { put("supported", false); put("ready", false) }.toString())
     }
   }
 

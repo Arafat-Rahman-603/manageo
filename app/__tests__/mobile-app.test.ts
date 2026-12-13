@@ -745,6 +745,10 @@ describe("Manageo Expo Companion Mobile App QA Suite", () => {
       const pluginPath = path.join(__dirname, "../plugins/withAndroidChatBubbles.js");
       const appJsonPath = path.join(__dirname, "../app.json");
       const pluginSrc = fs.readFileSync(pluginPath, "utf-8");
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const bubblesPlugin = require("../plugins/withAndroidChatBubbles") as {
+        MANAGEO_BUBBLES_MODULE_KT: string;
+      };
       const appConfig = JSON.parse(fs.readFileSync(appJsonPath, "utf-8")) as {
         expo?: { android?: { versionCode?: number } };
       };
@@ -755,6 +759,8 @@ describe("Manageo Expo Companion Mobile App QA Suite", () => {
       expect(pluginSrc).toContain("manageo-bubble-view");
       expect(pluginSrc).not.toContain('Regex("\\\\s+")');
       expect(pluginSrc).not.toContain('Regex("\\s+")');
+      expect(bubblesPlugin.MANAGEO_BUBBLES_MODULE_KT).not.toContain('promise.resolve("{"');
+      expect(bubblesPlugin.MANAGEO_BUBBLES_MODULE_KT).toContain("JSONObject().apply");
     });
   });
 });
