@@ -2,6 +2,7 @@
 
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Archive,
@@ -99,6 +100,10 @@ import {
   type GroupPermissionScope,
 } from "@/lib/comm/permissions";
 import { subscribeToCommEvents } from "@/lib/notifications/notification-events";
+import {
+  isNativeBubblesAllowed,
+  isNativeManageoApp,
+} from "@/lib/notifications/dispatch-client-notification";
 import { AttachmentUpload, type Attachment } from "@/components/ui/AttachmentUpload";
 import { FilePreviewModal, type PreviewableFile } from "@/components/ui/FilePreviewModal";
 import { uploadFile } from "@/actions/cloudinary.actions";
@@ -1101,6 +1106,29 @@ function MessengerWorkspaceInner({
         initialConversations.some((c) => c.id === initialChatParam)
     )
   );
+  const [bubbleBannerDismissed, setBubbleBannerDismissed] = useState(false);
+  const [nativeBubbleBannerVisible, setNativeBubbleBannerVisible] = useState(false);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("manageo-chat-thread-open", mobileShowThread);
+    return () => {
+      root.classList.remove("manageo-chat-thread-open");
+    };
+  }, [mobileShowThread]);
+
+  useEffect(() => {
+    const syncNativeBubble = () => {
+      setNativeBubbleBannerVisible(
+        isNativeManageoApp() && !isNativeBubblesAllowed()
+      );
+    };
+    syncNativeBubble();
+    window.addEventListener("manageo-native-perm-change", syncNativeBubble);
+    return () => {
+      window.removeEventListener("manageo-native-perm-change", syncNativeBubble);
+    };
+  }, []);
   const handledUrlParamsRef = useRef(false);
 
   const [leftTab, setLeftTab] = useState<
@@ -3688,6 +3716,27 @@ function MessengerWorkspaceInner({
             </div>
           )}
 
+          {/* Native Android Floating Chat Heads Setup Pill */}
+          {nativeBubbleBannerVisible && !bubbleBannerDismissed && (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[11px] text-on-surface">
+              <Link
+                href="/dashboard/settings?tab=messages"
+                className="flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium text-on-surface hover:text-stitch-primary"
+              >
+                <MessagesSquare className="h-3.5 w-3.5 shrink-0 text-warning" />
+                <span className="truncate">Floating Chat Heads OFF — Tap for easy setup</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setBubbleBannerDismissed(true)}
+                aria-label="Dismiss bubble setup prompt"
+                className="rounded p-0.5 text-on-surface-variant hover:bg-surface-container-highest"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          )}
+
           {/* 5 Filter Tabs: All, Team, Requests, Groups, Calls */}
           <div className="mt-3 grid grid-cols-5 gap-1 rounded-xl bg-surface-container p-1">
             {(
@@ -4610,7 +4659,7 @@ function MessengerWorkspaceInner({
         ) : (
           <>
             {/* Clean Conversation Header: Audio Call, Video Call, Three-Dot Menu ONLY */}
-            <header className="relative z-30 flex shrink-0 items-center justify-between gap-3 border-b border-outline-variant/40 bg-surface-container-low/90 px-4 py-3 backdrop-blur-sm">
+            <header className="relative z-30 flex shrink-0 items-center justify-between gap-3 border-b border-outline-variant/40 bg-surface-container-low/90 px-3 sm:px-4 pt-[calc(0.625rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] pb-2.5 md:py-3 backdrop-blur-sm">
               <div className="flex min-w-0 items-center gap-3">
                 <button
                   type="button"
@@ -6039,7 +6088,7 @@ function MessengerWorkspaceInner({
             ) : (
               <form
                 onSubmit={handleSubmitComposer}
-                className="flex shrink-0 items-end gap-2 border-t border-outline-variant/40 bg-surface-container-low px-3 py-2.5 sm:px-4 sm:py-3"
+                className="manageo-chat-composer flex shrink-0 items-end gap-2 border-t border-outline-variant/40 bg-surface-container-low px-2.5 sm:px-4 pt-2 pb-[calc(0.5rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:py-3"
               >
                 <div className="relative flex min-h-[44px] min-w-0 flex-1 items-end gap-1 rounded-[22px] border border-outline-variant/60 bg-surface-container px-2 py-1 focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20 transition">
                   {composerEmojiOpen && (

@@ -927,4 +927,38 @@ font {
       font-size: 15px;
     }
   }
+
+  /* Immersive full-height mobile chat & virtual keyboard clearance */
+  @media (max-width: 767px) {
+    html.manageo-chat-thread-open [data-manageo-mobile-header],
+    html.manageo-chat-thread-open [data-manageo-mobile-bottom-nav],
+    html.manageo-chat-thread-open [data-manageo-mobile-top-spacer],
+    html.manageo-chat-thread-open [data-manageo-mobile-bottom-spacer] {
+      display: none !important;
+    }
+
+    html.manageo-keyboard-open [data-manageo-mobile-bottom-nav],
+    html.manageo-keyboard-open [data-manageo-mobile-bottom-spacer],
+    html.manageo-keyboard-open [data-manageo-floating-pill] {
+      display: none !important;
+    }
+
+    html.manageo-keyboard-open[data-manageo-route="messages"] [data-manageo-mobile-header],
+    html.manageo-keyboard-open[data-manageo-route="messages"] [data-manageo-mobile-top-spacer] {
+      display: none !important;
+    }
+
+    html.manageo-keyboard-open .manageo-chat-composer {
+      padding-bottom: 0.5rem !important;
+    }
+  }
+
+  /* Native Android Conversation Bubble window: hide global dashboard nav chrome */
+  html.manageo-bubble-view [data-manageo-mobile-header],
+  html.manageo-bubble-view [data-manageo-mobile-bottom-nav],
+  html.manageo-bubble-view [data-manageo-mobile-top-spacer],
+  html.manageo-bubble-view [data-manageo-mobile-bottom-spacer],
+  html.manageo-bubble-view [data-manageo-floating-pill] {
+    display: none !important;
+  }
 }

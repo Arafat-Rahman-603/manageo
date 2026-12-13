@@ -47,6 +47,7 @@ export function MobileNav({
     <>
       {/* Fixed top bar — extends bg into status bar area on notched devices */}
       <header
+        data-manageo-mobile-header="true"
         className="md:hidden fixed top-0 left-0 right-0 z-40 bg-stitch-surface/80 backdrop-blur-xl shadow-[0_1px_16px_rgba(125,211,252,0.05)] border-b border-surface-variant/20"
         style={{ paddingTop: "var(--safe-area-top, env(safe-area-inset-top, 0px))" }}
       >
@@ -341,6 +342,7 @@ export function MobileNav({
       
       {/* Fixed bottom tab bar — respects home indicator via safe-area-inset-bottom */}
       <nav
+        data-manageo-mobile-bottom-nav="true"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-stitch-surface/80 backdrop-blur-xl shadow-[0_-4px_24px_rgba(0,0,0,0.4)] border-t border-surface-variant/30"
         style={{ paddingBottom: "var(--safe-area-bottom, env(safe-area-inset-bottom, 0px))" }}
       >

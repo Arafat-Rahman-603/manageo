@@ -486,6 +486,7 @@ export function MiniMessengerWidget() {
       {/* Floating Messenger Chat-Head (aligned cleanly with AI Assistant baseline) */}
       {!miniChatOpen && chatHeadPeer ? (
         <div
+          data-manageo-floating-pill="true"
           className={`fixed bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-6 ${anchorSideClass} ${mobileVisClass} z-40 items-center gap-2 max-w-[min(70vw,310px)] ${
             floatingChatPosition === "left" ? "flex-row-reverse" : "flex-row"
           }`}
@@ -541,6 +542,7 @@ export function MiniMessengerWidget() {
       ) : (
         <button
           type="button"
+          data-manageo-floating-pill="true"
           onClick={() => {
             if (miniChatOpen) {
               closeMiniChat();
@@ -577,7 +579,7 @@ export function MiniMessengerWidget() {
       {miniChatOpen && (
         <aside
           aria-label="Quick Messenger Window"
-          className={`fixed inset-x-2 top-[calc(0.5rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] bottom-[calc(0.5rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:inset-auto md:top-auto md:bottom-20 ${windowSideClass} z-[60] flex h-auto md:h-[min(560px,calc(100dvh-6.5rem))] md:min-h-[220px] w-auto md:w-[min(360px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-low text-on-surface shadow-2xl animate-manageo-page-enter`}
+          className={`fixed inset-x-2 top-[calc(0.5rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] bottom-auto h-[calc(var(--manageo-vvh,100dvh)-1rem-var(--safe-area-top,env(safe-area-inset-top,0px)))] md:inset-auto md:top-auto md:bottom-20 ${windowSideClass} z-[60] flex md:h-[min(560px,calc(100dvh-6.5rem))] md:min-h-[220px] w-auto md:w-[min(360px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-low text-on-surface shadow-2xl animate-manageo-page-enter`}
         >
           {/* Window Header */}
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-outline-variant/40 bg-surface-container px-3 py-2.5">

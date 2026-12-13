@@ -16,6 +16,8 @@ interface PathLike {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
+declare const __dirname: string;
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const fs = require("fs") as FsLike;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const path = require("path") as PathLike;
@@ -737,6 +739,22 @@ describe("Manageo Expo Companion Mobile App QA Suite", () => {
           "u1"
         )
       ).toMatchObject({ phase: "connected", label: "Connected", showTimer: true, connectedAt: 3500 });
+    });
+
+    test("withAndroidChatBubbles plugin exposes diagnostics and avoids invalid Kotlin regex escapes", () => {
+      const pluginPath = path.join(__dirname, "../plugins/withAndroidChatBubbles.js");
+      const appJsonPath = path.join(__dirname, "../app.json");
+      const pluginSrc = fs.readFileSync(pluginPath, "utf-8");
+      const appConfig = JSON.parse(fs.readFileSync(appJsonPath, "utf-8")) as {
+        expo?: { android?: { versionCode?: number } };
+      };
+
+      expect(appConfig.expo?.android?.versionCode).toBe(11);
+      expect(pluginSrc).toContain("getBubbleStatus");
+      expect(pluginSrc).toContain("openSystemBubbleSettings");
+      expect(pluginSrc).toContain("manageo-bubble-view");
+      expect(pluginSrc).not.toContain('Regex("\\\\s+")');
+      expect(pluginSrc).not.toContain('Regex("\\s+")');
     });
   });
 });

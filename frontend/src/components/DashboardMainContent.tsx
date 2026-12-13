@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { SectionSecurityGuard } from "@/components/security/SectionSecurityGuard";
 
@@ -11,6 +11,79 @@ export function DashboardMainContent({
 }) {
   const pathname = usePathname();
   const isMessagesRoute = pathname === "/dashboard/messages";
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.manageoRoute = isMessagesRoute ? "messages" : "other";
+    if (new URLSearchParams(window.location.search).get("bubble") === "1") {
+      root.classList.add("manageo-bubble-view");
+    }
+
+    const vv = window.visualViewport;
+    let baselineHeight = Math.max(window.innerHeight, vv?.height ?? 0);
+
+    const isEditableFocused = () => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el) return false;
+      const tag = el.tagName;
+      return (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        el.isContentEditable
+      );
+    };
+
+    const syncViewport = () => {
+      if (window.innerWidth >= 768) {
+        root.classList.remove("manageo-keyboard-open");
+        root.style.removeProperty("--manageo-vvh");
+        return;
+      }
+
+      const currentVvHeight = vv?.height ?? window.innerHeight;
+      if (!isEditableFocused() && currentVvHeight >= baselineHeight - 40) {
+        baselineHeight = Math.max(baselineHeight, window.innerHeight, currentVvHeight);
+      }
+
+      const heightDiff = baselineHeight - currentVvHeight;
+      if (heightDiff > 120) {
+        root.classList.add("manageo-keyboard-open");
+        root.style.setProperty("--manageo-vvh", `${Math.round(currentVvHeight)}px`);
+      } else {
+        root.classList.remove("manageo-keyboard-open");
+        root.style.removeProperty("--manageo-vvh");
+        baselineHeight = Math.max(window.innerHeight, currentVvHeight);
+      }
+    };
+
+    const onOrientationChange = () => {
+      baselineHeight = Math.max(window.innerHeight, vv?.height ?? 0);
+      syncViewport();
+    };
+
+    const onFocusOut = () => {
+      window.setTimeout(syncViewport, 80);
+    };
+
+    syncViewport();
+    vv?.addEventListener("resize", syncViewport);
+    vv?.addEventListener("scroll", syncViewport);
+    window.addEventListener("focusin", syncViewport);
+    window.addEventListener("focusout", onFocusOut);
+    window.addEventListener("orientationchange", onOrientationChange);
+
+    return () => {
+      vv?.removeEventListener("resize", syncViewport);
+      vv?.removeEventListener("scroll", syncViewport);
+      window.removeEventListener("focusin", syncViewport);
+      window.removeEventListener("focusout", onFocusOut);
+      window.removeEventListener("orientationchange", onOrientationChange);
+      root.classList.remove("manageo-keyboard-open");
+      root.style.removeProperty("--manageo-vvh");
+      delete root.dataset.manageoRoute;
+    };
+  }, [isMessagesRoute]);
 
   const safeSidePadding = {
     paddingLeft: "var(--safe-area-left, env(safe-area-inset-left, 0px))",
@@ -25,6 +98,7 @@ export function DashboardMainContent({
         style={safeSidePadding}
       >
         <div
+          data-manageo-mobile-top-spacer="true"
           className="md:hidden shrink-0"
           style={{
             height: "calc(3.5rem + var(--safe-area-top, env(safe-area-inset-top, 0px)))",
@@ -38,6 +112,7 @@ export function DashboardMainContent({
           <SectionSecurityGuard>{children}</SectionSecurityGuard>
         </div>
         <div
+          data-manageo-mobile-bottom-spacer="true"
           className="md:hidden shrink-0"
           style={{
             height: "calc(4rem + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))",
@@ -56,6 +131,7 @@ export function DashboardMainContent({
     >
       {/* Top safe-area spacer (mobile only) — pushes content below fixed header + notch */}
       <div
+        data-manageo-mobile-top-spacer="true"
         className="md:hidden shrink-0"
         style={{
           height: "calc(3.5rem + var(--safe-area-top, env(safe-area-inset-top, 0px)))",
@@ -70,6 +146,7 @@ export function DashboardMainContent({
       </div>
       {/* Bottom safe-area spacer (mobile only) — pushes content above fixed bottom bar + floating Chat/AI pills */}
       <div
+        data-manageo-mobile-bottom-spacer="true"
         className="md:hidden shrink-0"
         style={{
           height: "calc(8.25rem + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))",

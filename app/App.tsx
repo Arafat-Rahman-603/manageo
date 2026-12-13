@@ -4,6 +4,7 @@ import {
   Animated,
   AppState,
   BackHandler,
+  Keyboard,
   Linking,
   NativeModules,
   PermissionsAndroid,
@@ -24,9 +25,23 @@ import { StitchThemeProvider, useStitchTheme } from "./src/theme/stitch";
 export const PWA_APP_URL = "https://manageo.axiomixs.com/dashboard?pwa=true";
 const PRODUCTION_ORIGIN = "https://manageo.axiomixs.com";
 
+interface NativeBubbleStatusPayload {
+  sdkInt: number;
+  androidVersion: string;
+  manufacturer: string;
+  supported: boolean;
+  notificationsEnabled: boolean;
+  systemBubblesEnabled: boolean;
+  appBubblePreference: "all" | "selected" | "none" | string;
+  channelCanBubble: boolean;
+  ready: boolean;
+}
+
 interface ManageoBubblesNativeModule {
   areBubblesAllowed?: () => Promise<boolean>;
+  getBubbleStatus?: () => Promise<string>;
   openBubbleSettings?: () => Promise<boolean>;
+  openSystemBubbleSettings?: () => Promise<boolean>;
   showChatBubble?: (
     conversationId: string,
     senderName: string,
@@ -109,6 +124,7 @@ function PwaShell() {
   const [hasError, setHasError] = useState(false);
   const [progress, setProgress] = useState(0);
   const [splashVisible, setSplashVisible] = useState(true);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   const splashOpacity = useRef(new Animated.Value(1)).current;
   const splashDismissedRef = useRef(false);
@@ -133,9 +149,13 @@ function PwaShell() {
     return () => clearTimeout(timer);
   }, [dismissSplash]);
 
-  // Configure Android high-priority notification channels & sync initial OS permissions + Bubble allowance
+  // Configure Android high-priority notification channels & sync initial OS permissions + Bubble diagnostics
   const pushPermissionToWebView = useCallback(
-    (permStatus: string, bubblesAllowed?: boolean) => {
+    (
+      permStatus: string,
+      bubblesAllowed?: boolean,
+      bubbleStatus?: NativeBubbleStatusPayload | null
+    ) => {
       const normalized =
         permStatus === "granted"
           ? "granted"
@@ -146,10 +166,14 @@ function PwaShell() {
         bubblesAllowed === undefined
           ? ""
           : `window.__MANAGEO_NATIVE_BUBBLES_ALLOWED__ = ${bubblesAllowed ? "true" : "false"};`;
+      const statusExpr = bubbleStatus
+        ? `window.__MANAGEO_NATIVE_BUBBLE_STATUS__ = ${JSON.stringify(bubbleStatus)};`
+        : "";
       webViewRef.current?.injectJavaScript(`
         try {
           window.__MANAGEO_NATIVE_NOTIF_PERM__ = ${JSON.stringify(normalized)};
           ${bubblesExpr}
+          ${statusExpr}
           window.dispatchEvent(new Event("manageo-native-perm-change"));
         } catch (e) {}
         true;
@@ -158,21 +182,47 @@ function PwaShell() {
     []
   );
 
+  const readNativeBubbleStatus =
+    useCallback(async (): Promise<{
+      allowed: boolean;
+      status: NativeBubbleStatusPayload | null;
+    }> => {
+      if (Platform.OS !== "android") {
+        return { allowed: false, status: null };
+      }
+      const mod = getNativeBubblesModule();
+      if (mod?.getBubbleStatus) {
+        try {
+          const raw = await mod.getBubbleStatus();
+          const parsed = JSON.parse(raw) as NativeBubbleStatusPayload;
+          return { allowed: Boolean(parsed?.ready), status: parsed };
+        } catch {
+          // Fallback to legacy areBubblesAllowed
+        }
+      }
+      const allowed = Boolean(
+        await (mod?.areBubblesAllowed?.().catch(() => false) ??
+          Promise.resolve(false))
+      );
+      return { allowed, status: null };
+    }, []);
+
   const syncNativeNotificationPermission = useCallback(async () => {
     try {
-      const [current, bubblesAllowed] = await Promise.all([
+      const [current, bubbleInfo] = await Promise.all([
         Notifications.getPermissionsAsync(),
-        Platform.OS === "android"
-          ? getNativeBubblesModule()?.areBubblesAllowed?.().catch(() => false) ??
-            Promise.resolve(false)
-          : Promise.resolve(false),
+        readNativeBubbleStatus(),
       ]);
-      pushPermissionToWebView(current.status, Boolean(bubblesAllowed));
+      pushPermissionToWebView(
+        current.status,
+        bubbleInfo.allowed,
+        bubbleInfo.status
+      );
       return current;
     } catch {
       return null;
     }
-  }, [pushPermissionToWebView]);
+  }, [pushPermissionToWebView, readNativeBubbleStatus]);
 
   // Setup foreground notification handler, Android channels, and initial runtime permissions
   useEffect(() => {
@@ -217,12 +267,10 @@ function PwaShell() {
 
       const existing = await Notifications.getPermissionsAsync().catch(() => null);
       if (existing && existing.status === "undetermined" && existing.canAskAgain) {
-        const requested = await Notifications.requestPermissionsAsync().catch(() => existing);
-        if (mounted) {
-          pushPermissionToWebView(requested.status);
-        }
-      } else if (existing && mounted) {
-        pushPermissionToWebView(existing.status);
+        await Notifications.requestPermissionsAsync().catch(() => existing);
+      }
+      if (mounted) {
+        await syncNativeNotificationPermission();
       }
     })();
 
@@ -260,6 +308,33 @@ function PwaShell() {
     }
     return () => {
       sub?.remove();
+    };
+  }, []);
+
+  // Sync Android software keyboard open state with SafeAreaView bottom inset & WebView layout
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const onShow = Keyboard.addListener("keyboardDidShow", () => {
+      setKeyboardOpen(true);
+      webViewRef.current?.injectJavaScript(`
+        try {
+          document.documentElement.classList.add("manageo-keyboard-open");
+        } catch (e) {}
+        true;
+      `);
+    });
+    const onHide = Keyboard.addListener("keyboardDidHide", () => {
+      setKeyboardOpen(false);
+      webViewRef.current?.injectJavaScript(`
+        try {
+          document.documentElement.classList.remove("manageo-keyboard-open");
+        } catch (e) {}
+        true;
+      `);
+    });
+    return () => {
+      onShow.remove();
+      onHide.remove();
     };
   }, []);
 
@@ -350,31 +425,52 @@ function PwaShell() {
           }
           return;
         }
+        if (parsed.type === "manageo_open_system_bubble_settings") {
+          const mod = getNativeBubblesModule();
+          const opened =
+            (await mod?.openSystemBubbleSettings?.().catch(() => false)) ||
+            (await mod?.openBubbleSettings?.().catch(() => false));
+          if (!opened) {
+            void Linking.openSettings().catch(() => {});
+          }
+          return;
+        }
+        if (parsed.type === "manageo_refresh_bubble_status") {
+          await syncNativeNotificationPermission();
+          return;
+        }
         if (parsed.type === "manageo_test_bubble") {
           const bubblesMod = getNativeBubblesModule();
+          let ok = false;
           if (bubblesMod?.showChatBubble) {
-            await bubblesMod
+            ok = await bubblesMod
               .showChatBubble(
                 "manageo-demo",
                 "Manageo Chat Head",
                 "Tap this circular bubble to open Manageo Messenger over any app!",
-                `${PRODUCTION_ORIGIN}/dashboard/messages`,
-                false
+                `${PRODUCTION_ORIGIN}/dashboard/messages?bubble=1`,
+                true
               )
               .catch(() => false);
           }
+          await syncNativeNotificationPermission();
+          webViewRef.current?.injectJavaScript(`
+            try {
+              window.dispatchEvent(new CustomEvent("manageo-test-bubble-result", { detail: { ok: ${ok ? "true" : "false"} } }));
+            } catch (e) {}
+            true;
+          `);
           return;
         }
         if (parsed.type === "manageo_request_notif_perm") {
           const req = await Notifications.requestPermissionsAsync().catch(() => null);
           const status = req?.status ?? "denied";
-          const bubblesAllowed =
-            Platform.OS === "android"
-              ? await (getNativeBubblesModule()
-                  ?.areBubblesAllowed?.()
-                  .catch(() => false) ?? Promise.resolve(false))
-              : false;
-          pushPermissionToWebView(status, Boolean(bubblesAllowed));
+          const bubbleInfo = await readNativeBubbleStatus();
+          pushPermissionToWebView(
+            status,
+            bubbleInfo.allowed,
+            bubbleInfo.status
+          );
           if (status !== "granted" && req?.canAskAgain === false) {
             void Linking.openSettings().catch(() => {});
           }
@@ -387,7 +483,7 @@ function PwaShell() {
         // Ignore non-JSON messages from page scripts
       }
     },
-    [pushPermissionToWebView, setMode]
+    [pushPermissionToWebView, readNativeBubbleStatus, setMode, syncNativeNotificationPermission]
   );
 
   const handleShouldStartLoad = useCallback(
@@ -411,7 +507,7 @@ function PwaShell() {
   return (
     <SafeAreaView
       style={[styles.safe, { backgroundColor: palette.background }]}
-      edges={["top", "bottom"]}
+      edges={keyboardOpen ? ["top"] : ["top", "bottom"]}
     >
       <StatusBar
         style={mode === "dark" ? "light" : "dark"}

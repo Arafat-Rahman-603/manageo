@@ -606,6 +606,7 @@ export function AiAssistantWidget({
       {/* Floating Launcher Button (hidden on tiny screens while drawer is open so composer stays unobstructed) */}
       <button
         type="button"
+        data-manageo-floating-pill="true"
         onClick={() => {
           if (isOpen) {
             stopDictation();

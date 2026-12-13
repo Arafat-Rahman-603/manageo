@@ -33,10 +33,17 @@ class BubbleChatActivity : AppCompatActivity() {
 
     fun sanitizeManageoUrl(raw: String?): String {
       val trimmed = (raw ?: "").trim()
-      return if (trimmed.startsWith("https://manageo.axiomixs.com/")) {
+      val base = if (trimmed.startsWith("https://manageo.axiomixs.com/")) {
         trimmed
       } else {
         DEFAULT_URL
+      }
+      return if (base.contains("bubble=")) {
+        base
+      } else if (base.contains("?")) {
+        "$base&bubble=1"
+      } else {
+        "$base?bubble=1"
       }
     }
   }
@@ -76,7 +83,7 @@ class BubbleChatActivity : AppCompatActivity() {
             """
             try {
               window.__MANAGEO_NATIVE_APP__ = true;
-              document.documentElement.classList.add("pwa-standalone", "manageo-native-app");
+              document.documentElement.classList.add("pwa-standalone", "manageo-native-app", "manageo-bubble-view");
             } catch (e) {}
             """.trimIndent(),
             null
@@ -132,6 +139,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import org.json.JSONObject
 import kotlin.math.abs
 
 class ManageoBubblesModule(reactContext: ReactApplicationContext) :
@@ -188,7 +196,7 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
       color = bgColor
       style = Paint.Style.FILL
     }
-    canvas.drawCircle(size / 2f, size / 2f, size / 2f, bgPaint)
+    canvas.drawCircle(size / 2f, size / 2f, size * 0.42f, bgPaint)
 
     val parts = name.trim().split(' ').filter { it.isNotBlank() }
     val initials = when {
@@ -199,7 +207,7 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
 
     val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = Color.WHITE
-      textSize = 48f
+      textSize = 40f
       typeface = Typeface.DEFAULT_BOLD
       textAlign = Paint.Align.CENTER
     }
@@ -210,25 +218,81 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
     return bmp
   }
 
+  private fun resolveBubbleStatusJson(): JSONObject {
+    ensureBubbleChannel()
+    val nm =
+      reactApplicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+    val notificationsEnabled =
+      hasNotificationPermission() &&
+        NotificationManagerCompat.from(reactApplicationContext).areNotificationsEnabled()
+
+    val systemBubblesEnabled = try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Settings.Secure.getInt(reactApplicationContext.contentResolver, "notification_bubbles", 1) == 1
+      } else {
+        true
+      }
+    } catch (_: Throwable) {
+      true
+    }
+
+    val appBubblePreference = when {
+      nm == null -> "none"
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> when (nm.bubblePreference) {
+        NotificationManager.BUBBLE_PREFERENCE_ALL -> "all"
+        NotificationManager.BUBBLE_PREFERENCE_SELECTED -> "selected"
+        else -> "none"
+      }
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+        @Suppress("DEPRECATION")
+        if (nm.areBubblesAllowed()) "all" else "none"
+      }
+      else -> "none"
+    }
+
+    val channelCanBubble = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && nm != null) {
+      try {
+        nm.getNotificationChannel(BUBBLE_CHANNEL_ID)?.canBubble() ?: true
+      } catch (_: Throwable) {
+        true
+      }
+    } else {
+      false
+    }
+
+    val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+    val ready =
+      supported &&
+        notificationsEnabled &&
+        systemBubblesEnabled &&
+        (appBubblePreference == "all" || appBubblePreference == "selected")
+
+    return JSONObject().apply {
+      put("sdkInt", Build.VERSION.SDK_INT)
+      put("androidVersion", Build.VERSION.RELEASE ?: "")
+      put("manufacturer", (Build.MANUFACTURER ?: "").lowercase())
+      put("supported", supported)
+      put("notificationsEnabled", notificationsEnabled)
+      put("systemBubblesEnabled", systemBubblesEnabled)
+      put("appBubblePreference", appBubblePreference)
+      put("channelCanBubble", channelCanBubble)
+      put("ready", ready)
+    }
+  }
+
+  @ReactMethod
+  fun getBubbleStatus(promise: Promise) {
+    try {
+      promise.resolve(resolveBubbleStatusJson().toString())
+    } catch (_: Throwable) {
+      promise.resolve("{\"supported\":false,\"ready\":false}")
+    }
+  }
+
   @ReactMethod
   fun areBubblesAllowed(promise: Promise) {
     try {
-      val nm =
-        reactApplicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-      if (nm == null) {
-        promise.resolve(false)
-        return
-      }
-      val allowed = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-          nm.bubblePreference != NotificationManager.BUBBLE_PREFERENCE_NONE
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-          @Suppress("DEPRECATION")
-          nm.areBubblesAllowed()
-        }
-        else -> false
-      }
-      promise.resolve(allowed)
+      promise.resolve(resolveBubbleStatusJson().optBoolean("ready", false))
     } catch (_: Throwable) {
       promise.resolve(false)
     }
@@ -237,6 +301,7 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
   @ReactMethod
   fun openBubbleSettings(promise: Promise) {
     try {
+      ensureBubbleChannel()
       val pkg = reactApplicationContext.packageName
       val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         Intent(Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS).apply {
@@ -258,6 +323,26 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
       promise.resolve(true)
     } catch (_: Throwable) {
       promise.resolve(false)
+    }
+  }
+
+  @ReactMethod
+  fun openSystemBubbleSettings(promise: Promise) {
+    try {
+      ensureBubbleChannel()
+      val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Intent(Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+      } else {
+        Intent(Settings.ACTION_SETTINGS).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+      }
+      reactApplicationContext.startActivity(intent)
+      promise.resolve(true)
+    } catch (_: Throwable) {
+      openBubbleSettings(promise)
     }
   }
 

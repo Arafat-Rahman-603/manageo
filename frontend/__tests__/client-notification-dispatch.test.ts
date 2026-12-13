@@ -3,10 +3,13 @@ import path from "path";
 import {
   dispatchClientNotification,
   getEffectiveNotificationPermission,
+  getNativeBubbleStatus,
   isNativeBubblesAllowed,
   isNativeManageoApp,
   openNativeBubbleSettings,
   openNativePhoneSettings,
+  openNativeSystemBubbleSettings,
+  refreshNativeBubbleStatus,
   triggerNativeTestBubble,
 } from "@/lib/notifications/dispatch-client-notification";
 import { openFloatingChatPopout } from "@/lib/comm/popout";
@@ -29,12 +32,24 @@ describe("Unified Client Notification Dispatch (PWA + Native WebView)", () => {
     jest.restoreAllMocks();
   });
 
-  it("detects native Manageo WebView and reads native permission state", () => {
+  it("detects native Manageo WebView and reads native permission + detailed bubble status", () => {
     const postMessage = jest.fn();
+    const bubbleStatus = {
+      sdkInt: 33,
+      androidVersion: "13",
+      manufacturer: "samsung",
+      supported: true,
+      notificationsEnabled: true,
+      systemBubblesEnabled: true,
+      appBubblePreference: "all",
+      channelCanBubble: true,
+      ready: true,
+    };
     (globalThis as { window?: unknown }).window = {
       __MANAGEO_NATIVE_APP__: true,
       __MANAGEO_NATIVE_NOTIF_PERM__: "granted",
-      __MANAGEO_NATIVE_BUBBLES_ALLOWED__: true,
+      __MANAGEO_NATIVE_BUBBLES_ALLOWED__: false,
+      __MANAGEO_NATIVE_BUBBLE_STATUS__: bubbleStatus,
       ReactNativeWebView: { postMessage },
       setTimeout: global.setTimeout.bind(global),
       clearTimeout: global.clearTimeout.bind(global),
@@ -43,6 +58,7 @@ describe("Unified Client Notification Dispatch (PWA + Native WebView)", () => {
     expect(isNativeManageoApp()).toBe(true);
     expect(getEffectiveNotificationPermission()).toBe("granted");
     expect(isNativeBubblesAllowed()).toBe(true);
+    expect(getNativeBubbleStatus()).toEqual(bubbleStatus);
     expect(openNativePhoneSettings()).toBe(true);
     expect(postMessage).toHaveBeenCalledWith(
       JSON.stringify({ type: "manageo_open_settings" })
@@ -50,6 +66,14 @@ describe("Unified Client Notification Dispatch (PWA + Native WebView)", () => {
     expect(openNativeBubbleSettings()).toBe(true);
     expect(postMessage).toHaveBeenCalledWith(
       JSON.stringify({ type: "manageo_open_bubble_settings" })
+    );
+    expect(openNativeSystemBubbleSettings()).toBe(true);
+    expect(postMessage).toHaveBeenCalledWith(
+      JSON.stringify({ type: "manageo_open_system_bubble_settings" })
+    );
+    expect(refreshNativeBubbleStatus()).toBe(true);
+    expect(postMessage).toHaveBeenCalledWith(
+      JSON.stringify({ type: "manageo_refresh_bubble_status" })
     );
     expect(triggerNativeTestBubble()).toBe(true);
     expect(postMessage).toHaveBeenCalledWith(

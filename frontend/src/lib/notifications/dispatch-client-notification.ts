@@ -18,11 +18,24 @@ export interface ClientNotificationPayload {
   silent?: boolean;
 }
 
+export interface NativeBubbleStatus {
+  sdkInt: number;
+  androidVersion: string;
+  manufacturer: string;
+  supported: boolean;
+  notificationsEnabled: boolean;
+  systemBubblesEnabled: boolean;
+  appBubblePreference: "all" | "selected" | "none" | string;
+  channelCanBubble: boolean;
+  ready: boolean;
+}
+
 declare global {
   interface Window {
     __MANAGEO_NATIVE_APP__?: boolean;
     __MANAGEO_NATIVE_NOTIF_PERM__?: string;
     __MANAGEO_NATIVE_BUBBLES_ALLOWED__?: boolean;
+    __MANAGEO_NATIVE_BUBBLE_STATUS__?: NativeBubbleStatus;
     ReactNativeWebView?: {
       postMessage: (data: string) => void;
     };
@@ -105,7 +118,27 @@ export function openNativePhoneSettings(): boolean {
 
 export function isNativeBubblesAllowed(): boolean {
   if (typeof window === "undefined" || !isNativeManageoApp()) return false;
+  if (window.__MANAGEO_NATIVE_BUBBLE_STATUS__) {
+    return Boolean(window.__MANAGEO_NATIVE_BUBBLE_STATUS__.ready);
+  }
   return Boolean(window.__MANAGEO_NATIVE_BUBBLES_ALLOWED__);
+}
+
+export function getNativeBubbleStatus(): NativeBubbleStatus | null {
+  if (typeof window === "undefined" || !isNativeManageoApp()) return null;
+  return window.__MANAGEO_NATIVE_BUBBLE_STATUS__ ?? null;
+}
+
+export function refreshNativeBubbleStatus(): boolean {
+  if (typeof window === "undefined" || !window.ReactNativeWebView) return false;
+  try {
+    window.ReactNativeWebView.postMessage(
+      JSON.stringify({ type: "manageo_refresh_bubble_status" })
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function openNativeBubbleSettings(): boolean {
@@ -113,6 +146,18 @@ export function openNativeBubbleSettings(): boolean {
   try {
     window.ReactNativeWebView.postMessage(
       JSON.stringify({ type: "manageo_open_bubble_settings" })
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function openNativeSystemBubbleSettings(): boolean {
+  if (typeof window === "undefined" || !window.ReactNativeWebView) return false;
+  try {
+    window.ReactNativeWebView.postMessage(
+      JSON.stringify({ type: "manageo_open_system_bubble_settings" })
     );
     return true;
   } catch {
