@@ -338,6 +338,126 @@ export function MiniMessengerWidget() {
     return () => window.cancelAnimationFrame(raf);
   }, [miniChatOpen, selectedId, isOnMessagesPage]);
 
+  const stopVoiceRecording = useCallback(() => {
+    if (recordTimerRef.current) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== "inactive") {
+      rec.stop();
+    } else {
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+      }
+      setRecordingVoice(false);
+    }
+  }, []);
+
+  const startVoiceRecording = useCallback(async () => {
+    if (!selectedId || recordingVoice || uploadingVoice) return;
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      voiceChunksRef.current = [];
+      const mimeType =
+        ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find(
+          (m) => typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported(m)
+        ) || "";
+      const rec = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      mediaRecorderRef.current = rec;
+      setRecordSecs(0);
+      setRecordingVoice(true);
+      recordTimerRef.current = window.setInterval(() => {
+        setRecordSecs((s) => s + 1);
+      }, 1000);
+
+      rec.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) voiceChunksRef.current.push(ev.data);
+      };
+      rec.onstop = async () => {
+        const chunks = voiceChunksRef.current.splice(0);
+        mediaRecorderRef.current = null;
+        if (mediaStreamRef.current) {
+          mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+          mediaStreamRef.current = null;
+        }
+        if (recordTimerRef.current) {
+          window.clearInterval(recordTimerRef.current);
+          recordTimerRef.current = null;
+        }
+        setRecordingVoice(false);
+        if (chunks.length === 0) return;
+
+        setUploadingVoice(true);
+        try {
+          const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+          const fd = new FormData();
+          fd.append("file", blob, `voice-note-${Date.now()}.webm`);
+          const up = await fetch("/api/comm/upload", { method: "POST", body: fd });
+          if (!up.ok) return;
+          const upData = (await up.json()) as {
+            url?: string;
+            publicId?: string;
+            resourceType?: string;
+            originalFilename?: string;
+          };
+          if (!upData.url || !upData.publicId) return;
+          const res = await fetch(
+            `/api/comm/conversations/${encodeURIComponent(selectedId)}/messages`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                content: "",
+                attachments: [
+                  {
+                    url: upData.url,
+                    publicId: upData.publicId,
+                    resourceType: upData.resourceType || "video",
+                    originalFilename: upData.originalFilename || `voice-note-${Date.now()}.webm`,
+                  },
+                ],
+              }),
+            }
+          );
+          if (res.ok) {
+            const data = (await res.json()) as { message?: CommMessageDTO };
+            if (data.message) {
+              setMessages((prev) =>
+                prev.some((m) => m.id === data.message!.id)
+                  ? prev
+                  : [...prev, data.message!]
+              );
+            }
+            void loadConversations();
+          }
+        } finally {
+          setUploadingVoice(false);
+        }
+      };
+      rec.start(250);
+    } catch {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (window as any).ReactNativeWebView?.postMessage(
+          JSON.stringify({ type: "manageo_request_media_permissions" })
+        );
+      } catch {
+        // ignore
+      }
+      setRecordingVoice(false);
+    }
+  }, [loadConversations, recordingVoice, selectedId, uploadingVoice]);
+
   if (isOnMessagesPage) {
     return null;
   }
@@ -489,126 +609,6 @@ export function MiniMessengerWidget() {
       });
     }
   };
-
-  const stopVoiceRecording = useCallback(() => {
-    if (recordTimerRef.current) {
-      window.clearInterval(recordTimerRef.current);
-      recordTimerRef.current = null;
-    }
-    const rec = mediaRecorderRef.current;
-    if (rec && rec.state !== "inactive") {
-      rec.stop();
-    } else {
-      if (mediaStreamRef.current) {
-        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
-        mediaStreamRef.current = null;
-      }
-      setRecordingVoice(false);
-    }
-  }, []);
-
-  const startVoiceRecording = useCallback(async () => {
-    if (!selectedId || recordingVoice || uploadingVoice) return;
-    if (
-      typeof navigator === "undefined" ||
-      !navigator.mediaDevices?.getUserMedia ||
-      typeof MediaRecorder === "undefined"
-    ) {
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaStreamRef.current = stream;
-      voiceChunksRef.current = [];
-      const mimeType =
-        ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find(
-          (m) => typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported(m)
-        ) || "";
-      const rec = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-      mediaRecorderRef.current = rec;
-      setRecordSecs(0);
-      setRecordingVoice(true);
-      recordTimerRef.current = window.setInterval(() => {
-        setRecordSecs((s) => s + 1);
-      }, 1000);
-
-      rec.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) voiceChunksRef.current.push(ev.data);
-      };
-      rec.onstop = async () => {
-        const chunks = voiceChunksRef.current.splice(0);
-        mediaRecorderRef.current = null;
-        if (mediaStreamRef.current) {
-          mediaStreamRef.current.getTracks().forEach((t) => t.stop());
-          mediaStreamRef.current = null;
-        }
-        if (recordTimerRef.current) {
-          window.clearInterval(recordTimerRef.current);
-          recordTimerRef.current = null;
-        }
-        setRecordingVoice(false);
-        if (chunks.length === 0) return;
-
-        setUploadingVoice(true);
-        try {
-          const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
-          const fd = new FormData();
-          fd.append("file", blob, `voice-note-${Date.now()}.webm`);
-          const up = await fetch("/api/comm/upload", { method: "POST", body: fd });
-          if (!up.ok) return;
-          const upData = (await up.json()) as {
-            url?: string;
-            publicId?: string;
-            resourceType?: string;
-            originalFilename?: string;
-          };
-          if (!upData.url || !upData.publicId) return;
-          const res = await fetch(
-            `/api/comm/conversations/${encodeURIComponent(selectedId)}/messages`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                content: "",
-                attachments: [
-                  {
-                    url: upData.url,
-                    publicId: upData.publicId,
-                    resourceType: upData.resourceType || "video",
-                    originalFilename: upData.originalFilename || `voice-note-${Date.now()}.webm`,
-                  },
-                ],
-              }),
-            }
-          );
-          if (res.ok) {
-            const data = (await res.json()) as { message?: CommMessageDTO };
-            if (data.message) {
-              setMessages((prev) =>
-                prev.some((m) => m.id === data.message!.id)
-                  ? prev
-                  : [...prev, data.message!]
-              );
-            }
-            void loadConversations();
-          }
-        } finally {
-          setUploadingVoice(false);
-        }
-      };
-      rec.start(250);
-    } catch {
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (window as any).ReactNativeWebView?.postMessage(
-          JSON.stringify({ type: "manageo_request_media_permissions" })
-        );
-      } catch {
-        // ignore
-      }
-      setRecordingVoice(false);
-    }
-  }, [loadConversations, recordingVoice, selectedId, uploadingVoice]);
 
   const handleMiniDeleteMsg = async (msgId: string) => {
     if (!selectedId) return;

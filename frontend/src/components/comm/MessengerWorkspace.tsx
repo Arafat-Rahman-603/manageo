@@ -1809,9 +1809,11 @@ function MessengerWorkspaceInner({
   }, [selectedId, markConversationRead, mobileShowThread]);
 
   useEffect(() => {
-    if (selectedId && mobileShowThread) {
+    if (!selectedId || !mobileShowThread) return;
+    const t = window.setTimeout(() => {
       void markConversationRead(selectedId);
-    }
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [markConversationRead, mobileShowThread, selectedId]);
 
   useEffect(() => {
@@ -3813,6 +3815,15 @@ function MessengerWorkspaceInner({
       }, 2200);
     }
   };
+
+  const sheetMsg = activeBubbleMenuId
+    ? messages.find((m) => m.id === activeBubbleMenuId) ?? null
+    : null;
+  const sheetIsMine = sheetMsg ? sheetMsg.senderId === currentUser.id : false;
+  const sheetText = sheetMsg
+    ? decryptedContentMap[sheetMsg.id] ??
+      (sheetMsg.isEncrypted && isEncryptedPayload(sheetMsg.content) ? "" : sheetMsg.content)
+    : "";
 
   return (
     <div className="flex flex-1 min-h-0 w-full overflow-hidden bg-stitch-surface">
@@ -8531,115 +8542,104 @@ function MessengerWorkspaceInner({
       </dialog>
 
       {/* Mobile Bottom Action Sheet for Message Long-Press */}
-      {activeBubbleMenuId &&
-        (() => {
-          const sheetMsg = messages.find((m) => m.id === activeBubbleMenuId);
-          if (!sheetMsg || sheetMsg.isDeleted) return null;
-          const sheetIsMine = sheetMsg.senderId === currentUser.id;
-          const sheetText =
-            decryptedContentMap[sheetMsg.id] ??
-            (sheetMsg.isEncrypted && isEncryptedPayload(sheetMsg.content)
-              ? ""
-              : sheetMsg.content);
-          return (
-            <div
-              className="md:hidden fixed inset-0 z-[80] flex flex-col justify-end bg-black/55 backdrop-blur-xs"
-              onClick={() => setActiveBubbleMenuId(null)}
-            >
-              <div
-                onClick={(ev) => ev.stopPropagation()}
-                className="w-full rounded-t-3xl border-t border-outline-variant/60 bg-surface-container-low p-4 pb-[calc(1rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] shadow-2xl"
+      {sheetMsg && !sheetMsg.isDeleted && (
+        <div
+          className="md:hidden fixed inset-0 z-[80] flex flex-col justify-end bg-black/55 backdrop-blur-xs"
+          onClick={() => setActiveBubbleMenuId(null)}
+        >
+          <div
+            onClick={(ev) => ev.stopPropagation()}
+            className="w-full rounded-t-3xl border-t border-outline-variant/60 bg-surface-container-low p-4 pb-[calc(1rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] shadow-2xl"
+          >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-outline-variant/60" />
+            <div className="mb-3 flex items-center justify-between gap-1 rounded-2xl bg-surface-container p-1.5">
+              {QUICK_REACTIONS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => {
+                    void handleToggleReaction(sheetMsg.id, emoji);
+                    setActiveBubbleMenuId(null);
+                  }}
+                  className="flex h-11 w-11 items-center justify-center rounded-xl text-xl transition active:scale-110 hover:bg-surface-container-high"
+                >
+                  {emoji}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveBubbleMenuId(null);
+                  setOpenReactionMsgId(sheetMsg.id);
+                }}
+                aria-label="More reactions"
+                className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface-container-high text-on-surface"
               >
-                <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-outline-variant/60" />
-                <div className="mb-3 flex items-center justify-between gap-1 rounded-2xl bg-surface-container p-1.5">
-                  {QUICK_REACTIONS.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => {
-                        void handleToggleReaction(sheetMsg.id, emoji);
-                        setActiveBubbleMenuId(null);
-                      }}
-                      className="flex h-11 w-11 items-center justify-center rounded-xl text-xl transition active:scale-110 hover:bg-surface-container-high"
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveBubbleMenuId(null);
-                      setOpenReactionMsgId(sheetMsg.id);
-                    }}
-                    aria-label="More reactions"
-                    className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface-container-high text-on-surface"
-                  >
-                    <Plus className="h-5 w-5" />
-                  </button>
-                </div>
-
-                <div className="space-y-1 text-sm font-medium">
-                  <button
-                    type="button"
-                    onClick={() => handleReplyMsg(sheetMsg)}
-                    className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
-                  >
-                    <Reply className="h-4 w-4 text-stitch-primary" />
-                    <span>Reply</span>
-                  </button>
-                  {sheetText && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void navigator.clipboard?.writeText(sheetText).catch(() => {});
-                        setActiveBubbleMenuId(null);
-                      }}
-                      className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
-                    >
-                      <Copy className="h-4 w-4 text-on-surface-variant" />
-                      <span>Copy Text</span>
-                    </button>
-                  )}
-                  {canPinMessages && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void handleTogglePinMessage(sheetMsg);
-                        setActiveBubbleMenuId(null);
-                      }}
-                      className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
-                    >
-                      {sheetMsg.pinnedAt ? (
-                        <PinOff className="h-4 w-4 text-stitch-primary" />
-                      ) : (
-                        <Pin className="h-4 w-4 text-on-surface-variant" />
-                      )}
-                      <span>{sheetMsg.pinnedAt ? "Unpin Message" : "Pin Message"}</span>
-                    </button>
-                  )}
-                  {sheetIsMine && sheetMsg.type !== "call" && sheetText && (
-                    <button
-                      type="button"
-                      onClick={() => handleEditMsg(sheetMsg)}
-                      className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
-                    >
-                      <Edit3 className="h-4 w-4 text-on-surface-variant" />
-                      <span>Edit Message</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteMsg(sheetMsg)}
-                    className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-error hover:bg-error/10"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    <span>Delete Message</span>
-                  </button>
-                </div>
-              </div>
+                <Plus className="h-5 w-5" />
+              </button>
             </div>
-          );
-        })()}
+
+            <div className="space-y-1 text-sm font-medium">
+              <button
+                type="button"
+                onClick={() => handleReplyMsg(sheetMsg)}
+                className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
+              >
+                <Reply className="h-4 w-4 text-stitch-primary" />
+                <span>Reply</span>
+              </button>
+              {sheetText && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(sheetText).catch(() => {});
+                    setActiveBubbleMenuId(null);
+                  }}
+                  className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
+                >
+                  <Copy className="h-4 w-4 text-on-surface-variant" />
+                  <span>Copy Text</span>
+                </button>
+              )}
+              {canPinMessages && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleTogglePinMessage(sheetMsg);
+                    setActiveBubbleMenuId(null);
+                  }}
+                  className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
+                >
+                  {sheetMsg.pinnedAt ? (
+                    <PinOff className="h-4 w-4 text-stitch-primary" />
+                  ) : (
+                    <Pin className="h-4 w-4 text-on-surface-variant" />
+                  )}
+                  <span>{sheetMsg.pinnedAt ? "Unpin Message" : "Pin Message"}</span>
+                </button>
+              )}
+              {sheetIsMine && sheetMsg.type !== "call" && sheetText && (
+                <button
+                  type="button"
+                  onClick={() => handleEditMsg(sheetMsg)}
+                  className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
+                >
+                  <Edit3 className="h-4 w-4 text-on-surface-variant" />
+                  <span>Edit Message</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handleDeleteMsg(sheetMsg)}
+                className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-error hover:bg-error/10"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>Delete Message</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Wallpaper Interactive Crop & Fit Modal */}
       {pendingCropSource && (

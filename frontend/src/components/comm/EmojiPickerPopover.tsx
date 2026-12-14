@@ -264,6 +264,15 @@ export function EmojiPickerPopover({
     left: number;
     width: number;
   } | null>(null);
+  const [portalTargetEl, setPortalTargetEl] = useState<Element | null>(null);
+
+  useEffect(() => {
+    if (!anchorRef || typeof document === "undefined") return;
+    const t = window.setTimeout(() => {
+      setPortalTargetEl(anchorRef.current?.closest("dialog[open]") ?? document.body);
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [anchorRef]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -503,10 +512,8 @@ export function EmojiPickerPopover({
     </div>
   );
 
-  if (usePortal) {
-    const portalTarget =
-      anchorRef?.current?.closest("dialog[open]") ?? document.body;
-    return createPortal(pickerNode, portalTarget);
+  if (usePortal && typeof document !== "undefined") {
+    return createPortal(pickerNode, portalTargetEl ?? document.body);
   }
   return pickerNode;
 }

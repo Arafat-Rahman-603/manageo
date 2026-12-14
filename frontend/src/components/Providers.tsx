@@ -1,7 +1,6 @@
 "use client";
 
 import "@/lib/init-env";
-import { useEffect } from "react";
 import { SessionProvider } from "next-auth/react";
 import { LanguageProvider } from "@/context/LanguageContext";
 import { ThemeProvider, type ThemeMode } from "@/context/ThemeContext";

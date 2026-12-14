@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Bell, Check, Clock, CalendarDays, X, Circle, Moon, Sun } from "lucide-react";
@@ -30,7 +30,7 @@ export function NotificationsButton({ align = "right" }: { align?: "left" | "rig
     fetchNotifications();
   }, [fetchNotifications]);
 
-  const computePortalPos = () => {
+  const computePortalPos = useCallback(() => {
     const rect = ref.current?.getBoundingClientRect();
     if (!rect || typeof window === "undefined") return null;
     const top = Math.round(rect.bottom + 8);
@@ -41,7 +41,7 @@ export function NotificationsButton({ align = "right" }: { align?: "left" | "rig
       return { top, right: Math.max(16, Math.round(window.innerWidth - rect.right)) };
     }
     return { top, left: Math.max(16, Math.round(rect.left)) };
-  };
+  }, [align]);
 
   useEffect(() => {
     if (!open) return;
@@ -69,7 +69,7 @@ export function NotificationsButton({ align = "right" }: { align?: "left" | "rig
       document.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("resize", updatePosition);
     };
-  }, [open, align]);
+  }, [open, computePortalPos]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 

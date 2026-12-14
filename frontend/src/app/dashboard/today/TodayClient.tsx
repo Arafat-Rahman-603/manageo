@@ -309,7 +309,6 @@ function TaskCard({ task, onToggle, onDelete }: { task: any; onToggle: (id: stri
 }
 
 /* --- Add Task Inline Form ---------------------------------------- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function AddTaskInline({
   onAdded,
   defaultPriority = "Medium",
