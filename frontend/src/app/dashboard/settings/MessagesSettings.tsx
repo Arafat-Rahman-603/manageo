@@ -175,13 +175,9 @@ export default function MessagesSettings() {
   }, []);
 
   useEffect(() => {
-    if (bgTestCountdown === null) return;
-    if (bgTestCountdown <= 0) {
-      setBgTestCountdown(null);
-      return;
-    }
+    if (bgTestCountdown === null || bgTestCountdown <= 0) return;
     const tid = window.setTimeout(() => {
-      setBgTestCountdown((c) => (c === null ? null : c - 1));
+      setBgTestCountdown((c) => (c === null || c <= 1 ? null : c - 1));
     }, 1000);
     return () => window.clearTimeout(tid);
   }, [bgTestCountdown]);
