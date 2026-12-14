@@ -1630,7 +1630,7 @@ async fn add_task_comment(
 
             // Respect pushEnabled/quietHours and cleanup invalid tokens via send_push_to_users
             let push_state = state.clone();
-            let push_uid = rec_oid;
+            let push_uid = recipient_id.clone();
             let title_p = format!("Comment on \"{task_title}\"");
             let body_p = format!("{sender_name}: \"{push_snippet}\"");
             let link_p = link.clone();
