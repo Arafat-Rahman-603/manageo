@@ -6,10 +6,14 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function formatCurrency(amount: number, currency: string = 'BDT') {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: currency,
-  }).format(amount);
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: currency,
+    }).format(amount);
+  } catch {
+    return `${currency || 'BDT'} ${Number.isFinite(amount) ? amount.toFixed(2) : '0.00'}`;
+  }
 }
 
 export function formatDate(date: Date) {

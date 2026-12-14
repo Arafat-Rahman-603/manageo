@@ -1,5 +1,5 @@
 "use client";
-import { formatDate } from "@/lib/dateUtils";
+import { formatDate, formatLocalDateInput, parseLocalDateInput } from "@/lib/dateUtils";
 
 import { useState, useTransition, useEffect, useRef } from "react";
 import {
@@ -310,17 +310,31 @@ function TaskCard({ task, onToggle, onDelete }: { task: any; onToggle: (id: stri
 
 /* --- Add Task Inline Form ---------------------------------------- */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function AddTaskInline({ onAdded }: { onAdded: (task: any) => void }) {
+function AddTaskInline({
+  onAdded,
+  defaultPriority = "Medium",
+  selectedDate,
+}: {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  onAdded: (task: any) => void;
+  defaultPriority?: "Low" | "Medium" | "High";
+  selectedDate?: Date;
+}) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
-  const [priority, setPriority] = useState("Medium");
+  const [priority, setPriority] = useState<"Low" | "Medium" | "High">(defaultPriority);
   const [loading, setLoading] = useState(false);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
     setLoading(true);
-    const res = await createTask({ title: title.trim(), priority: priority as "Low" | "Medium" | "High" });
+    const dueDateStr = selectedDate ? formatLocalDateInput(selectedDate) : undefined;
+    const res = await createTask({
+      title: title.trim(),
+      priority,
+      ...(dueDateStr ? { dueDate: dueDateStr } : {}),
+    });
     if (res.success) {
       onAdded(res.task);
       setTitle("");
@@ -332,7 +346,11 @@ function AddTaskInline({ onAdded }: { onAdded: (task: any) => void }) {
   if (!open) {
     return (
       <button
-        onClick={() => setOpen(true)}
+        type="button"
+        onClick={() => {
+          setPriority(defaultPriority);
+          setOpen(true);
+        }}
         className="flex items-center gap-1.5 text-xs text-on-surface-variant hover:text-stitch-primary transition-colors px-2 py-1"
       >
         <Plus className="w-3.5 h-3.5" />
@@ -342,18 +360,18 @@ function AddTaskInline({ onAdded }: { onAdded: (task: any) => void }) {
   }
 
   return (
-    <form onSubmit={handleAdd} className="flex gap-2 items-center">
+    <form onSubmit={handleAdd} className="flex flex-wrap sm:flex-nowrap gap-2 items-center">
       <input
         autoFocus
         value={title}
         onChange={e => setTitle(e.target.value)}
         placeholder="Task title..."
-        className="flex-1 h-9 px-3 rounded-xl bg-surface-container-high/60 text-on-surface placeholder:text-on-surface-variant/40 text-xs focus:outline-none focus:bg-surface-container-high transition-all"
+        className="min-w-0 flex-1 h-9 px-3 rounded-xl bg-surface-container-high/60 text-on-surface placeholder:text-on-surface-variant/40 text-xs focus:outline-none focus:bg-surface-container-high transition-all"
       />
       <select
         value={priority}
-        onChange={e => setPriority(e.target.value)}
-        className="h-9 px-2 rounded-xl bg-surface-container-high/60 text-on-surface text-xs focus:outline-none"
+        onChange={e => setPriority(e.target.value as "Low" | "Medium" | "High")}
+        className="h-9 px-2 rounded-xl bg-surface-container-high/60 text-on-surface text-xs focus:outline-none shrink-0"
       >
         <option value="Low">Low</option>
         <option value="Medium">Medium</option>
@@ -362,7 +380,7 @@ function AddTaskInline({ onAdded }: { onAdded: (task: any) => void }) {
       <button
         type="submit"
         disabled={loading || !title.trim()}
-        className="h-9 px-3 rounded-xl bg-stitch-primary text-on-primary text-xs font-semibold disabled:opacity-50"
+        className="h-9 px-3 rounded-xl bg-stitch-primary text-on-primary text-xs font-semibold disabled:opacity-50 shrink-0"
       >
         {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Add"}
       </button>
@@ -370,7 +388,7 @@ function AddTaskInline({ onAdded }: { onAdded: (task: any) => void }) {
         type="button"
         onClick={() => { setOpen(false); setTitle(""); }}
         aria-label="Cancel"
-        className="h-9 px-2 rounded-xl text-on-surface-variant text-xs hover:text-on-surface hover:bg-surface-variant/50 transition-colors flex items-center justify-center"
+        className="h-9 px-2 rounded-xl text-on-surface-variant text-xs hover:text-on-surface hover:bg-surface-variant/50 transition-colors flex items-center justify-center shrink-0"
       >
         <X className="w-4 h-4" />
       </button>
@@ -382,6 +400,12 @@ function AddTaskInline({ onAdded }: { onAdded: (task: any) => void }) {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export default function TodayClient({ tasks: initialTasks }: { tasks: any[] }) {
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setMounted(true), 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   // -- Water tracker with localStorage persistence ------------------
   const [glasses, setGlasses] = useState(0);
@@ -522,16 +546,10 @@ export default function TodayClient({ tasks: initialTasks }: { tasks: any[] }) {
     activeTasks = activeTasks.filter(task => {
       if (!task.dueDate) return false;
       const due = new Date(task.dueDate);
-      if (filters.date_start) {
-        const start = new Date(filters.date_start);
-        start.setHours(0, 0, 0, 0);
-        if (due < start) return false;
-      }
-      if (filters.date_end) {
-        const end = new Date(filters.date_end);
-        end.setHours(23, 59, 59, 999);
-        if (due > end) return false;
-      }
+      const start = parseLocalDateInput(filters.date_start);
+      if (start && due < start) return false;
+      const end = parseLocalDateInput(filters.date_end, true);
+      if (end && due > end) return false;
       return true;
     });
   }
@@ -547,9 +565,10 @@ export default function TodayClient({ tasks: initialTasks }: { tasks: any[] }) {
   const mediumTasks = activeTasks.filter(t => t.priority === "Medium");
   const lowTasks = activeTasks.filter(t => t.priority === "Low" || !t.priority);
 
-  // -- Hour-based "active" block -------------------------------------
-  const currentHour = new Date().getHours();
-  const activeBlock = currentHour < 12 ? "morning" : currentHour < 17 ? "midday" : "evening";
+  // -- Hour-based "active" block (client-only after mount to prevent SSR timezone mismatch) --
+  const currentHour = mounted ? new Date().getHours() : -1;
+  const activeBlock =
+    currentHour < 0 ? null : currentHour < 12 ? "morning" : currentHour < 17 ? "midday" : "evening";
 
   return (
     <div className="flex flex-col w-full text-on-surface pb-8 space-y-5 max-w-lg mx-auto md:max-w-3xl">
@@ -738,7 +757,7 @@ export default function TodayClient({ tasks: initialTasks }: { tasks: any[] }) {
             {highTasks.length === 0 && (
               <span className="text-xs text-on-surface-variant italic px-2">No high priority tasks</span>
             )}
-            <AddTaskInline onAdded={handleAdded} />
+            <AddTaskInline onAdded={handleAdded} defaultPriority="High" selectedDate={selectedDate} />
           </div>
         </div>
 
@@ -763,7 +782,7 @@ export default function TodayClient({ tasks: initialTasks }: { tasks: any[] }) {
             {mediumTasks.length === 0 && (
               <span className="text-xs text-on-surface-variant italic px-2">No medium priority tasks</span>
             )}
-            <AddTaskInline onAdded={handleAdded} />
+            <AddTaskInline onAdded={handleAdded} defaultPriority="Medium" selectedDate={selectedDate} />
           </div>
         </div>
 
@@ -788,7 +807,7 @@ export default function TodayClient({ tasks: initialTasks }: { tasks: any[] }) {
             {lowTasks.length === 0 && (
               <span className="text-xs text-on-surface-variant italic px-2">No low priority tasks</span>
             )}
-            <AddTaskInline onAdded={handleAdded} />
+            <AddTaskInline onAdded={handleAdded} defaultPriority="Low" selectedDate={selectedDate} />
           </div>
         </div>
       </div>

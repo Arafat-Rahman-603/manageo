@@ -869,7 +869,7 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
       typeof window !== "undefined"
         ? {
             x: Math.max(12, window.innerWidth - 76),
-            y: Math.max(76, Math.min(window.innerHeight - 170, 120)),
+            y: Math.max(76, Math.min(window.innerHeight - 160, 120)),
           }
         : { x: 24, y: 110 };
     const resolvedPos = headPos || defaultPos;
@@ -925,7 +925,7 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
         const dx = e.clientX - d.startX;
         const dy = e.clientY - d.startY;
         const rawX = d.originX + dx;
-        const clampedY = Math.max(12, Math.min(window.innerHeight - 92, d.originY + dy));
+        const clampedY = Math.max(72, Math.min(window.innerHeight - 140, d.originY + dy));
         const snapLeft = rawX + 30 < window.innerWidth / 2;
         setSnappedSide(snapLeft ? "left" : "right");
         setHeadPos({
@@ -967,7 +967,7 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
           }}
           aria-label={`Floating call with ${headTitle}, ${compactStatusText}. Drag to move or click to expand.`}
           title={`${headTitle} (${compactStatusText}) — Drag to move or tap to expand`}
-          className={`group fixed z-50 flex select-none flex-col items-center ${
+          className={`group fixed z-[60] flex select-none flex-col items-center ${
             isDraggingHead
               ? "cursor-grabbing scale-105"
               : "cursor-grab transition-[left,top,transform] duration-200 ease-out"

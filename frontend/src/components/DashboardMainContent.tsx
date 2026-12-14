@@ -15,6 +15,16 @@ export function DashboardMainContent({
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.manageoRoute = isMessagesRoute ? "messages" : "other";
+  }, [isMessagesRoute]);
+
+  useEffect(() => {
+    return () => {
+      delete document.documentElement.dataset.manageoRoute;
+    };
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
     if (new URLSearchParams(window.location.search).get("bubble") === "1") {
       root.classList.add("manageo-bubble-view");
     }
@@ -50,7 +60,7 @@ export function DashboardMainContent({
       if (heightDiff > 120) {
         root.classList.add("manageo-keyboard-open");
         root.style.setProperty("--manageo-vvh", `${Math.round(currentVvHeight)}px`);
-      } else {
+      } else if (!(window as { __MANAGEO_NATIVE_KEYBOARD_OPEN__?: boolean }).__MANAGEO_NATIVE_KEYBOARD_OPEN__) {
         root.classList.remove("manageo-keyboard-open");
         root.style.removeProperty("--manageo-vvh");
         baselineHeight = Math.max(window.innerHeight, currentVvHeight);
@@ -81,9 +91,8 @@ export function DashboardMainContent({
       window.removeEventListener("orientationchange", onOrientationChange);
       root.classList.remove("manageo-keyboard-open");
       root.style.removeProperty("--manageo-vvh");
-      delete root.dataset.manageoRoute;
     };
-  }, [isMessagesRoute]);
+  }, []);
 
   const safeSidePadding = {
     paddingLeft: "var(--safe-area-left, env(safe-area-inset-left, 0px))",

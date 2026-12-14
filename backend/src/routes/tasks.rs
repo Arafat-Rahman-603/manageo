@@ -15,8 +15,11 @@ use crate::auth::AuthUser;
 use crate::bson_helpers::{bson_to_json, doc_to_json, get_id_string, json_to_bson, now_bson, oid_or_str_doc, parse_oid};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
+use crate::routes::notifications::{
+    filter_push_allowed_users, get_user_timezone_or_default, local_date_time_to_utc,
+    send_push_to_users, to_local_dt,
+};
 use crate::services::cloudinary::delete_attachments_list;
-use crate::services::fcm::{send_fcm_push_to_tokens, PushTarget};
 use crate::services::workspace::{
     has_module_permission, resolve_active_workspace, verify_workspace_access, workspace_scope_filter,
     Role,
@@ -365,12 +368,11 @@ fn is_done_status(s: &str) -> bool {
     s == "Completed" || s == "Done"
 }
 
-fn eod_congrats_date() -> BsonDateTime {
+async fn eod_congrats_date(db: &Db, user_oid: ObjectId) -> BsonDateTime {
     let now = Utc::now();
-    let eod = Utc
-        .with_ymd_and_hms(now.year(), now.month(), now.day(), 23, 50, 0)
-        .single()
-        .unwrap_or(now);
+    let tz = get_user_timezone_or_default(db, &user_oid.to_hex()).await;
+    let local_date = to_local_dt(now, &tz).date_naive();
+    let eod = local_date_time_to_utc(&tz, local_date, 23, 50);
     let target = if now > eod {
         now + Duration::minutes(10)
     } else {
@@ -398,13 +400,14 @@ async fn sync_task_reminder_on_update(
 
             if is_done_status(st) {
                 let now = now_bson();
+                let remind_at = eod_congrats_date(db, user_oid).await;
                 let _ = reminders
                     .insert_one(doc! {
                         "_id": ObjectId::new(),
                         "userId": user_oid,
                         "entityType": "Task",
                         "entityId": task_oid,
-                        "remindAt": eod_congrats_date(),
+                        "remindAt": remind_at,
                         "status": "pending",
                         "notificationType": "in-app",
                         "metadata": { "isCompletionCongrats": true },
@@ -720,20 +723,51 @@ async fn create_task(
                     "notificationId": notif_id.to_hex(),
                     "title": "New Task Assigned",
                     "message": format!("You have been assigned to task: {title}"),
-                    "link": link,
+                    "link": &link,
                 }),
             );
+            let push_state = state.clone();
+            let push_uid = aid.to_hex();
+            let push_body = format!("You have been assigned to task: {title}");
+            let push_link = link.clone();
+            let push_eid = task_oid.to_hex();
+            let push_nid = notif_id.to_hex();
+            tokio::spawn(async move {
+                let allowed = filter_push_allowed_users(
+                    &push_state.db,
+                    std::slice::from_ref(&push_uid),
+                    false,
+                )
+                .await;
+                if !allowed.is_empty() {
+                    let _ = send_push_to_users(
+                        &push_state.http,
+                        &push_state.config,
+                        &push_state.db,
+                        &allowed,
+                        "New Task Assigned",
+                        &push_body,
+                        Some(&push_link),
+                        Some("TASK_ASSIGNED"),
+                        Some(&push_eid),
+                        Some(&push_nid),
+                        None,
+                    )
+                    .await;
+                }
+            });
         }
     }
 
     if let Some(rt) = body.reminder_time.as_deref().filter(|s| !s.trim().is_empty()) {
         if let Some(dt) = parse_flexible_date(rt) {
+            let rem_user_oid = assignee_oid.unwrap_or(user_oid);
             let _ = state
                 .db
                 .col("reminders")
                 .insert_one(doc! {
                     "_id": ObjectId::new(),
-                    "userId": user_oid,
+                    "userId": rem_user_oid,
                     "entityType": "Task",
                     "entityId": task_oid,
                     "remindAt": dt,
@@ -1125,9 +1159,39 @@ async fn update_task(
                         "notificationId": notif_id.to_hex(),
                         "title": "Task Status Updated",
                         "message": format!("Task \"{new_title}\" is now {new_status}"),
-                        "link": link,
+                        "link": &link,
                     }),
                 );
+                let push_state = state.clone();
+                let push_uid = target_uid.clone();
+                let push_body = format!("Task \"{new_title}\" is now {new_status}");
+                let push_link = link.clone();
+                let push_eid = task_oid.to_hex();
+                let push_nid = notif_id.to_hex();
+                tokio::spawn(async move {
+                    let allowed = filter_push_allowed_users(
+                        &push_state.db,
+                        std::slice::from_ref(&push_uid),
+                        false,
+                    )
+                    .await;
+                    if !allowed.is_empty() {
+                        let _ = send_push_to_users(
+                            &push_state.http,
+                            &push_state.config,
+                            &push_state.db,
+                            &allowed,
+                            "Task Status Updated",
+                            &push_body,
+                            Some(&push_link),
+                            Some("TASK_STATUS_CHANGED"),
+                            Some(&push_eid),
+                            Some(&push_nid),
+                            None,
+                        )
+                        .await;
+                    }
+                });
             }
         }
     }
@@ -1182,9 +1246,39 @@ async fn update_task(
                             "notificationId": notif_id.to_hex(),
                             "title": "Task Assigned to You",
                             "message": format!("You have been assigned to task \"{new_title}\""),
-                            "link": link,
+                            "link": &link,
                         }),
                     );
+                    let push_state = state.clone();
+                    let push_uid = aid_str.clone();
+                    let push_body = format!("You have been assigned to task \"{new_title}\"");
+                    let push_link = link.clone();
+                    let push_eid = task_oid.to_hex();
+                    let push_nid = notif_id.to_hex();
+                    tokio::spawn(async move {
+                        let allowed = filter_push_allowed_users(
+                            &push_state.db,
+                            std::slice::from_ref(&push_uid),
+                            false,
+                        )
+                        .await;
+                        if !allowed.is_empty() {
+                            let _ = send_push_to_users(
+                                &push_state.http,
+                                &push_state.config,
+                                &push_state.db,
+                                &allowed,
+                                "Task Assigned to You",
+                                &push_body,
+                                Some(&push_link),
+                                Some("TASK_ASSIGNED"),
+                                Some(&push_eid),
+                                Some(&push_nid),
+                                None,
+                            )
+                            .await;
+                        }
+                    });
                 }
             }
         }
@@ -1303,7 +1397,6 @@ async fn delete_task(
 
     let mut rem_del = oid_or_str_doc("entityId", &task_oid.to_hex());
     rem_del.insert("entityType", "Task");
-    rem_del.insert("userId", user_oid);
     let _ = state.db.col("reminders").delete_many(rem_del).await;
 
     let _ = state
@@ -1535,47 +1628,38 @@ async fn add_task_comment(
                 }),
             );
 
-            // Optional FCM push
-            if let Ok(mut reg_cursor) = state
-                .db
-                .col("pushregistrations")
-                .find(doc! { "userId": rec_oid, "isActive": true })
-                .await
-            {
-                let mut targets: Vec<PushTarget> = Vec::new();
-                while let Ok(Some(reg)) = reg_cursor.try_next().await {
-                    if let Ok(tok) = reg.get_str("fcmToken") {
-                        if !tok.is_empty() {
-                            let is_android_native =
-                                reg.get_str("platform").ok() == Some("android_native");
-                            targets.push(PushTarget {
-                                token: tok.to_string(),
-                                is_android_native,
-                            });
-                        }
-                    }
+            // Respect pushEnabled/quietHours and cleanup invalid tokens via send_push_to_users
+            let push_state = state.clone();
+            let push_uid = rec_id;
+            let title_p = format!("Comment on \"{task_title}\"");
+            let body_p = format!("{sender_name}: \"{push_snippet}\"");
+            let link_p = link.clone();
+            let eid_p = task_oid.to_hex();
+            let nid_p = notif_id.to_hex();
+            tokio::spawn(async move {
+                let allowed = filter_push_allowed_users(
+                    &push_state.db,
+                    std::slice::from_ref(&push_uid),
+                    false,
+                )
+                .await;
+                if !allowed.is_empty() {
+                    let _ = send_push_to_users(
+                        &push_state.http,
+                        &push_state.config,
+                        &push_state.db,
+                        &allowed,
+                        &title_p,
+                        &body_p,
+                        Some(&link_p),
+                        Some("task_comment"),
+                        Some(&eid_p),
+                        Some(&nid_p),
+                        None,
+                    )
+                    .await;
                 }
-                if !targets.is_empty() {
-                    let http = state.http.clone();
-                    let cfg = state.config.clone();
-                    let title_p = format!("Comment on \"{task_title}\"");
-                    let body_p = format!("{sender_name}: \"{push_snippet}\"");
-                    let link_p = link.clone();
-                    let eid_p = task_oid.to_hex();
-                    tokio::spawn(async move {
-                        let _ = send_fcm_push_to_tokens(
-                            &http,
-                            &cfg,
-                            &targets,
-                            &title_p,
-                            &body_p,
-                            Some(&link_p),
-                            json!({ "type": "task_comment", "entityId": eid_p }),
-                        )
-                        .await;
-                    });
-                }
-            }
+            });
         }
     }
 

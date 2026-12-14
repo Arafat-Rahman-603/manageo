@@ -8,7 +8,7 @@ import { createNote, updateNote, deleteNote, updateNoteGroup } from "@/actions/n
 import { FilterSystem, FilterDefinition } from "@/components/ui/FilterSystem";
 import { AttachmentUpload } from "@/components/ui/AttachmentUpload";
 import { RichNoteEditor } from "@/components/notes/RichNoteEditor";
-import { formatDate } from "@/lib/dateUtils";
+import { formatDate, formatLocalDateInput, parseLocalDateInput } from "@/lib/dateUtils";
 import MemberAvatar from "@/components/workspace/MemberAvatar";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -149,7 +149,7 @@ export default function GroupClient({
       return;
     }
     setTitle(note.title);
-    setDate(note.date ? new Date(note.date).toISOString().split('T')[0] : "");
+    setDate(formatLocalDateInput(note.date));
     setContent(note.content || "");
     setCustomFields(note.customFields || []);
     setAttachments(note.attachments || []);
@@ -193,7 +193,7 @@ export default function GroupClient({
 
     const payload = {
       title: title.trim(),
-      date: date ? new Date(date).toISOString() : undefined,
+      date: date ? (parseLocalDateInput(date)?.toISOString() ?? undefined) : undefined,
       content: content.trim(),
       visibility,
       visibleToMembers: visibility === "restricted" ? visibleToMembers : [],

@@ -181,11 +181,16 @@ export function AiAssistantWidget({
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const permMenuRef = useRef<HTMLDivElement | null>(null);
+  const composerTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const sendingRef = useRef(false);
   const lastCompEndRef = useRef<number | null>(null);
 
-  // Dictation refs
+  // Dictation refs (supports both Web SpeechRecognition and MediaRecorder -> /api/ai/stt fallback for Android WebView)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const dictationRecRef = useRef<any>(null);
+  const sttRecorderRef = useRef<MediaRecorder | null>(null);
+  const sttStreamRef = useRef<MediaStream | null>(null);
+  const sttChunksRef = useRef<Blob[]>([]);
   const dictationPrefixRef = useRef<string>("");
 
   const speechLangRef = useRef<"en-US" | "bn-BD">(speechLang);
@@ -218,6 +223,16 @@ export function AiAssistantWidget({
         // ignore
       }
       dictationRecRef.current = null;
+    }
+    if (sttRecorderRef.current && sttRecorderRef.current.state !== "inactive") {
+      try {
+        sttRecorderRef.current.stop();
+      } catch {
+        // ignore
+      }
+    } else if (sttStreamRef.current) {
+      sttStreamRef.current.getTracks().forEach((t) => t.stop());
+      sttStreamRef.current = null;
     }
     setDictating(false);
   }, []);
@@ -302,15 +317,46 @@ export function AiAssistantWidget({
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("manageo:open-ai-assistant", onOpenEvent);
     window.addEventListener("manageo:ai-settings-updated", onSettingsUpdated);
-    document.addEventListener("mousedown", onClickOutside);
+    document.addEventListener("pointerdown", onClickOutside);
+
+    const onPanelOpened = (ev: Event) => {
+      const customEv = ev as CustomEvent<{ panel?: string }>;
+      if (customEv.detail?.panel && customEv.detail.panel !== "ai") {
+        setIsOpen(false);
+        setVoiceActive(false);
+      }
+    };
+    const onHardwareBack = (ev: Event) => {
+      if (voiceActive) {
+        ev.preventDefault();
+        setVoiceActive(false);
+        setVoiceExpanded(false);
+      } else if (isOpen) {
+        ev.preventDefault();
+        stopDictation();
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener("manageo-panel-opened", onPanelOpened);
+    window.addEventListener("manageo-hardware-back", onHardwareBack);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("manageo:open-ai-assistant", onOpenEvent);
       window.removeEventListener("manageo:ai-settings-updated", onSettingsUpdated);
-      document.removeEventListener("mousedown", onClickOutside);
+      window.removeEventListener("manageo-panel-opened", onPanelOpened);
+      window.removeEventListener("manageo-hardware-back", onHardwareBack);
+      document.removeEventListener("pointerdown", onClickOutside);
       stopDictation();
     };
-  }, [stopDictation]);
+  }, [isOpen, stopDictation, voiceActive]);
+
+  useEffect(() => {
+    if (isOpen) {
+      window.dispatchEvent(
+        new CustomEvent("manageo-panel-opened", { detail: { panel: "ai" } })
+      );
+    }
+  }, [isOpen]);
 
   // Initial load of latest conversation when opened for the first time
   useEffect(() => {
@@ -374,14 +420,21 @@ export function AiAssistantWidget({
   const sendMessage = async (textOverride?: string, skipAppendUser = false) => {
     stopDictation();
     const trimmed = (textOverride ?? input).trim();
-    if (!trimmed || sending) return;
+    if (!trimmed || sending || sendingRef.current) return;
+    sendingRef.current = true;
+    const hadFocus = document.activeElement === composerTextareaRef.current;
 
     if (!skipAppendUser) {
       setMessages((prev) => [
         ...prev,
         { id: createMsgId(), role: "user", content: trimmed },
       ]);
-      if (!textOverride) setInput("");
+      if (!textOverride) {
+        setInput("");
+        if (hadFocus) {
+          composerTextareaRef.current?.focus({ preventScroll: true });
+        }
+      }
     }
     setDictationError(null);
     setRetryableError(null);
@@ -436,7 +489,13 @@ export function AiAssistantWidget({
         lastUserText: trimmed,
       });
     } finally {
+      sendingRef.current = false;
       setSending(false);
+      if (hadFocus) {
+        window.requestAnimationFrame(() => {
+          composerTextareaRef.current?.focus({ preventScroll: true });
+        });
+      }
     }
   };
 
@@ -501,23 +560,99 @@ export function AiAssistantWidget({
     }
   };
 
-  // Mode 1: Dictation right into the chat composer textarea (user reviews & clicks Send)
+  // Mode 1: Dictation right into the chat composer textarea (with MediaRecorder -> /api/ai/stt fallback for Android WebView)
+  const startServerSttDictation = useCallback(async () => {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setDictationError("Microphone recording is not supported on this device.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      sttStreamRef.current = stream;
+      sttChunksRef.current = [];
+      const mimeType =
+        ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find(
+          (m) => typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported(m)
+        ) || "";
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      sttRecorderRef.current = recorder;
+      setDictating(true);
+      const trimmedPrefix = input.trimEnd();
+      const prefix = trimmedPrefix ? `${trimmedPrefix} ` : "";
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) sttChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        const chunks = sttChunksRef.current.splice(0);
+        sttRecorderRef.current = null;
+        if (sttStreamRef.current) {
+          sttStreamRef.current.getTracks().forEach((t) => t.stop());
+          sttStreamRef.current = null;
+        }
+        setDictating(false);
+        if (chunks.length === 0) return;
+        try {
+          const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+          const form = new FormData();
+          form.append("audio", blob, "dictation.webm");
+          form.append("lang", speechLangRef.current);
+          const res = await fetch("/api/ai/stt", { method: "POST", body: form });
+          const data = await res.json().catch(() => ({}));
+          const text = String(data.text || "").trim();
+          if (res.ok && text) {
+            setInput(`${prefix}${text}`);
+            window.requestAnimationFrame(() => {
+              composerTextareaRef.current?.focus({ preventScroll: true });
+            });
+          } else {
+            setDictationError(data.error || "Could not transcribe speech.");
+          }
+        } catch {
+          setDictationError("Transcription failed. Check connection.");
+        }
+      };
+      recorder.start(250);
+    } catch (err) {
+      const name = err instanceof Error ? err.name : "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        setDictationError("Microphone permission denied.");
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (window as any).ReactNativeWebView?.postMessage(
+            JSON.stringify({ type: "manageo_request_media_permissions" })
+          );
+        } catch {
+          // ignore
+        }
+      } else {
+        setDictationError("Could not start microphone recording.");
+      }
+      setDictating(false);
+    }
+  }, [input]);
+
   const toggleDictation = useCallback(() => {
     if (dictating) {
       stopDictation();
       return;
     }
     setDictationError(null);
+    setVoiceActive(false);
+    setVoiceExpanded(false);
+
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const win = window as any;
+    const win = typeof window !== "undefined" ? (window as any) : {};
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      setDictationError("Speech dictation is not supported in this browser.");
+    if (!SpeechRec || Boolean(win.__MANAGEO_NATIVE_APP__ || win.ReactNativeWebView)) {
+      void startServerSttDictation();
       return;
     }
 
-    setVoiceActive(false);
-    setVoiceExpanded(false);
     const trimmedPrefix = input.trimEnd();
     dictationPrefixRef.current = trimmedPrefix ? `${trimmedPrefix} ` : "";
 
@@ -558,7 +693,7 @@ export function AiAssistantWidget({
     } catch {
       setDictating(false);
     }
-  }, [dictating, input, stopDictation]);
+  }, [dictating, input, startServerSttDictation, stopDictation]);
 
   const handleVoiceConversationSync = useCallback(
     (payload: VoiceConversationSyncPayload) => {
@@ -652,7 +787,7 @@ export function AiAssistantWidget({
               ? "fixed inset-x-2 top-[calc(0.5rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] bottom-[calc(0.5rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:inset-6 z-50 w-auto max-w-[calc(100dvw-1rem)] md:w-full md:max-w-2xl md:h-[min(700px,calc(100dvh-3rem))] md:my-auto md:mx-auto rounded-2xl bg-surface-container border border-surface-container-high shadow-2xl flex flex-col overflow-hidden text-on-surface animate-manageo-page-enter"
               : voiceActive
               ? "fixed inset-x-2.5 top-[calc(0.5rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] bottom-[calc(0.5rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:inset-auto md:bottom-20 md:right-6 z-50 w-auto max-w-[calc(100dvw-1.25rem)] md:w-[392px] md:max-w-[calc(100dvw-3rem)] md:h-[min(580px,calc(100dvh-7rem))] rounded-2xl bg-surface-container border border-surface-container-high shadow-2xl flex flex-col overflow-hidden text-on-surface animate-manageo-page-enter"
-              : "fixed inset-x-2.5 top-[calc(4rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:inset-auto md:top-auto md:bottom-20 md:right-6 z-50 w-auto max-w-[calc(100dvw-1.25rem)] md:w-[400px] md:max-w-[calc(100dvw-3rem)] md:h-[min(620px,calc(100dvh-7rem))] rounded-2xl bg-surface-container border border-surface-container-high shadow-2xl flex flex-col overflow-hidden text-on-surface animate-manageo-page-enter"
+              : "fixed inset-x-2.5 top-[calc(0.5rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] bottom-auto h-[calc(var(--manageo-vvh,100dvh)-1rem-var(--safe-area-top,env(safe-area-inset-top,0px))-var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:inset-auto md:top-auto md:bottom-20 md:right-6 z-50 w-auto max-w-[calc(100dvw-1.25rem)] md:w-[400px] md:max-w-[calc(100dvw-3rem)] md:h-[min(620px,calc(100dvh-7rem))] rounded-2xl bg-surface-container border border-surface-container-high shadow-2xl flex flex-col overflow-hidden text-on-surface animate-manageo-page-enter"
           }
         >
           {/* Single Compact 44px Header (VoiceModeStage renders its own single bar) */}
@@ -753,7 +888,7 @@ export function AiAssistantWidget({
                       void fetchConversations(val);
                     }}
                     placeholder="Search history..."
-                    className="flex-1 min-w-0 rounded-xl bg-surface-container-low border border-surface-container-high px-3 py-1.5 text-xs text-on-surface focus:outline-none focus:border-stitch-primary"
+                    className="flex-1 min-w-0 rounded-xl bg-surface-container-low border border-surface-container-high px-3 py-1.5 text-[16px] sm:text-xs text-on-surface focus:outline-none focus:border-stitch-primary"
                   />
                   <button
                     type="button"
@@ -1092,7 +1227,9 @@ export function AiAssistantWidget({
                     Message Manageo AI
                   </label>
                   <textarea
+                    ref={composerTextareaRef}
                     id={composerId}
+                    enterKeyHint="send"
                     rows={1}
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
@@ -1104,18 +1241,17 @@ export function AiAssistantWidget({
                         e.preventDefault();
                         if (
                           e.nativeEvent.isComposing ||
-                          e.keyCode === 229 ||
                           (lastCompEndRef.current !== null &&
                             Math.abs(e.timeStamp - lastCompEndRef.current) < 50)
                         ) {
                           return;
                         }
-                        e.currentTarget.form?.requestSubmit();
+                        void sendMessage();
                       }
                     }}
                     placeholder="Ask or tell Manageo..."
                     style={{ fieldSizing: "content" } as React.CSSProperties}
-                    className="w-full h-auto min-h-[1.5lh] max-h-[7lh] resize-none bg-transparent text-[13px] leading-relaxed text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none"
+                    className="w-full h-auto min-h-[1.5lh] max-h-[7lh] resize-none bg-transparent text-[16px] sm:text-[13px] leading-relaxed text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none"
                   />
 
                   <div className="mt-1.5 flex items-center justify-between gap-2">
@@ -1198,7 +1334,10 @@ export function AiAssistantWidget({
                       </button>
                       <button
                         type="submit"
-                        disabled={sending || !input.trim()}
+                        tabIndex={-1}
+                        onPointerDown={(e) => e.preventDefault()}
+                        onMouseDown={(e) => e.preventDefault()}
+                        disabled={!input.trim()}
                         aria-label="Send message"
                         className="p-2 rounded-xl bg-stitch-primary text-on-primary disabled:opacity-40 hover:brightness-105 transition-all"
                       >

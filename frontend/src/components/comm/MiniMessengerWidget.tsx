@@ -9,21 +9,29 @@ import {
   BellOff,
   Check,
   CheckCheck,
+  Copy,
+  FileText,
   Loader2,
   Maximize2,
   MessageCircle,
+  Mic,
   Paperclip,
   Phone,
   PictureInPicture2,
+  Reply,
+  RotateCcw,
   Search,
   Send,
   Smile,
+  Square,
+  Trash2,
   Video,
   X,
 } from "lucide-react";
 import { useComm } from "@/context/CommContext";
 import { CommAvatar } from "@/components/comm/CommAvatar";
 import { EmojiPickerPopover } from "@/components/comm/EmojiPickerPopover";
+import { VoiceNotePlayer } from "@/components/comm/VoiceNotePlayer";
 import { buildAssetProxyUrl } from "@/lib/media-utils";
 import { isNativeManageoApp } from "@/lib/notifications/dispatch-client-notification";
 import { openFloatingChatPopout } from "@/lib/comm/popout";
@@ -71,19 +79,31 @@ export function MiniMessengerWidget() {
   const selectedId = miniChatConversationId;
   const [messages, setMessages] = useState<CommMessageDTO[]>([]);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
+  const [msgLoadError, setMsgLoadError] = useState(false);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [recordingVoice, setRecordingVoice] = useState(false);
+  const [recordSecs, setRecordSecs] = useState(0);
+  const [uploadingVoice, setUploadingVoice] = useState(false);
+  const [replyTarget, setReplyTarget] = useState<CommMessageDTO | null>(null);
+  const [activeMsgActionId, setActiveMsgActionId] = useState<string | null>(null);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [typingNames, setTypingNames] = useState<Record<string, string>>({});
   const nativeApp = isNativeManageoApp();
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const threadListRef = useRef<HTMLDivElement | null>(null);
   const threadBottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const emojiBtnRef = useRef<HTMLButtonElement | null>(null);
   const typingTimerRef = useRef<number | null>(null);
   const lastTypingAtRef = useRef(0);
+  const sendingRef = useRef(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const voiceChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
 
   const isOnMessagesPage = Boolean(pathname?.startsWith("/dashboard/messages"));
 
@@ -123,6 +143,72 @@ export function MiniMessengerWidget() {
   }, [miniChatOpen, isOnMessagesPage]);
 
   useEffect(() => {
+    if (!miniChatOpen) return;
+    window.dispatchEvent(
+      new CustomEvent("manageo-panel-opened", { detail: { panel: "mini_chat" } })
+    );
+  }, [miniChatOpen]);
+
+  useEffect(() => {
+    const onPanelOpened = (ev: Event) => {
+      const customEv = ev as CustomEvent<{ panel?: string }>;
+      if (customEv.detail?.panel && customEv.detail.panel !== "mini_chat") {
+        closeMiniChat();
+      }
+    };
+    const onHardwareBack = (ev: Event) => {
+      if (!miniChatOpen) return;
+      ev.preventDefault();
+      if (activeMsgActionId) {
+        setActiveMsgActionId(null);
+      } else if (emojiPickerOpen) {
+        setEmojiPickerOpen(false);
+      } else if (selectedId) {
+        openMiniChat(null);
+      } else {
+        closeMiniChat();
+      }
+    };
+    window.addEventListener("manageo-panel-opened", onPanelOpened);
+    window.addEventListener("manageo-hardware-back", onHardwareBack);
+    return () => {
+      window.removeEventListener("manageo-panel-opened", onPanelOpened);
+      window.removeEventListener("manageo-hardware-back", onHardwareBack);
+    };
+  }, [activeMsgActionId, closeMiniChat, emojiPickerOpen, miniChatOpen, openMiniChat, selectedId]);
+
+  const fetchThreadMessages = useCallback(
+    async (convId: string, isCancelled?: () => boolean) => {
+      setLoadingMsgs(true);
+      setMsgLoadError(false);
+      try {
+        const res = await fetch(
+          `/api/comm/conversations/${encodeURIComponent(convId)}/messages?limit=30`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) {
+          if (!isCancelled?.()) setMsgLoadError(true);
+          return;
+        }
+        const data = (await res.json()) as { messages?: CommMessageDTO[] };
+        if (!isCancelled?.() && data?.messages) {
+          setMessages(data.messages);
+        }
+        await fetch(`/api/comm/conversations/${encodeURIComponent(convId)}/read`, {
+          method: "POST",
+        })
+          .then(() => refreshUnreadCount())
+          .catch(() => {});
+      } catch {
+        if (!isCancelled?.()) setMsgLoadError(true);
+      } finally {
+        if (!isCancelled?.()) setLoadingMsgs(false);
+      }
+    },
+    [refreshUnreadCount]
+  );
+
+  useEffect(() => {
     if (!miniChatOpen || isOnMessagesPage || !selectedId) {
       if (!isOnMessagesPage) {
         setActiveConversationId(null);
@@ -131,36 +217,21 @@ export function MiniMessengerWidget() {
     }
     let cancelled = false;
     setActiveConversationId(selectedId);
-    const timer = window.setTimeout(() => setLoadingMsgs(true), 0);
-    void fetch(
-      `/api/comm/conversations/${encodeURIComponent(selectedId)}/messages?limit=30`,
-      { cache: "no-store" }
-    )
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { messages?: CommMessageDTO[] } | null) => {
-        if (!cancelled && data?.messages) {
-          setMessages(data.messages);
-        }
-        return fetch(
-          `/api/comm/conversations/${encodeURIComponent(selectedId)}/read`,
-          { method: "POST" }
-        )
-          .then(() => refreshUnreadCount())
-          .catch(() => {});
-      })
-      .catch(() => {})
-      .finally(() => {
-        window.clearTimeout(timer);
-        if (!cancelled) setLoadingMsgs(false);
-      });
+    const resetTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      setMessages([]);
+      setReplyTarget(null);
+      setActiveMsgActionId(null);
+      void fetchThreadMessages(selectedId, () => cancelled);
+    }, 0);
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      window.clearTimeout(resetTimer);
       if (!isOnMessagesPage) {
         setActiveConversationId(null);
       }
     };
-  }, [miniChatOpen, isOnMessagesPage, selectedId, refreshUnreadCount, setActiveConversationId]);
+  }, [miniChatOpen, isOnMessagesPage, selectedId, fetchThreadMessages, setActiveConversationId]);
 
   useEffect(() => {
     if (!miniChatOpen || isOnMessagesPage) return;
@@ -253,7 +324,10 @@ export function MiniMessengerWidget() {
 
   useEffect(() => {
     if (!miniChatOpen || !selectedId) return;
-    threadBottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const listEl = threadListRef.current;
+    if (listEl) {
+      listEl.scrollTo({ top: listEl.scrollHeight, behavior: "smooth" });
+    }
   }, [messages.length, miniChatOpen, selectedId]);
 
   useEffect(() => {
@@ -367,7 +441,14 @@ export function MiniMessengerWidget() {
   const handleSendText = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const content = draft.trim();
-    if (!selectedId || !content || sending) return;
+    if (!selectedId || !content || sendingRef.current) return;
+    const currentReply = replyTarget;
+    sendingRef.current = true;
+
+    // Synchronously clear & refocus inside user gesture so Android/iOS keyboard NEVER dismisses
+    setDraft("");
+    setReplyTarget(null);
+    setEmojiPickerOpen(false);
     textareaRef.current?.focus({ preventScroll: true });
     setSending(true);
     try {
@@ -376,13 +457,14 @@ export function MiniMessengerWidget() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content }),
+          body: JSON.stringify({
+            content,
+            ...(currentReply ? { replyToMessageId: currentReply.id } : {}),
+          }),
         }
       );
       if (res.ok) {
         const data = (await res.json()) as { message?: CommMessageDTO };
-        setDraft("");
-        setEmojiPickerOpen(false);
         emitTyping(selectedId, false);
         if (data.message) {
           setMessages((prev) =>
@@ -392,12 +474,155 @@ export function MiniMessengerWidget() {
           );
         }
         void loadConversations();
+      } else {
+        setDraft(content);
+        if (currentReply) setReplyTarget(currentReply);
       }
+    } catch {
+      setDraft(content);
+      if (currentReply) setReplyTarget(currentReply);
     } finally {
+      sendingRef.current = false;
       setSending(false);
       window.requestAnimationFrame(() => {
         textareaRef.current?.focus({ preventScroll: true });
       });
+    }
+  };
+
+  const stopVoiceRecording = useCallback(() => {
+    if (recordTimerRef.current) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== "inactive") {
+      rec.stop();
+    } else {
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+      }
+      setRecordingVoice(false);
+    }
+  }, []);
+
+  const startVoiceRecording = useCallback(async () => {
+    if (!selectedId || recordingVoice || uploadingVoice) return;
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      voiceChunksRef.current = [];
+      const mimeType =
+        ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find(
+          (m) => typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported(m)
+        ) || "";
+      const rec = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      mediaRecorderRef.current = rec;
+      setRecordSecs(0);
+      setRecordingVoice(true);
+      recordTimerRef.current = window.setInterval(() => {
+        setRecordSecs((s) => s + 1);
+      }, 1000);
+
+      rec.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) voiceChunksRef.current.push(ev.data);
+      };
+      rec.onstop = async () => {
+        const chunks = voiceChunksRef.current.splice(0);
+        mediaRecorderRef.current = null;
+        if (mediaStreamRef.current) {
+          mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+          mediaStreamRef.current = null;
+        }
+        if (recordTimerRef.current) {
+          window.clearInterval(recordTimerRef.current);
+          recordTimerRef.current = null;
+        }
+        setRecordingVoice(false);
+        if (chunks.length === 0) return;
+
+        setUploadingVoice(true);
+        try {
+          const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+          const fd = new FormData();
+          fd.append("file", blob, `voice-note-${Date.now()}.webm`);
+          const up = await fetch("/api/comm/upload", { method: "POST", body: fd });
+          if (!up.ok) return;
+          const upData = (await up.json()) as {
+            url?: string;
+            publicId?: string;
+            resourceType?: string;
+            originalFilename?: string;
+          };
+          if (!upData.url || !upData.publicId) return;
+          const res = await fetch(
+            `/api/comm/conversations/${encodeURIComponent(selectedId)}/messages`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                content: "",
+                attachments: [
+                  {
+                    url: upData.url,
+                    publicId: upData.publicId,
+                    resourceType: upData.resourceType || "video",
+                    originalFilename: upData.originalFilename || `voice-note-${Date.now()}.webm`,
+                  },
+                ],
+              }),
+            }
+          );
+          if (res.ok) {
+            const data = (await res.json()) as { message?: CommMessageDTO };
+            if (data.message) {
+              setMessages((prev) =>
+                prev.some((m) => m.id === data.message!.id)
+                  ? prev
+                  : [...prev, data.message!]
+              );
+            }
+            void loadConversations();
+          }
+        } finally {
+          setUploadingVoice(false);
+        }
+      };
+      rec.start(250);
+    } catch {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (window as any).ReactNativeWebView?.postMessage(
+          JSON.stringify({ type: "manageo_request_media_permissions" })
+        );
+      } catch {
+        // ignore
+      }
+      setRecordingVoice(false);
+    }
+  }, [loadConversations, recordingVoice, selectedId, uploadingVoice]);
+
+  const handleMiniDeleteMsg = async (msgId: string) => {
+    if (!selectedId) return;
+    setActiveMsgActionId(null);
+    const res = await fetch(
+      `/api/comm/conversations/${encodeURIComponent(selectedId)}/messages/${encodeURIComponent(msgId)}`,
+      {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "me" }),
+      }
+    );
+    if (res.ok) {
+      setMessages((prev) => prev.filter((m) => m.id !== msgId));
     }
   };
 
@@ -491,14 +716,14 @@ export function MiniMessengerWidget() {
       {!miniChatOpen && chatHeadPeer ? (
         <div
           data-manageo-floating-pill="true"
-          className={`fixed bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-6 ${anchorSideClass} ${mobileVisClass} z-40 items-center gap-2 max-w-[min(70vw,310px)] ${
+          className={`fixed bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-6 ${anchorSideClass} ${mobileVisClass} z-40 items-center gap-1.5 max-w-[calc(100vw-120px)] md:max-w-[310px] ${
             floatingChatPosition === "left" ? "flex-row-reverse" : "flex-row"
           }`}
         >
           <button
             type="button"
             onClick={() => openMiniChat(chatHeadPeer.conversationId)}
-            className="flex min-w-0 items-center gap-2 rounded-2xl border border-stitch-primary/40 bg-surface-container-high/95 px-3 py-1.5 text-left shadow-xl backdrop-blur-md transition hover:bg-surface-container-highest active:scale-95"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-stitch-primary/40 bg-surface-container-high/95 px-3 py-1.5 text-left shadow-xl backdrop-blur-md transition hover:bg-surface-container-highest active:scale-95"
           >
             <div translate="no" className="notranslate min-w-0 flex-1">
               <p className="truncate text-[11px] font-bold text-stitch-primary">
@@ -510,38 +735,36 @@ export function MiniMessengerWidget() {
             </div>
           </button>
 
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => openMiniChat(chatHeadPeer.conversationId)}
-              aria-label={`Open chat with ${chatHeadPeer.senderName}`}
-              className="relative flex h-11 w-11 items-center justify-center rounded-full border-2 border-stitch-primary bg-surface-container-high shadow-[0_10px_28px_rgba(0,0,0,0.34)] transition-transform hover:scale-105 active:scale-95"
-            >
-              <CommAvatar
-                name={chatHeadPeer.senderName}
-                userId={chatHeadPeer.senderId}
-                avatarUrl={chatHeadPeer.senderAvatarUrl}
-                online={presenceOverrides[chatHeadPeer.senderId] ?? true}
-                size="sm"
-              />
-              {unreadMessagesCount > 0 && (
-                <span className="absolute -bottom-1 -right-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-stitch-surface bg-stitch-primary px-1 text-[10px] font-bold text-on-primary">
-                  {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={(ev) => {
-                ev.stopPropagation();
-                dismissChatHead();
-              }}
-              aria-label="Dismiss chat head"
-              className="absolute -left-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container-highest text-on-surface shadow-sm hover:bg-error hover:text-on-error"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => openMiniChat(chatHeadPeer.conversationId)}
+            aria-label={`Open chat with ${chatHeadPeer.senderName}`}
+            className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-stitch-primary bg-surface-container-high shadow-[0_10px_28px_rgba(0,0,0,0.34)] transition-transform hover:scale-105 active:scale-95"
+          >
+            <CommAvatar
+              name={chatHeadPeer.senderName}
+              userId={chatHeadPeer.senderId}
+              avatarUrl={chatHeadPeer.senderAvatarUrl}
+              online={presenceOverrides[chatHeadPeer.senderId] ?? true}
+              size="sm"
+            />
+            {unreadMessagesCount > 0 && (
+              <span className="absolute -bottom-1 -right-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-stitch-surface bg-stitch-primary px-1 text-[10px] font-bold text-on-primary">
+                {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={(ev) => {
+              ev.stopPropagation();
+              dismissChatHead();
+            }}
+            aria-label="Dismiss chat head"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container-highest text-on-surface shadow-sm hover:bg-error hover:text-on-error"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       ) : (
         <button
@@ -583,11 +806,11 @@ export function MiniMessengerWidget() {
       {miniChatOpen && (
         <aside
           aria-label="Quick Messenger Window"
-          className={`fixed inset-x-2 top-[calc(0.5rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] bottom-auto h-[calc(var(--manageo-vvh,100dvh)-1rem-var(--safe-area-top,env(safe-area-inset-top,0px)))] md:inset-auto md:top-auto md:bottom-20 ${windowSideClass} z-[60] flex md:h-[min(560px,calc(100dvh-6.5rem))] md:min-h-[220px] w-auto md:w-[min(360px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-low text-on-surface shadow-2xl animate-manageo-page-enter`}
+          className={`fixed inset-x-2 top-[calc(0.5rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] bottom-auto h-[calc(var(--manageo-vvh,100dvh)-1rem-var(--safe-area-top,env(safe-area-inset-top,0px))-var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:inset-auto md:top-auto md:bottom-20 ${windowSideClass} z-[60] flex md:h-[min(560px,calc(100dvh-6.5rem))] md:min-h-[220px] w-auto md:w-[min(360px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-low text-on-surface shadow-2xl animate-manageo-page-enter`}
         >
           {/* Window Header */}
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-outline-variant/40 bg-surface-container px-3 py-2.5">
-            {selectedId && selectedConversation ? (
+            {selectedId ? (
               <>
                 <div className="flex min-w-0 items-center gap-2">
                   <button
@@ -599,10 +822,26 @@ export function MiniMessengerWidget() {
                     <ArrowLeft className="h-4 w-4" />
                   </button>
                   <CommAvatar
-                    name={selectedConversation.name}
-                    userId={peer?.userId || selectedConversation.id}
-                    avatarUrl={peer?.avatarUrl}
-                    isGroup={selectedConversation.type === "group"}
+                    name={
+                      selectedConversation?.name ||
+                      (chatHeadPeer?.conversationId === selectedId
+                        ? chatHeadPeer.senderName
+                        : "Chat")
+                    }
+                    userId={
+                      peer?.userId ||
+                      selectedConversation?.id ||
+                      (chatHeadPeer?.conversationId === selectedId
+                        ? chatHeadPeer.senderId
+                        : selectedId)
+                    }
+                    avatarUrl={
+                      peer?.avatarUrl ||
+                      (chatHeadPeer?.conversationId === selectedId
+                        ? chatHeadPeer.senderAvatarUrl
+                        : undefined)
+                    }
+                    isGroup={selectedConversation?.type === "group"}
                     online={peerOnline}
                     size="sm"
                   />
@@ -611,24 +850,30 @@ export function MiniMessengerWidget() {
                       translate="no"
                       className="notranslate truncate text-xs font-bold text-on-surface"
                     >
-                      {selectedConversation.name}
+                      {selectedConversation?.name ||
+                        (chatHeadPeer?.conversationId === selectedId
+                          ? chatHeadPeer.senderName
+                          : "Conversation")}
                     </p>
                     <p className="truncate text-[10px] text-on-surface-variant">
                       {activeTypingList.length > 0
                         ? "typing…"
-                        : selectedConversation.type === "group"
+                        : selectedConversation?.type === "group"
                           ? `${selectedConversation.participants.length} members`
-                          : peerOnline
-                            ? "Online"
-                            : "Offline"}
+                          : selectedConversation
+                            ? peerOnline
+                              ? "Online"
+                              : "Offline"
+                            : "Loading thread…"}
                     </p>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
-                    disabled={Boolean(activeCall) || isJoiningCall}
+                    disabled={Boolean(activeCall) || isJoiningCall || !selectedConversation}
                     onClick={() =>
+                      selectedConversation &&
                       void startConversationCall(selectedConversation.id, "audio", {
                         callCategory: selectedConversation.isWorkspaceChannel
                           ? "professional"
@@ -644,8 +889,9 @@ export function MiniMessengerWidget() {
                   </button>
                   <button
                     type="button"
-                    disabled={Boolean(activeCall) || isJoiningCall}
+                    disabled={Boolean(activeCall) || isJoiningCall || !selectedConversation}
                     onClick={() =>
+                      selectedConversation &&
                       void startConversationCall(selectedConversation.id, "video", {
                         callCategory: selectedConversation.isWorkspaceChannel
                           ? "professional"
@@ -663,7 +909,7 @@ export function MiniMessengerWidget() {
                     <button
                       type="button"
                       onClick={() => {
-                        void openFloatingChatPopout(selectedConversation.id);
+                        void openFloatingChatPopout(selectedConversation?.id || selectedId);
                       }}
                       className="hidden sm:flex h-8 w-8 items-center justify-center rounded-xl text-on-surface-variant hover:bg-surface-container-highest hover:text-stitch-primary"
                       title="Pop out Always-on-Top Floating Window"
@@ -673,7 +919,7 @@ export function MiniMessengerWidget() {
                     </button>
                   )}
                   <Link
-                    href={`/dashboard/messages?chat=${encodeURIComponent(selectedConversation.id)}`}
+                    href={`/dashboard/messages?chat=${encodeURIComponent(selectedId)}`}
                     onClick={() => closeMiniChat()}
                     className="flex h-8 w-8 items-center justify-center rounded-xl text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
                     title="Open full Messenger"
@@ -766,7 +1012,7 @@ export function MiniMessengerWidget() {
           </div>
 
           {/* Body: Inbox or Compact Thread */}
-          {!selectedId || !selectedConversation ? (
+          {!selectedId ? (
             <div className="flex flex-1 flex-col overflow-hidden">
               <div className="border-b border-outline-variant/30 p-2.5">
                 <div className="relative">
@@ -898,12 +1144,25 @@ export function MiniMessengerWidget() {
                   </div>
                 )}
                 <div
+                  ref={threadListRef}
                   translate="no"
                   className="notranslate relative z-10 h-full space-y-2 overflow-y-auto px-3 py-2.5"
                 >
                 {loadingMsgs && messages.length === 0 ? (
                   <div className="flex h-full items-center justify-center">
                     <Loader2 className="h-5 w-5 animate-spin text-stitch-primary" />
+                  </div>
+                ) : msgLoadError && messages.length === 0 ? (
+                  <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-xs text-on-surface-variant">
+                    <p>Could not load messages.</p>
+                    <button
+                      type="button"
+                      onClick={() => selectedId && void fetchThreadMessages(selectedId)}
+                      className="inline-flex items-center gap-1 rounded-xl bg-stitch-primary px-3 py-1.5 text-xs font-bold text-on-primary"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Retry
+                    </button>
                   </div>
                 ) : messages.length === 0 ? (
                   <div className="flex h-full items-center justify-center text-center text-xs text-on-surface-variant">
@@ -916,17 +1175,23 @@ export function MiniMessengerWidget() {
                       (r) => r.userId !== currentUser.id
                     );
                     const isLatestSeen = isMine && lastSeenOutgoingMsgId === msg.id;
+                    const actionsOpen = activeMsgActionId === msg.id;
                     return (
                       <div
                         key={msg.id}
-                        className={`flex flex-col ${isMine ? "items-end" : "items-start"}`}
+                        className={`group flex flex-col ${isMine ? "items-end" : "items-start"}`}
                       >
-                        {!isMine && selectedConversation.type === "group" && (
+                        {!isMine && selectedConversation?.type === "group" && (
                           <span className="mb-0.5 px-1 text-[10px] font-semibold text-on-surface-variant">
                             {msg.senderName}
                           </span>
                         )}
                         <div
+                          onClick={() => {
+                            if (!msg.isDeleted) {
+                              setActiveMsgActionId((cur) => (cur === msg.id ? null : msg.id));
+                            }
+                          }}
                           style={
                             isMine && miniTheme.accentColor
                               ? {
@@ -935,7 +1200,7 @@ export function MiniMessengerWidget() {
                                 }
                               : undefined
                           }
-                          className={`max-w-[82%] rounded-2xl px-3 py-1.5 text-[14px] sm:text-xs shadow-xs ${
+                          className={`max-w-[85%] cursor-pointer rounded-2xl px-3 py-1.5 text-[14px] sm:text-xs shadow-xs ${
                             isMine
                               ? miniTheme.accentColor
                                 ? "rounded-br-sm"
@@ -947,13 +1212,90 @@ export function MiniMessengerWidget() {
                             <span className="italic opacity-75">Deleted</span>
                           ) : (
                             <>
-                              {msg.attachments?.length > 0 && (
-                                <p className="mb-0.5 text-[10px] font-semibold opacity-85">
-                                  {msg.viewOnce
-                                    ? "1-Time View Media (open in Full Messenger)"
-                                    : `[Attachment: ${msg.attachments[0]?.originalFilename || "Media"}]`}
-                                </p>
+                              {msg.replyTo && (
+                                <div className="mb-1 rounded-lg border-l-2 border-current/60 bg-black/10 px-2 py-1 text-[10px] opacity-90">
+                                  <p className="font-bold truncate">{msg.replyTo.senderName}</p>
+                                  <p className="truncate">{msg.replyTo.preview}</p>
+                                </div>
                               )}
+                              {msg.attachments?.map((att, idx) => {
+                                const assetUrl = buildAssetProxyUrl(att.publicId, att.url, {
+                                  resourceType: att.resourceType,
+                                });
+                                const nameLower = (att.originalFilename || "").toLowerCase();
+                                const isVoice =
+                                  nameLower.includes("voice-note") ||
+                                  nameLower.endsWith(".webm") ||
+                                  nameLower.endsWith(".ogg") ||
+                                  att.resourceType === "audio";
+                                const isImg =
+                                  att.resourceType === "image" ||
+                                  /\.(png|jpe?g|gif|webp)$/i.test(nameLower);
+                                if (msg.viewOnce) {
+                                  return (
+                                    <Link
+                                      key={`${msg.id}-att-${idx}`}
+                                      href={`/dashboard/messages?chat=${encodeURIComponent(selectedId)}`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        closeMiniChat();
+                                      }}
+                                      className="mb-1 block text-[11px] font-semibold underline"
+                                    >
+                                      1-Time View Media (open in Messenger)
+                                    </Link>
+                                  );
+                                }
+                                if (isVoice) {
+                                  return (
+                                    <div
+                                      key={`${msg.id}-att-${idx}`}
+                                      className="my-1"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <VoiceNotePlayer
+                                        src={assetUrl}
+                                        filename={att.originalFilename}
+                                        isMine={isMine}
+                                      />
+                                    </div>
+                                  );
+                                }
+                                if (isImg) {
+                                  return (
+                                    <a
+                                      key={`${msg.id}-att-${idx}`}
+                                      href={assetUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="mb-1 block overflow-hidden rounded-xl"
+                                    >
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img
+                                        src={assetUrl}
+                                        alt={att.originalFilename || "Attachment"}
+                                        className="max-h-40 w-full rounded-xl object-cover"
+                                      />
+                                    </a>
+                                  );
+                                }
+                                return (
+                                  <a
+                                    key={`${msg.id}-att-${idx}`}
+                                    href={assetUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="mb-1 inline-flex items-center gap-1 rounded-lg bg-black/15 px-2 py-1 text-[11px] font-medium underline"
+                                  >
+                                    <FileText className="h-3 w-3 shrink-0" />
+                                    <span className="truncate max-w-[160px]">
+                                      {att.originalFilename || "Attachment"}
+                                    </span>
+                                  </a>
+                                );
+                              })}
                               {msg.content && (
                                 <p className="whitespace-pre-wrap break-words leading-relaxed">
                                   {msg.content}
@@ -978,6 +1320,43 @@ export function MiniMessengerWidget() {
                             )}
                           </div>
                         </div>
+                        {!msg.isDeleted && actionsOpen && (
+                          <div className="mt-1 flex items-center gap-1 rounded-xl border border-outline-variant/50 bg-surface-container-high px-1.5 py-1 shadow-md">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReplyTarget(msg);
+                                setActiveMsgActionId(null);
+                                textareaRef.current?.focus({ preventScroll: true });
+                              }}
+                              className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-on-surface hover:bg-surface-container-highest"
+                            >
+                              <Reply className="h-3 w-3 text-stitch-primary" />
+                              Reply
+                            </button>
+                            {msg.content && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void navigator.clipboard?.writeText(msg.content).catch(() => {});
+                                  setActiveMsgActionId(null);
+                                }}
+                                className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-on-surface hover:bg-surface-container-highest"
+                              >
+                                <Copy className="h-3 w-3" />
+                                Copy
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void handleMiniDeleteMsg(msg.id)}
+                              className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-error hover:bg-error/10"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Delete
+                            </button>
+                          </div>
+                        )}
                         {isLatestSeen && peer && (
                           <div className="mt-0.5 pr-0.5" title={`Seen by ${peer.name}`}>
                             <CommAvatar
@@ -996,6 +1375,27 @@ export function MiniMessengerWidget() {
                 </div>
               </div>
 
+              {replyTarget && (
+                <div className="flex items-center justify-between gap-2 border-t border-outline-variant/40 bg-surface-container px-3 py-1.5 text-xs">
+                  <div className="min-w-0 flex-1 border-l-2 border-stitch-primary pl-2">
+                    <p className="truncate text-[10px] font-bold text-stitch-primary">
+                      Replying to {replyTarget.senderName}
+                    </p>
+                    <p className="truncate text-[11px] text-on-surface-variant">
+                      {replyTarget.content || "Attachment"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReplyTarget(null)}
+                    aria-label="Cancel reply"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-highest"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
               {/* Compact Polished Pill Composer */}
               <form
                 onSubmit={(e) => void handleSendText(e)}
@@ -1004,7 +1404,7 @@ export function MiniMessengerWidget() {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*,video/*,.pdf"
+                  accept="image/*,video/*,.pdf,audio/*"
                   className="hidden"
                   onChange={(ev) => {
                     const file = ev.target.files?.[0];
@@ -1012,90 +1412,133 @@ export function MiniMessengerWidget() {
                     if (file) void handleUploadImageFile(file);
                   }}
                 />
-                <div className="relative flex min-h-[40px] min-w-0 flex-1 items-center gap-1 rounded-[22px] border border-outline-variant/60 bg-surface-container-high px-2 py-1 focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20">
-                  {emojiPickerOpen && (
-                    <EmojiPickerPopover
-                      position="top"
-                      align="left"
-                      anchorRef={emojiBtnRef}
-                      onSelect={handleInsertEmoji}
-                      onClose={() => setEmojiPickerOpen(false)}
-                    />
-                  )}
-                  <button
-                    ref={emojiBtnRef}
-                    type="button"
-                    onClick={() => setEmojiPickerOpen((v) => !v)}
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
-                      emojiPickerOpen
-                        ? "bg-primary-container/70 text-stitch-primary"
-                        : "text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
-                    }`}
-                    title="Insert emoji"
-                    aria-label="Choose emoji"
-                  >
-                    <Smile className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={uploadingImage}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface disabled:opacity-40"
-                    title="Attach file"
-                    aria-label="Attach file"
-                  >
-                    {uploadingImage ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Paperclip className="h-4 w-4" />
-                    )}
-                  </button>
-                  <textarea
-                    ref={textareaRef}
-                    translate="no"
-                    enterKeyHint="send"
-                    rows={1}
-                    value={draft}
-                    onChange={(e) => {
-                      setDraft(e.target.value);
-                      if (selectedId && e.target.value.trim()) {
-                        emitTyping(selectedId, true);
-                      }
-                    }}
-                    onPaste={(e) => {
-                      const items = Array.from(e.clipboardData?.items || []);
-                      const img = items.find((i) => i.type.startsWith("image/"));
-                      const file = img?.getAsFile();
-                      if (file) {
-                        e.preventDefault();
-                        void handleUploadImageFile(file);
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        void handleSendText();
-                      }
-                    }}
-                    placeholder="Write a message..."
-                    className="notranslate min-h-[32px] max-h-[104px] flex-1 resize-none bg-transparent px-1 py-1 text-[16px] sm:text-xs leading-5 text-on-surface placeholder:text-on-surface-variant focus:outline-none"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  tabIndex={-1}
-                  onMouseDown={(e) => e.preventDefault()}
-                  disabled={!draft.trim() || sending || uploadingImage}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stitch-primary text-on-primary transition hover:opacity-90 disabled:opacity-40"
-                  aria-label="Send message"
-                >
-                  {sending ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Send className="h-3.5 w-3.5" />
-                  )}
-                </button>
+                {recordingVoice ? (
+                  <div className="flex min-h-[40px] flex-1 items-center justify-between gap-2 rounded-[22px] border border-error/50 bg-error/10 px-3 py-1">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-error">
+                      <span className="h-2 w-2 rounded-full bg-error animate-pulse" />
+                      Recording voice… {recordSecs}s
+                    </div>
+                    <button
+                      type="button"
+                      onClick={stopVoiceRecording}
+                      className="inline-flex h-8 items-center gap-1 rounded-full bg-stitch-primary px-3 text-xs font-bold text-on-primary"
+                    >
+                      <Square className="h-3 w-3 fill-current" />
+                      Send
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="relative flex min-h-[40px] min-w-0 flex-1 items-center gap-1 rounded-[22px] border border-outline-variant/60 bg-surface-container-high px-2 py-1 focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20">
+                      {emojiPickerOpen && (
+                        <EmojiPickerPopover
+                          position="top"
+                          align="left"
+                          anchorRef={emojiBtnRef}
+                          onSelect={handleInsertEmoji}
+                          onClose={() => setEmojiPickerOpen(false)}
+                        />
+                      )}
+                      <button
+                        ref={emojiBtnRef}
+                        type="button"
+                        onPointerDown={(e) => e.preventDefault()}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => setEmojiPickerOpen((v) => !v)}
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
+                          emojiPickerOpen
+                            ? "bg-primary-container/70 text-stitch-primary"
+                            : "text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
+                        }`}
+                        title="Insert emoji"
+                        aria-label="Choose emoji"
+                      >
+                        <Smile className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={uploadingImage || uploadingVoice}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface disabled:opacity-40"
+                        title="Attach file"
+                        aria-label="Attach file"
+                      >
+                        {uploadingImage ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Paperclip className="h-4 w-4" />
+                        )}
+                      </button>
+                      <textarea
+                        ref={textareaRef}
+                        translate="no"
+                        enterKeyHint="send"
+                        rows={1}
+                        value={draft}
+                        onChange={(e) => {
+                          setDraft(e.target.value);
+                          if (selectedId && e.target.value.trim()) {
+                            emitTyping(selectedId, true);
+                          }
+                        }}
+                        onPaste={(e) => {
+                          const items = Array.from(e.clipboardData?.items || []);
+                          const img = items.find((i) => i.type.startsWith("image/"));
+                          const file = img?.getAsFile();
+                          if (file) {
+                            e.preventDefault();
+                            void handleUploadImageFile(file);
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing) return;
+                          if (e.key === "Enter" && !e.shiftKey) {
+                            e.preventDefault();
+                            void handleSendText();
+                          }
+                        }}
+                        placeholder="Write a message..."
+                        className="notranslate min-h-[32px] max-h-[104px] min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-[16px] sm:text-xs leading-5 text-on-surface placeholder:text-on-surface-variant focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={uploadingVoice}
+                      onPointerDown={(e) => e.preventDefault()}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => void startVoiceRecording()}
+                      className={`h-10 w-10 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container-high text-on-surface transition hover:bg-surface-container-highest disabled:opacity-40 ${
+                        !draft.trim() ? "flex" : "hidden"
+                      }`}
+                      title="Record Voice Note"
+                      aria-label="Record Voice Note"
+                    >
+                      {uploadingVoice ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Mic className="h-4 w-4 text-stitch-primary" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onPointerDown={(e) => e.preventDefault()}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => void handleSendText()}
+                      disabled={uploadingImage || uploadingVoice}
+                      className={`h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stitch-primary text-on-primary transition hover:opacity-90 disabled:opacity-40 ${
+                        draft.trim() ? "flex" : "hidden"
+                      }`}
+                      aria-label="Send message"
+                    >
+                      {sending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Send className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </>
+                )}
               </form>
             </>
           )}

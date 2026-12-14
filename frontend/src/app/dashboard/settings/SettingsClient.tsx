@@ -57,16 +57,58 @@ export default function SettingsClient({
   const [activeTab, setActiveTab] = useState(initialTab);
   const { t } = useLanguage();
 
+  const mobileTabs = [
+    { id: "personalization", label: t("modules"), icon: Layout },
+    { id: "appearance", label: t("appearance", "Appearance & Theme"), icon: Palette },
+    { id: "ai-mcp", label: "AI & MCP", icon: Sparkles },
+    { id: "navigation", label: t("navigation"), icon: Layers },
+    { id: "sections", label: t("custom_sections"), icon: Database },
+    { id: "profile", label: t("profile_security"), icon: User },
+    { id: "security", label: "Security & Locks", icon: Lock },
+    ...(activeWorkspace && activeWorkspace.type === "team"
+      ? [{ id: "workspace", label: "Workspace", icon: Database }]
+      : []),
+    { id: "tasks", label: "Tasks", icon: Shield },
+    { id: "language", label: t("language"), icon: Mail },
+    { id: "notifications", label: "Notifications", icon: Bell },
+    { id: "messages", label: "Messages & Chat", icon: MessageCircle },
+    { id: "vault", label: "Vault", icon: Shield },
+    { id: "support", label: "Support", icon: Mail },
+  ];
+
   return (
     <div className="w-full min-h-full max-w-5xl mx-auto space-y-6 pb-10 flex flex-col lg:flex-row gap-6 lg:gap-8">
       {/* Settings Sidebar */}
-      <div className="w-full lg:w-64 xl:w-72 shrink-0 space-y-1">
-        <div className="mb-6 px-3">
+      <div className="w-full lg:w-64 xl:w-72 shrink-0 space-y-2">
+        <div className="mb-3 lg:mb-6 px-1 sm:px-3">
           <span className="text-xs font-semibold tracking-wider uppercase text-stitch-primary">{t("settings")}</span>
           <h2 className="text-2xl font-bold tracking-tight text-on-surface mt-1">{t("control_center")}</h2>
         </div>
 
-        <div className="space-y-0.5">
+        {/* Mobile/Tablet Horizontal Pill Strip */}
+        <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto pb-2 no-scrollbar -mx-1 px-1">
+          {mobileTabs.map((tab) => {
+            const TabIcon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                  isActive
+                    ? "bg-stitch-primary text-on-primary shadow-sm"
+                    : "bg-surface-container-low/80 border border-surface-container-high text-on-surface-variant hover:text-on-surface"
+                }`}
+              >
+                <TabIcon className="w-3.5 h-3.5 shrink-0" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="hidden lg:block space-y-0.5">
           <div className="px-3 py-2 text-[10px] font-bold text-on-surface-variant uppercase tracking-widest mt-4">{t("personalization")}</div>
           <button onClick={() => setActiveTab("personalization")} className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-colors text-left ${activeTab === 'personalization' ? 'bg-stitch-primary/15 text-stitch-primary font-semibold' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'}`}>
             <Layout className="w-4 h-4 shrink-0" /> <span className="truncate">{t("modules")}</span>
@@ -124,7 +166,7 @@ export default function SettingsClient({
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 min-w-0 bg-surface-container-low/40 rounded-3xl border border-surface-container-high p-6 shadow-xl backdrop-blur-xl">
+      <div className="flex-1 min-w-0 bg-surface-container-low/40 rounded-3xl border border-surface-container-high p-4 sm:p-6 shadow-xl backdrop-blur-xl">
         {activeTab === "personalization" && (
           <ModulesSettings
             initialModules={initialModules}

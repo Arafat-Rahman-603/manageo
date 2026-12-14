@@ -11,7 +11,7 @@ import { deleteNote, updateNote } from "@/actions/note.actions";
 import { AttachmentUpload } from "@/components/ui/AttachmentUpload";
 import { RichNoteEditor } from "@/components/notes/RichNoteEditor";
 import { MarkdownRenderer } from "@/components/notes/MarkdownRenderer";
-import { formatDate } from "@/lib/dateUtils";
+import { formatDate, formatLocalDateInput, parseLocalDateInput } from "@/lib/dateUtils";
 import { FilePreviewModal, PreviewableFile } from "@/components/ui/FilePreviewModal";
 import { buildAssetProxyUrl, isImageAsset, normalizeAssetResourceType } from "@/lib/media-utils";
 import MemberAvatar from "@/components/workspace/MemberAvatar";
@@ -93,7 +93,7 @@ export default function NoteClient({
 
   const [isEditing, setIsEditing] = useState(false);
   const [title, setTitle] = useState(note.title);
-  const [date, setDate] = useState(note.date ? new Date(note.date).toISOString().split('T')[0] : "");
+  const [date, setDate] = useState(formatLocalDateInput(note.date));
   const [content, setContent] = useState(note.content || "");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [customFields, setCustomFields] = useState<any[]>(note.customFields || []);
@@ -146,7 +146,7 @@ export default function NoteClient({
       return;
     }
     setTitle(note.title);
-    setDate(note.date ? new Date(note.date).toISOString().split('T')[0] : "");
+    setDate(formatLocalDateInput(note.date));
     setContent(note.content || "");
     setCustomFields(note.customFields || []);
     setAttachments(note.attachments || []);
@@ -182,7 +182,7 @@ export default function NoteClient({
 
     const payload = {
       title: title.trim(),
-      date: date ? new Date(date).toISOString() : undefined,
+      date: date ? (parseLocalDateInput(date)?.toISOString() ?? undefined) : undefined,
       content: content.trim(),
       visibility,
       visibleToMembers: visibility === "restricted" ? visibleToMembers : [],
@@ -666,9 +666,13 @@ export default function NoteClient({
                     </span>
                     <div className="text-sm text-on-surface break-words">
                       {field.type === "url" && field.value ? (
-                        <a href={field.value} target="_blank" rel="noopener noreferrer" className="text-stitch-primary hover:underline">
-                          {field.value}
-                        </a>
+                        /^https?:\/\//i.test(String(field.value).trim()) ? (
+                          <a href={String(field.value).trim()} target="_blank" rel="noopener noreferrer" className="text-stitch-primary hover:underline">
+                            {field.value}
+                          </a>
+                        ) : (
+                          <span>{field.value}</span>
+                        )
                       ) : field.value ? (
                         <span className="whitespace-pre-wrap">{field.value}</span>
                       ) : (

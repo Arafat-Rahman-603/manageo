@@ -11,7 +11,7 @@ import { PlusCircle, Trash2, Edit2, X, Plus, Save, Loader2, Search, Settings } f
 import DashboardBlockEngine from "@/components/dashboard/DashboardBlockEngine";
 import { FilterSystem, FilterDefinition } from "@/components/ui/FilterSystem";
 import { AttachmentUpload } from "@/components/ui/AttachmentUpload";
-import { formatDate } from "@/lib/dateUtils";
+import { formatDate, formatLocalDateInput, parseLocalDateInput } from "@/lib/dateUtils";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type CustomAny = any;
@@ -127,7 +127,7 @@ export default function CustomSectionClient({ section, fields, initialRecords, i
   const handleEdit = (record: { _id?: string; title?: string; date?: string; data?: Record<string, unknown>; reminder?: { remindAt?: string } }) => {
     setFormData(record.data || {});
     setRecordTitle(record.title || "");
-    setRecordDate(record.date ? new Date(record.date).toISOString().split('T')[0] : "");
+    setRecordDate(formatLocalDateInput(record.date));
     let initDate = "";
     let initTime = "";
     if (record.reminder && record.reminder.remindAt) {
@@ -166,16 +166,10 @@ export default function CustomSectionClient({ section, fields, initialRecords, i
           if (!dateVal) return false;
           
           const d = new Date(dateVal);
-          if (filters[startKey]) {
-            const start = new Date(filters[startKey]);
-            start.setHours(0,0,0,0);
-            if (d < start) return false;
-          }
-          if (filters[endKey]) {
-            const end = new Date(filters[endKey]);
-            end.setHours(23,59,59,999);
-            if (d > end) return false;
-          }
+          const start = parseLocalDateInput(filters[startKey]);
+          if (start && d < start) return false;
+          const end = parseLocalDateInput(filters[endKey], true);
+          if (end && d > end) return false;
         }
       }
     }
@@ -213,7 +207,8 @@ export default function CustomSectionClient({ section, fields, initialRecords, i
     }
 
     if (editingRecordId) {
-      const res = await updateCustomRecord(editingRecordId, recordTitle.trim(), recordDate ? new Date(recordDate) : undefined, formData, finalReminderTime);
+      const parsedRecordDate = recordDate ? parseLocalDateInput(recordDate) ?? undefined : undefined;
+      const res = await updateCustomRecord(editingRecordId, recordTitle.trim(), parsedRecordDate, formData, finalReminderTime);
       if (res.success) {
         setRecords(prev => prev.map(r => r._id === editingRecordId ? res.record : r));
         setFormData({});
@@ -228,7 +223,8 @@ export default function CustomSectionClient({ section, fields, initialRecords, i
         setError(res.error || "Failed to update record");
       }
     } else {
-      const res = await createCustomRecord(section._id, recordTitle.trim(), recordDate ? new Date(recordDate) : undefined, formData, finalReminderTime);
+      const parsedRecordDate = recordDate ? parseLocalDateInput(recordDate) ?? undefined : undefined;
+      const res = await createCustomRecord(section._id, recordTitle.trim(), parsedRecordDate, formData, finalReminderTime);
       if (res.success) {
         setRecords(prev => [res.record, ...prev]);
         setFormData({});

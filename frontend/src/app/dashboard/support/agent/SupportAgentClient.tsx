@@ -307,7 +307,7 @@ export default function SupportAgentClient({
       {/* Toast Notification */}
       {feedback && (
         <div
-          className={`fixed bottom-6 right-6 z-50 px-5 py-3.5 rounded-xl shadow-2xl flex items-center gap-3 border text-sm font-semibold transition-all ${
+          className={`fixed top-[calc(4.5rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] right-4 sm:right-6 z-[60] max-w-[calc(100vw-2rem)] px-5 py-3.5 rounded-xl shadow-2xl flex items-center gap-3 border text-sm font-semibold transition-all ${
             feedback.type === "success"
               ? "bg-emerald-50 dark:bg-emerald-950/90 border-emerald-500/50 text-emerald-900 dark:text-emerald-200"
               : "bg-red-50 dark:bg-red-950/90 border-red-500/50 text-red-900 dark:text-red-200"

@@ -1358,10 +1358,10 @@ async fn call_action(
                         "_id": nid,
                         "userId": host_oid,
                         "type": "MISSED_CALL",
-                        "priority": "normal",
                         "title": &title,
                         "message": &body,
                         "link": "/dashboard/messages",
+                        "metadata": { "priority": "normal" },
                         "read": false,
                         "createdAt": now_dt,
                         "updatedAt": now_dt,
@@ -1377,6 +1377,28 @@ async fn call_action(
                         "link": "/dashboard/messages",
                     }),
                 );
+                let push_state = state.clone();
+                let push_uid = host_id.clone();
+                let push_title = title.clone();
+                let push_body = body.clone();
+                let push_cid = resolved_call_id.clone();
+                let push_nid = nid.to_hex();
+                tokio::spawn(async move {
+                    let _ = send_push_to_users(
+                        &push_state.http,
+                        &push_state.config,
+                        &push_state.db,
+                        &[push_uid],
+                        &push_title,
+                        &push_body,
+                        Some("/dashboard/messages"),
+                        Some("MISSED_CALL"),
+                        Some(&push_cid),
+                        Some(&push_nid),
+                        None,
+                    )
+                    .await;
+                });
             }
             return Ok((StatusCode::OK, Json(json!({ "declined": true, "ended": true }))));
         }
@@ -1681,10 +1703,27 @@ async fn call_action(
             .await;
         }
         if final_status == "missed" {
-            let call_title = call_session.get_str("title").unwrap_or("Manageo User");
+            let caller_name = if let Some(host_oid) = parse_oid(&host_id) {
+                state
+                    .db
+                    .col("users")
+                    .find_one(doc! { "_id": host_oid })
+                    .projection(doc! { "name": 1 })
+                    .await
+                    .ok()
+                    .flatten()
+                    .and_then(|u| u.get_str("name").ok().map(|s| s.to_string()))
+            } else {
+                None
+            }
+            .unwrap_or_else(|| call_session.get_str("title").unwrap_or("Manageo User").to_string());
             let call_mode = call_session.get_str("mode").unwrap_or("audio");
             let title = format!("Missed {call_mode} call");
-            let body = format!("You missed a {call_mode} call from {call_title}");
+            let body = format!("You missed a {call_mode} call from {caller_name}");
+            let conv_link = get_id_string(&call_session, "conversationId")
+                .map(|cid| format!("/dashboard/messages?chat={}", urlencoding::encode(&cid)))
+                .unwrap_or_else(|| "/dashboard/messages".to_string());
+            let mut missed_uids: Vec<String> = Vec::new();
             if let Ok(arr) = call_session.get_array("invitedUserIds") {
                 for b in arr {
                     if let Bson::ObjectId(uoid) = b {
@@ -1700,10 +1739,10 @@ async fn call_action(
                                 "_id": nid,
                                 "userId": *uoid,
                                 "type": "MISSED_CALL",
-                                "priority": "high",
                                 "title": &title,
                                 "message": &body,
-                                "link": "/dashboard/messages",
+                                "link": &conv_link,
+                                "metadata": { "priority": "high" },
                                 "read": false,
                                 "createdAt": now_dt,
                                 "updatedAt": now_dt,
@@ -1716,11 +1755,35 @@ async fn call_action(
                                 "notificationId": nid.to_hex(),
                                 "title": &title,
                                 "message": &body,
-                                "link": "/dashboard/messages",
+                                "link": &conv_link,
                             }),
                         );
+                        missed_uids.push(uid);
                     }
                 }
+            }
+            if !missed_uids.is_empty() {
+                let push_state = state.clone();
+                let push_title = title.clone();
+                let push_body = body.clone();
+                let push_link = conv_link.clone();
+                let push_cid = resolved_call_id.clone();
+                tokio::spawn(async move {
+                    let _ = send_push_to_users(
+                        &push_state.http,
+                        &push_state.config,
+                        &push_state.db,
+                        &missed_uids,
+                        &push_title,
+                        &push_body,
+                        Some(&push_link),
+                        Some("MISSED_CALL"),
+                        Some(&push_cid),
+                        Some(&format!("missed-call-{push_cid}")),
+                        None,
+                    )
+                    .await;
+                });
             }
         }
 

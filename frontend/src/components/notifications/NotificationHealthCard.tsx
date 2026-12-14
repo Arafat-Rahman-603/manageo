@@ -130,12 +130,28 @@ export function NotificationHealthCard({ compact = false }: NotificationHealthCa
         channel: "reminders",
       });
       if (isNativeManageoApp()) {
-        if (localSent) {
-          setTestResult({ success: true, message: "Test notification sent to your phone" });
-        } else {
-          setTestResult({ success: false, message: "Enable notification permission in Phone Settings first" });
+        try {
+          const serverRes = await fetch("/api/notifications/test", { method: "POST" });
+          const serverData = await serverRes.json().catch(() => ({}));
+          if (serverRes.ok) {
+            setTestResult({ success: true, message: "Device & server push test sent to your phone" });
+            return;
+          }
+          if (localSent) {
+            setTestResult({
+              success: true,
+              message: `Local device alert shown (server push: ${serverData.error || "pending token sync"})`,
+            });
+            return;
+          }
+          throw new Error(serverData.details || serverData.error || "Failed to send notification");
+        } catch (err) {
+          if (localSent) {
+            setTestResult({ success: true, message: "Local device alert shown on your phone" });
+            return;
+          }
+          throw err;
         }
-        return;
       }
 
       const res = await fetch("/api/notifications/test", { method: "POST" });

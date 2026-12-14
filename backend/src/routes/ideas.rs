@@ -15,6 +15,9 @@ use crate::auth::AuthUser;
 use crate::bson_helpers::{doc_to_json, get_id_string, json_to_bson, now_bson, parse_oid};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
+use crate::routes::notifications::{
+    get_user_timezone_or_default, local_date_time_to_utc, to_local_dt,
+};
 use crate::services::cloudinary::delete_attachments_list;
 use crate::services::workspace::{resolve_active_workspace, workspace_scope_filter};
 use crate::state::AppState;
@@ -535,14 +538,13 @@ async fn create_idea(
 
     col.insert_one(idea_doc.clone()).await?;
 
-    // Daily summary reminder at 23:50 UTC
+    // Daily summary reminder at 23:50 in user's local timezone
     let now_utc = Utc::now();
-    if let Some(eod) = Utc
-        .with_ymd_and_hms(now_utc.year(), now_utc.month(), now_utc.day(), 23, 50, 0)
-        .single()
-    {
-        if now_utc < eod {
-            let eod_bson = BsonDateTime::from_millis(eod.timestamp_millis());
+    let tz = get_user_timezone_or_default(&state.db, &user.id).await;
+    let local_date = to_local_dt(now_utc, &tz).date_naive();
+    let eod = local_date_time_to_utc(&tz, local_date, 23, 50);
+    if now_utc < eod {
+        let eod_bson = BsonDateTime::from_millis(eod.timestamp_millis());
             let existing = state
                 .db
                 .col("reminders")
@@ -571,7 +573,6 @@ async fn create_idea(
                     })
                     .await;
             }
-        }
     }
 
     let mut list = populate_ideas(&state.db, vec![idea_doc], &user.id, &user_role).await?;

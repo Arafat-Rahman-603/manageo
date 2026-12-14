@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Menu, X, Settings, LogOut, FolderOpen, Plus, User as UserIcon, LayoutDashboard, CheckSquare, SlidersHorizontal, Zap, Lock, LifeBuoy, ShieldCheck, Headphones, Building2, BarChart3, Users, History } from "lucide-react";
 import { signOut } from "next-auth/react";
@@ -38,6 +38,28 @@ export function MobileNav({
 }: MobileNavProps) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
+    setOpen(false);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    const onHardwareBack = (e: Event) => {
+      setOpen(false);
+      e.preventDefault();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("manageo-hardware-back", onHardwareBack);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("manageo-hardware-back", onHardwareBack);
+    };
+  }, [open]);
   const { t } = useLanguage();
   const { lockedSectionsSet, isSectionLocked } = useSectionSecurity();
 
@@ -85,8 +107,9 @@ export function MobileNav({
       <div
         className={cn(
           "md:hidden fixed inset-y-0 left-0 z-50 w-72 flex flex-col bg-stitch-surface border-r border-surface-variant/30 transition-transform duration-300 ease-in-out",
-          open ? "translate-x-0" : "-translate-x-full"
+          open ? "translate-x-0" : "-translate-x-full invisible pointer-events-none"
         )}
+        aria-hidden={!open}
         style={{
           paddingTop: "var(--safe-area-top, env(safe-area-inset-top, 0px))",
           paddingBottom: "var(--safe-area-bottom, env(safe-area-inset-bottom, 0px))",
@@ -104,7 +127,7 @@ export function MobileNav({
         </div>
 
         <div className="px-3 py-3 border-b border-surface-variant/30">
-          <WorkspaceSwitcher workspaces={workspaces} activeWorkspace={activeWorkspace ?? undefined} align="left" accountType={accountType} />
+          <WorkspaceSwitcher key={open ? "open" : "closed"} workspaces={workspaces} activeWorkspace={activeWorkspace ?? undefined} align="left" accountType={accountType} />
         </div>
 
         <nav className="flex-1 overflow-y-auto px-4 py-4 space-y-6">

@@ -47,7 +47,21 @@ export function WallpaperCropModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const imgRef = useRef<HTMLImageElement | null>(null);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const dlg = dialogRef.current;
+    if (!dlg) return;
+    if (open && !dlg.open) {
+      dlg.showModal();
+    } else if (!open && dlg.open) {
+      dlg.close();
+    }
+    return () => {
+      if (dlg.open) dlg.close();
+    };
+  }, [open]);
   const dragRef = useRef<{
     active: boolean;
     startX: number;
@@ -145,13 +159,16 @@ export function WallpaperCropModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
       aria-label="Crop & Resize Chat Wallpaper"
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm"
+      onCancel={(e) => {
+        e.preventDefault();
+        onCancel();
+      }}
+      className="m-auto w-[min(94vw,32rem)] max-h-[92dvh] overflow-hidden rounded-3xl border border-outline-variant bg-surface-container-low p-0 text-on-surface shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-sm"
     >
-      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-outline-variant bg-surface-container-low text-on-surface shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-outline-variant/40 bg-surface-container px-4 py-3">
           <div className="flex items-center gap-2">
@@ -357,6 +374,6 @@ export function WallpaperCropModal({
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

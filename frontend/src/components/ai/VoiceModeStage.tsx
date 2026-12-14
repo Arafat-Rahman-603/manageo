@@ -456,7 +456,11 @@ export function VoiceModeStage({
       micStreamRef.current = stream;
 
       if (!captureCtxRef.current) {
-        captureCtxRef.current = new AudioContext({ sampleRate: 16000 });
+        try {
+          captureCtxRef.current = new AudioContext();
+        } catch {
+          captureCtxRef.current = new AudioContext({ sampleRate: 16000 });
+        }
       }
       if (captureCtxRef.current.state === "suspended") {
         void captureCtxRef.current.resume().catch(() => {});
@@ -947,7 +951,10 @@ export function VoiceModeStage({
     }
 
     recordedChunksRef.current = [];
-    const mimeType = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
+    const mimeType =
+      ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find(
+        (m) => typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported(m)
+      ) || "";
     const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
     mediaRecorderRef.current = recorder;
 

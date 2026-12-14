@@ -175,12 +175,12 @@ describe("Unified Client Notification Dispatch (PWA + Native WebView)", () => {
     );
   });
 
-  it("configures public/sw.js v6 to handle background data.link push notifications and call requireInteraction", () => {
+  it("configures public/sw.js v7 to handle background data.link push notifications and call requireInteraction", () => {
     const swSrc = fs.readFileSync(
       path.resolve(__dirname, "../public/sw.js"),
       "utf-8"
     );
-    expect(swSrc).toContain('const CACHE_VERSION = "manageo-v6"');
+    expect(swSrc).toContain('const CACHE_VERSION = "manageo-v7"');
     expect(swSrc).toContain("data.link");
     expect(swSrc).toContain("requireInteraction: isCallPush");
   });

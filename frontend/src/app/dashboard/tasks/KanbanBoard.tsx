@@ -1,7 +1,7 @@
 "use client";
-import { formatDate } from "@/lib/dateUtils";
+import { formatDate, parseLocalDateInput } from "@/lib/dateUtils";
 
-import { useState, useMemo, useTransition } from "react";
+import { useState, useMemo, useTransition, useEffect } from "react";
 import { CheckCircle2, Plus, Search, Clock, Zap, Trash2, CheckCircle, CircleDashed, LayoutList, LayoutGrid, User, BarChart3 } from "lucide-react";
 import { updateTaskStatus, deleteTask } from "@/actions/task.actions";
 import { useRouter } from "next/navigation";
@@ -156,6 +156,14 @@ export default function KanbanBoard({
   const [viewMode, setViewMode] = useState<"kanban" | "list">("kanban");
   const [filters, setFilters] = useState<Record<string, string>>({});
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (new URLSearchParams(window.location.search).get("new") === "true") {
+      const t = window.setTimeout(() => setShowAddForm(true), 0);
+      return () => window.clearTimeout(t);
+    }
+  }, []);
+
   const handleToggleTask = (taskId: string, newStatus: string) => {
     setTasks(prev => prev.map(t => t._id === taskId ? { ...t, status: newStatus } : t));
   };
@@ -262,29 +270,25 @@ export default function KanbanBoard({
       }
 
       // Due Date Preset Filter
-      if (filters.dueDatePreset && task.dueDate) {
+      if (filters.dueDatePreset) {
+        if (!task.dueDate) return false;
         const due = new Date(task.dueDate);
         const now = new Date();
         const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         const endOfToday = new Date(startOfToday.getTime() + 24 * 60 * 60 * 1000 - 1);
         
         if (filters.dueDatePreset === "today" && (due < startOfToday || due > endOfToday)) return false;
-        if (filters.dueDatePreset === "overdue" && due >= startOfToday) return false;
+        if (filters.dueDatePreset === "overdue" && (due >= startOfToday || isCompleted)) return false;
       }
 
       // Custom Date Range
-      if (task.dueDate && (filters.date_start || filters.date_end)) {
+      if (filters.date_start || filters.date_end) {
+        if (!task.dueDate) return false;
         const due = new Date(task.dueDate);
-        if (filters.date_start) {
-          const start = new Date(filters.date_start);
-          start.setHours(0, 0, 0, 0);
-          if (due < start) return false;
-        }
-        if (filters.date_end) {
-          const end = new Date(filters.date_end);
-          end.setHours(23, 59, 59, 999);
-          if (due > end) return false;
-        }
+        const start = parseLocalDateInput(filters.date_start);
+        if (start && due < start) return false;
+        const end = parseLocalDateInput(filters.date_end, true);
+        if (end && due > end) return false;
       }
 
       // Assignee Filter

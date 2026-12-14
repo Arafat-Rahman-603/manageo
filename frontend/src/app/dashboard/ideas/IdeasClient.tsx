@@ -162,6 +162,11 @@ export default function IdeasClient({
   const isTeamWorkspace = initialIsTeamWorkspace ?? (workspaceMembers && workspaceMembers.length > 1);
   const router = useRouter();
   const [ideas, setIdeas] = useState(initialIdeas);
+  const [prevInitialIdeas, setPrevInitialIdeas] = useState(initialIdeas);
+  if (initialIdeas !== prevInitialIdeas) {
+    setPrevInitialIdeas(initialIdeas);
+    setIdeas(initialIdeas);
+  }
   const [activeStatus, setActiveStatus] = useState("all");
   const [showAddForm, setShowAddForm] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");

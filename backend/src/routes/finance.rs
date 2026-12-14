@@ -18,6 +18,9 @@ use crate::bson_helpers::{
     bson_to_json, doc_to_json, docs_to_json, get_id_string, now_bson, oid_or_str_doc, parse_oid,
 };
 use crate::error::{AppError, AppResult};
+use crate::routes::notifications::{
+    get_user_timezone_or_default, local_date_time_to_utc, to_local_dt,
+};
 use crate::services::cloudinary::{delete_attachments_list, destroy_cloudinary_asset};
 use crate::services::finance::{
     calculate_net_worth, calculate_new_balance, calculate_transfer, to_cents, to_decimal,
@@ -2446,7 +2449,7 @@ fn calculate_next_due_date(current: DateTime<Utc>, frequency: &str, interval: i3
     }
 }
 
-fn apply_due_time(dt: DateTime<Utc>, due_time: Option<&str>) -> DateTime<Utc> {
+fn apply_due_time(dt: DateTime<Utc>, due_time: Option<&str>, tz: &str) -> DateTime<Utc> {
     let (h, m) = if let Some(t) = due_time.map(str::trim).filter(|s| !s.is_empty()) {
         let parts: Vec<&str> = t.split(':').collect();
         if parts.len() == 2 {
@@ -2462,8 +2465,8 @@ fn apply_due_time(dt: DateTime<Utc>, due_time: Option<&str>) -> DateTime<Utc> {
     } else {
         (9, 0)
     };
-    let time = NaiveTime::from_hms_opt(h, m, 0).unwrap_or_else(|| NaiveTime::from_hms_opt(9, 0, 0).unwrap());
-    Utc.from_utc_datetime(&dt.date_naive().and_time(time))
+    let local_date = to_local_dt(dt, tz).date_naive();
+    local_date_time_to_utc(tz, local_date, h, m)
 }
 
 fn normalize_channels(val: Option<&Value>) -> Vec<String> {
@@ -2549,8 +2552,12 @@ async fn sync_scheduled_reminders(state: &AppState, reminder: &Document) -> AppR
     let now = now_bson();
 
     let mut to_insert = Vec::new();
+    let tz = match get_id_string(reminder, "userId") {
+        Some(uid) => get_user_timezone_or_default(&state.db, &uid).await,
+        None => "UTC".to_string(),
+    };
     for days_before in advance_days {
-        let target = apply_due_time(due_dt - ChronoDuration::days(days_before), due_time);
+        let target = apply_due_time(due_dt - ChronoDuration::days(days_before), due_time, &tz);
         if target > cutoff {
             to_insert.push(doc! {
                 "_id": ObjectId::new(),

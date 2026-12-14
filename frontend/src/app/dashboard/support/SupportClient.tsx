@@ -48,6 +48,11 @@ export default function SupportClient({
   const ticketsTabRef = useRef<HTMLButtonElement | null>(null);
 
   const [tickets, setTickets] = useState<SupportAny[]>(initialTickets);
+  const [prevInitialTickets, setPrevInitialTickets] = useState(initialTickets);
+  if (initialTickets !== prevInitialTickets) {
+    setPrevInitialTickets(initialTickets);
+    setTickets(initialTickets);
+  }
   const [selectedTicket, setSelectedTicket] = useState<SupportAny | null>(null);
 
   const handleSelectTicket = async (t: SupportAny) => {

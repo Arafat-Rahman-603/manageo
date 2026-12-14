@@ -244,9 +244,18 @@ export default function MessagesSettings() {
       tag: `manageo-msg-test-${Date.now()}`,
       channel: "messages",
     });
+    let serverOk = false;
+    try {
+      const res = await fetch("/api/notifications/test", { method: "POST" });
+      serverOk = res.ok;
+    } catch {
+      serverOk = false;
+    }
     setTestBanner(
-      ok
-        ? "Test notification dispatched! Check your notification shade."
+      serverOk
+        ? "Device alert & server push dispatched! Check your notification shade."
+        : ok
+        ? "Local test notification dispatched! Check your notification shade."
         : "Could not send alert — allow notifications first."
     );
   };

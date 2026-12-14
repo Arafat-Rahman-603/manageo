@@ -8,7 +8,7 @@ import TaskComments from "@/components/tasks/TaskComments";
 import { ArrowLeft, Save, Trash2, Calendar, Clock, Tag, Bell, Paperclip, ExternalLink, UserCheck, User } from "lucide-react";
 import Link from "next/link";
 import { AttachmentUpload } from "@/components/ui/AttachmentUpload";
-import { formatDate, formatTime } from "@/lib/dateUtils";
+import { formatDate, formatLocalDateInput, formatTime } from "@/lib/dateUtils";
 import { FilePreviewModal, PreviewableFile } from "@/components/ui/FilePreviewModal";
 import { buildAssetProxyUrl, isImageAsset, normalizeAssetResourceType } from "@/lib/media-utils";
 
@@ -118,9 +118,9 @@ export default function TaskDetailClient({
     status: task.status,
     priority: task.priority,
     assigneeId: task.assigneeId?._id ? task.assigneeId._id.toString() : (task.assigneeId?.toString() || ""),
-    dueDate: task.dueDate ? new Date(task.dueDate).toISOString().split("T")[0] : "",
+    dueDate: formatLocalDateInput(task.dueDate),
     dueTime: task.dueTime || "",
-    startDate: task.startDate ? new Date(task.startDate).toISOString().split("T")[0] : "",
+    startDate: formatLocalDateInput(task.startDate),
     startTime: task.startTime || "",
     reminderOption: initialReminderOption,
     reminderDate: initRemindDate,

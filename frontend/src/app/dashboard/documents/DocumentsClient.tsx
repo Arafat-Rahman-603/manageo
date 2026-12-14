@@ -83,6 +83,18 @@ export default function DocumentsClient({
   const { startDocumentUpload } = useUpload();
   const [documents, setDocuments] = useState<DocumentItem[]>(initialDocuments);
   const [storage, setStorage] = useState<StorageUsageResult>(initialStorage);
+  const [prevInitialDocProps, setPrevInitialDocProps] = useState({
+    initialDocuments,
+    initialStorage,
+  });
+  if (
+    initialDocuments !== prevInitialDocProps.initialDocuments ||
+    initialStorage !== prevInitialDocProps.initialStorage
+  ) {
+    setPrevInitialDocProps({ initialDocuments, initialStorage });
+    setDocuments(initialDocuments);
+    setStorage(initialStorage);
+  }
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
@@ -116,6 +128,21 @@ export default function DocumentsClient({
   // Upload Form State
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [filePreviewUrl, setFilePreviewUrl] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (filePreviewUrl) {
+        URL.revokeObjectURL(filePreviewUrl);
+      }
+    };
+  }, [filePreviewUrl]);
+
+  const closeUploadModal = () => {
+    setIsUploadOpen(false);
+    setSelectedFile(null);
+    setFilePreviewUrl(null);
+    setUploadError("");
+  };
   const [uploadTitle, setUploadTitle] = useState("");
   const [uploadCategory, setUploadCategory] = useState<DocumentItem["category"]>("General");
   const [uploadNotes, setUploadNotes] = useState("");
@@ -745,7 +772,7 @@ export default function DocumentsClient({
                 <h3 className="text-base font-bold text-on-surface">Upload to Cloud Storage</h3>
               </div>
               <button
-                onClick={() => setIsUploadOpen(false)}
+                onClick={closeUploadModal}
                 className="p-1 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
               >
                 <X className="w-5 h-5" />
@@ -903,7 +930,7 @@ export default function DocumentsClient({
               <div className="flex items-center justify-end gap-2.5 sm:gap-3 px-5 py-3.5 border-t border-outline-variant/40 bg-surface-container-high/60 backdrop-blur-sm z-10 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setIsUploadOpen(false)}
+                  onClick={closeUploadModal}
                   className="px-4 py-2 rounded-xl text-xs font-medium text-on-surface-variant hover:text-on-surface transition-colors"
                 >
                   Cancel

@@ -241,7 +241,7 @@ export default function VaultSettings({ vaultSettings }: { vaultSettings?: Vault
           type="button"
           onClick={handleOpenSaveConfirm} 
           disabled={loading}
-          className="px-5 py-2.5 rounded-xl bg-stitch-primary text-on-primary font-bold text-sm hover:bg-primary-fixed transition-colors disabled:opacity-50"
+          className="px-5 py-2.5 rounded-xl bg-stitch-primary text-on-primary font-bold text-sm hover:bg-primary-fixed hover:text-on-primary-fixed transition-colors disabled:opacity-50"
         >
           {loading ? "Saving..." : "Save Settings"}
         </button>
@@ -329,7 +329,7 @@ export default function VaultSettings({ vaultSettings }: { vaultSettings?: Vault
                 <button
                   type="submit"
                   disabled={loading || !savePasswordInput}
-                  className="flex-1 py-3 bg-stitch-primary text-on-primary font-bold rounded-xl text-sm hover:bg-primary-fixed active:scale-[0.99] disabled:opacity-50 transition-all flex items-center justify-center gap-2 touch-manipulation"
+                  className="flex-1 py-3 bg-stitch-primary text-on-primary font-bold rounded-xl text-sm hover:bg-primary-fixed hover:text-on-primary-fixed active:scale-[0.99] disabled:opacity-50 transition-all flex items-center justify-center gap-2 touch-manipulation"
                 >
                   {loading ? (
                     <>

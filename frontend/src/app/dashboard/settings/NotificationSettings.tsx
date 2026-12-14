@@ -47,6 +47,7 @@ export default function NotificationSettings() {
   });
   const [loading, setLoading] = useState(true);
   const [pushStatus, setPushStatus] = useState<"granted" | "denied" | "default" | "unsupported">("default");
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const fetchPreferences = async () => {
     try {
@@ -127,13 +128,19 @@ export default function NotificationSettings() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const savePreferences = async (newPrefs: any) => {
     try {
-      await fetch("/api/notifications/preferences", {
+      setSaveError(null);
+      const res = await fetch("/api/notifications/preferences", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newPrefs),
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setSaveError(errData.error || "Failed to save notification preferences.");
+      }
     } catch (error: unknown) {
       console.error("Failed to save preferences", error);
+      setSaveError("Could not reach server to save notification preferences.");
     }
   };
 
@@ -165,28 +172,29 @@ export default function NotificationSettings() {
         tag: `manageo-settings-test-${Date.now()}`,
         channel: "reminders",
       });
-      if (isNativeManageoApp()) {
-        if (localSent) {
-          setTestStatus({ status: 'success', message: 'Test notification sent to your Android device!' });
-          setTimeout(() => setTestStatus({ status: 'idle' }), 5000);
-          return;
-        }
-        throw new Error("Allow Manageo notifications in Phone Settings first.");
-      }
-
       const res = await fetch("/api/notifications/test", { method: "POST" });
-      const data = await res.json();
-      
+      const data = await res.json().catch(() => ({}));
+
       if (!res.ok) {
         if (localSent) {
-          setTestStatus({ status: 'success', message: 'Browser/PWA test notification triggered!' });
+          setTestStatus({
+            status: 'success',
+            message: isNativeManageoApp()
+              ? 'Local Android alert shown (server FCM push pending token registration)'
+              : 'Browser/PWA test notification triggered!',
+          });
           setTimeout(() => setTestStatus({ status: 'idle' }), 5000);
           return;
         }
         throw new Error(data.details || data.error || "Failed to send notification");
       }
-      
-      setTestStatus({ status: 'success', message: 'Test notification sent successfully!' });
+
+      setTestStatus({
+        status: 'success',
+        message: isNativeManageoApp()
+          ? 'Device & server FCM test notification sent!'
+          : 'Test notification sent successfully!',
+      });
       setTimeout(() => setTestStatus({ status: 'idle' }), 5000);
     } catch (error: unknown) {
       console.error("Failed to send test notification", error);
@@ -222,6 +230,12 @@ export default function NotificationSettings() {
       </div>
 
       <div className="space-y-6">
+        {saveError && (
+          <div className="p-3.5 rounded-xl bg-error/10 border border-error/30 text-error text-xs font-medium flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{saveError}</span>
+          </div>
+        )}
         <NotificationHealthCard />
         
         {/* Push Enable Section */}
@@ -331,7 +345,7 @@ export default function NotificationSettings() {
               />
             </div>
             {preferences.dailyOverview?.enabled !== false && (
-              <div className="pt-2 border-t border-surface-variant/20 flex items-center justify-between">
+              <div className="pt-2 border-t border-surface-variant/20 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <label className="block text-xs font-medium text-on-surface-variant">
                     Delivery Time
@@ -377,7 +391,7 @@ export default function NotificationSettings() {
               />
             </div>
             {preferences.morningSummary?.enabled !== false && (
-              <div className="pt-2 border-t border-surface-variant/20 flex items-center justify-between">
+              <div className="pt-2 border-t border-surface-variant/20 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <label className="block text-xs font-medium text-on-surface-variant">
                     Delivery Time
@@ -409,7 +423,7 @@ export default function NotificationSettings() {
             </label>
             
             {preferences.quietHours.enabled && (
-              <div className="flex items-center gap-4 pt-2">
+              <div className="flex flex-wrap items-center gap-4 pt-2">
                 <div>
                   <label className="block text-xs text-on-surface-variant mb-1">Start Time</label>
                   <input type="time" value={preferences.quietHours.start} onChange={(e) => updateQuietHours("start", e.target.value)} className="bg-surface-variant/30 border border-surface-variant/50 rounded-lg px-3 py-1.5 text-sm text-on-surface focus:outline-none focus:border-stitch-primary" />

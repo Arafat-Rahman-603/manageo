@@ -751,15 +751,26 @@ describe("Manageo Expo Companion Mobile App QA Suite", () => {
         MANAGEO_FIREBASE_MESSAGING_SERVICE_KT: string;
       };
       const appConfig = JSON.parse(fs.readFileSync(appJsonPath, "utf-8")) as {
-        expo?: { android?: { versionCode?: number; googleServicesFile?: string } };
+        expo?: {
+          android?: {
+            versionCode?: number;
+            googleServicesFile?: string;
+            softwareKeyboardLayoutMode?: string;
+          };
+        };
       };
+      const appTsxSrc = fs.readFileSync(path.join(__dirname, "../App.tsx"), "utf-8");
 
-      expect(appConfig.expo?.android?.versionCode).toBe(12);
+      expect(appConfig.expo?.android?.versionCode).toBe(13);
+      expect(appConfig.expo?.android?.softwareKeyboardLayoutMode).toBe("resize");
       expect(appConfig.expo?.android?.googleServicesFile).toBe("./google-services.json");
       expect(fs.existsSync(path.join(__dirname, "../google-services.json"))).toBe(true);
       expect(pluginSrc).toContain("getBubbleStatus");
       expect(pluginSrc).toContain("openSystemBubbleSettings");
       expect(pluginSrc).toContain("getFcmToken");
+      expect(pluginSrc).toContain("getInitialNotificationUrl");
+      expect(pluginSrc).toContain("onShowFileChooser");
+      expect(pluginSrc).toContain("onPermissionRequest");
       expect(pluginSrc).toContain("ManageoFirebaseMessagingService");
       expect(pluginSrc).toContain("com.google.firebase:firebase-messaging");
       expect(pluginSrc).toContain("manageo-bubble-view");
@@ -769,6 +780,9 @@ describe("Manageo Expo Companion Mobile App QA Suite", () => {
       expect(bubblesPlugin.MANAGEO_BUBBLES_MODULE_KT).toContain("JSONObject().apply");
       expect(bubblesPlugin.MANAGEO_FIREBASE_MESSAGING_SERVICE_KT).toContain("onMessageReceived");
       expect(bubblesPlugin.MANAGEO_FIREBASE_MESSAGING_SERVICE_KT).toContain("postChatBubble");
+      expect(bubblesPlugin.MANAGEO_FIREBASE_MESSAGING_SERVICE_KT).toContain("emitFcmToken");
+      expect(appTsxSrc).toContain("onRenderProcessGone");
+      expect(appTsxSrc).toContain("isTopFrame");
     });
   });
 });

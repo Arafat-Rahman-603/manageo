@@ -576,7 +576,7 @@ export default function ProfilePage() {
                 type="text"
                 value={newName}
                 onChange={e => setNewName(e.target.value)}
-                className="flex-1 h-9 px-3 rounded-lg bg-surface-container-high text-on-surface text-sm focus:outline-none focus:ring-2 focus:ring-stitch-primary"
+                className="min-w-0 flex-1 h-9 px-3 rounded-lg bg-surface-container-high text-on-surface text-sm focus:outline-none focus:ring-2 focus:ring-stitch-primary"
                 autoFocus
               />
               <button onClick={handleSaveName} disabled={saving} className="w-9 h-9 rounded-lg bg-stitch-primary text-on-primary flex items-center justify-center hover:bg-primary-fixed-dim transition-colors">
@@ -697,7 +697,7 @@ export default function ProfilePage() {
                   <select
                     value={newCurrency}
                     onChange={e => setNewCurrency(e.target.value)}
-                    className="flex-1 h-9 px-3 rounded-xl bg-surface-container-high text-on-surface text-sm border border-surface-container-highest focus:outline-none focus:ring-2 focus:ring-stitch-primary cursor-pointer"
+                    className="min-w-0 flex-1 h-9 px-3 rounded-xl bg-surface-container-high text-on-surface text-sm border border-surface-container-highest focus:outline-none focus:ring-2 focus:ring-stitch-primary cursor-pointer"
                   >
                     {SUPPORTED_CURRENCIES.map(c => (
                       <option key={c.code} value={c.code}>
@@ -785,7 +785,7 @@ export default function ProfilePage() {
                   <select
                     value={newTimezone}
                     onChange={e => setNewTimezone(e.target.value)}
-                    className="flex-1 h-9 px-3 rounded-xl bg-surface-container-high text-on-surface text-sm border border-surface-container-highest focus:outline-none focus:ring-2 focus:ring-stitch-primary cursor-pointer"
+                    className="min-w-0 flex-1 h-9 px-3 rounded-xl bg-surface-container-high text-on-surface text-sm border border-surface-container-highest focus:outline-none focus:ring-2 focus:ring-stitch-primary cursor-pointer"
                   >
                     {getTimezoneOptions().map(tz => (
                       <option key={tz} value={tz}>
@@ -899,7 +899,7 @@ export default function ProfilePage() {
             <div className="w-9 h-9 rounded-xl bg-surface-container-high flex items-center justify-center text-on-surface-variant shrink-0">
               <Lock className="w-4 h-4" />
             </div>
-            <div className="flex-1">
+            <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-on-surface">Change Password</p>
               <p className="text-xs text-on-surface-variant">Update your account password</p>
             </div>
@@ -1153,7 +1153,7 @@ export default function ProfilePage() {
                     className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-outline-variant/40 bg-surface-container px-3.5 py-2.5 text-xs"
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <span className="font-bold text-on-surface truncate">
                           {reqItem.requestedPlan}
                         </span>

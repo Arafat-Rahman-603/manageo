@@ -4,6 +4,7 @@ import {
   Animated,
   AppState,
   BackHandler,
+  DeviceEventEmitter,
   Keyboard,
   Linking,
   NativeModules,
@@ -41,6 +42,7 @@ interface ManageoBubblesNativeModule {
   areBubblesAllowed?: () => Promise<boolean>;
   getBubbleStatus?: () => Promise<string>;
   getFcmToken?: () => Promise<string>;
+  getInitialNotificationUrl?: () => Promise<string>;
   openBubbleSettings?: () => Promise<boolean>;
   openSystemBubbleSettings?: () => Promise<boolean>;
   showChatBubble?: (
@@ -125,8 +127,10 @@ function PwaShell() {
   const [hasError, setHasError] = useState(false);
   const [progress, setProgress] = useState(0);
   const [splashVisible, setSplashVisible] = useState(true);
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
-
+  const [webViewKey, setWebViewKey] = useState(0);
+  const [currentSourceUrl, setCurrentSourceUrl] = useState(PWA_APP_URL);
+  const lastUrlRef = useRef(PWA_APP_URL);
+  const currentUrlRef = useRef(PWA_APP_URL);
   const splashOpacity = useRef(new Animated.Value(1)).current;
   const splashDismissedRef = useRef(false);
 
@@ -315,48 +319,99 @@ function PwaShell() {
     };
   }, [pushPermissionToWebView, syncNativeNotificationPermission]);
 
-  // Deep-link inside Manageo WebView when user taps an Android OS notification
+  // Deep-link inside Manageo WebView when user taps an Android OS notification (cold or warm start)
+  const navigateToNotificationUrl = useCallback((rawUrl: unknown) => {
+    if (typeof rawUrl !== "string" || !rawUrl.trim()) return;
+    const targetUrl = rawUrl.startsWith("/")
+      ? `${PRODUCTION_ORIGIN}${rawUrl}`
+      : rawUrl;
+    if (!isInternalManageoUrl(targetUrl)) return;
+    lastUrlRef.current = targetUrl;
+    currentUrlRef.current = targetUrl;
+    setCurrentSourceUrl(targetUrl);
+    webViewRef.current?.injectJavaScript(`
+      try {
+        if (window.location.href !== ${JSON.stringify(targetUrl)}) {
+          window.location.assign(${JSON.stringify(targetUrl)});
+        }
+      } catch (e) {}
+      true;
+    `);
+  }, []);
+
   useEffect(() => {
     let sub: Notifications.EventSubscription | null = null;
+    let urlSub: { remove: () => void } | null = null;
+    let fcmSub: { remove: () => void } | null = null;
+
+    if (Platform.OS === "android") {
+      void getNativeBubblesModule()
+        ?.getInitialNotificationUrl?.()
+        .then((u) => {
+          if (u) navigateToNotificationUrl(u);
+        })
+        .catch(() => {});
+
+      urlSub = DeviceEventEmitter.addListener(
+        "manageoNotificationUrl",
+        (url: string) => {
+          navigateToNotificationUrl(url);
+        }
+      );
+
+      fcmSub = DeviceEventEmitter.addListener(
+        "manageoFcmTokenRefreshed",
+        (token: string) => {
+          if (!token || !token.trim()) return;
+          webViewRef.current?.injectJavaScript(`
+            try {
+              window.__MANAGEO_NATIVE_FCM_TOKEN__ = ${JSON.stringify(token.trim())};
+              window.__MANAGEO_NATIVE_FCM_SYNCED__ = false;
+              window.dispatchEvent(new Event("manageo-native-perm-change"));
+            } catch (e) {}
+            true;
+          `);
+        }
+      );
+    }
+
+    void Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        const rawUrl = response?.notification?.request?.content?.data?.url;
+        if (rawUrl) navigateToNotificationUrl(rawUrl);
+      })
+      .catch(() => {});
+
     try {
       sub = Notifications.addNotificationResponseReceivedListener((response) => {
-        const rawUrl = response.notification.request.content.data?.url;
-        if (typeof rawUrl !== "string" || !rawUrl.trim()) return;
-        const targetUrl = rawUrl.startsWith("/")
-          ? `${PRODUCTION_ORIGIN}${rawUrl}`
-          : rawUrl;
-        if (!isInternalManageoUrl(targetUrl)) return;
-        webViewRef.current?.injectJavaScript(`
-          try {
-            window.location.assign(${JSON.stringify(targetUrl)});
-          } catch (e) {}
-          true;
-        `);
+        navigateToNotificationUrl(response.notification.request.content.data?.url);
       });
     } catch {
       // Ignore if notification response listener cannot register
     }
     return () => {
       sub?.remove();
+      urlSub?.remove();
+      fcmSub?.remove();
     };
-  }, []);
+  }, [navigateToNotificationUrl]);
 
-  // Sync Android software keyboard open state with SafeAreaView bottom inset & WebView layout
+  // Sync Android software keyboard open state with WebView without mutating SafeArea edges
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const onShow = Keyboard.addListener("keyboardDidShow", () => {
-      setKeyboardOpen(true);
       webViewRef.current?.injectJavaScript(`
         try {
+          window.__MANAGEO_NATIVE_KEYBOARD_OPEN__ = true;
           document.documentElement.classList.add("manageo-keyboard-open");
         } catch (e) {}
         true;
       `);
     });
     const onHide = Keyboard.addListener("keyboardDidHide", () => {
-      setKeyboardOpen(false);
       webViewRef.current?.injectJavaScript(`
         try {
+          window.__MANAGEO_NATIVE_KEYBOARD_OPEN__ = false;
           document.documentElement.classList.remove("manageo-keyboard-open");
         } catch (e) {}
         true;
@@ -368,12 +423,29 @@ function PwaShell() {
     };
   }, []);
 
-  // Android hardware back button navigates inside Manageo PWA history first
+  // Android hardware back button closes open UI overlays/threads first before navigating WebView history
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (canGoBack && webViewRef.current) {
-        webViewRef.current.goBack();
+      const wv = webViewRef.current;
+      const curPath = currentUrlRef.current || "";
+      const isAtRootDashboard =
+        /\/dashboard\/?(\?.*)?$/.test(curPath) || /\/login\/?(\?.*)?$/.test(curPath);
+      if (wv) {
+        wv.injectJavaScript(`
+          try {
+            var ev = new CustomEvent("manageo-hardware-back", { cancelable: true });
+            var handled = !window.dispatchEvent(ev);
+            window.ReactNativeWebView && window.ReactNativeWebView.postMessage(
+              JSON.stringify({
+                type: "manageo_back_ack",
+                handled: handled,
+                canGoBack: ${canGoBack && !isAtRootDashboard ? "true" : "false"}
+              })
+            );
+          } catch (e) {}
+          true;
+        `);
         return true;
       }
       return false;
@@ -394,7 +466,44 @@ function PwaShell() {
           conversationId?: string;
           channel?: string;
           silent?: boolean;
+          handled?: boolean;
+          canGoBack?: boolean;
         };
+        if (parsed.type === "manageo_back_ack") {
+          if (!parsed.handled) {
+            if (parsed.canGoBack && webViewRef.current) {
+              webViewRef.current.goBack();
+            } else {
+              BackHandler.exitApp();
+            }
+          }
+          return;
+        }
+        if (parsed.type === "manageo_request_media_permissions") {
+          if (Platform.OS === "android") {
+            const results = await PermissionsAndroid.requestMultiple([
+              PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+              PermissionsAndroid.PERMISSIONS.CAMERA,
+            ]).catch(() => null);
+            const micDenied =
+              results &&
+              results[PermissionsAndroid.PERMISSIONS.RECORD_AUDIO] ===
+                PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN;
+            if (micDenied) {
+              void Linking.openSettings().catch(() => {});
+            }
+          }
+          return;
+        }
+        if (parsed.type === "manageo_download_file" && parsed.url) {
+          const dlUrl = parsed.url.startsWith("/")
+            ? `${PRODUCTION_ORIGIN}${parsed.url}`
+            : parsed.url;
+          if (/^https?:\/\//i.test(dlUrl)) {
+            void Linking.openURL(dlUrl).catch(() => {});
+          }
+          return;
+        }
         if (
           parsed.type === "manageo_theme" &&
           (parsed.resolved === "light" || parsed.resolved === "dark")
@@ -521,7 +630,10 @@ function PwaShell() {
   );
 
   const handleShouldStartLoad = useCallback(
-    (request: { url: string }) => {
+    (request: { url: string; isTopFrame?: boolean }) => {
+      if (request.isTopFrame === false) {
+        return true;
+      }
       const url = request.url || "";
       if (isInternalManageoUrl(url)) {
         return true;
@@ -535,113 +647,147 @@ function PwaShell() {
   const handleRetry = useCallback(() => {
     setHasError(false);
     setProgress(0.15);
-    webViewRef.current?.reload();
+    if (webViewRef.current) {
+      webViewRef.current.reload();
+    } else {
+      setCurrentSourceUrl(lastUrlRef.current || PWA_APP_URL);
+      setWebViewKey((k) => k + 1);
+    }
   }, []);
 
   return (
     <SafeAreaView
       style={[styles.safe, { backgroundColor: palette.background }]}
-      edges={keyboardOpen ? ["top"] : ["top", "bottom"]}
+      edges={["top", "bottom"]}
     >
       <StatusBar
         style={mode === "dark" ? "light" : "dark"}
         backgroundColor={palette.background}
       />
 
-      {/* Subtle top progress bar during navigation */}
-      {progress > 0 && progress < 1 && !hasError && (
-        <View style={[styles.progressTrack, { backgroundColor: palette.surfaceContainer }]}>
-          <View
-            style={[
-              styles.progressFill,
-              {
-                width: `${Math.round(progress * 100)}%`,
-                backgroundColor: palette.primary,
-              },
-            ]}
-          />
-        </View>
-      )}
+      <View style={[styles.webviewWrap, { backgroundColor: palette.background }]}>
+        <WebView
+          key={webViewKey}
+          ref={webViewRef}
+          source={{ uri: currentSourceUrl }}
+          style={[styles.webview, { backgroundColor: palette.background }]}
+          injectedJavaScriptBeforeContentLoaded={NATIVE_BRIDGE_BEFORE_LOAD}
+          injectedJavaScript={NATIVE_BRIDGE_BEFORE_LOAD}
+          javaScriptEnabled
+          domStorageEnabled
+          sharedCookiesEnabled
+          thirdPartyCookiesEnabled
+          cacheEnabled
+          allowFileAccess={false}
+          allowsInlineMediaPlayback
+          allowsFullscreenVideo
+          setBuiltInZoomControls={false}
+          setDisplayZoomControls={false}
+          androidLayerType="none"
+          mediaPlaybackRequiresUserAction={false}
+          mediaCapturePermissionGrantType="grant"
+          setSupportMultipleWindows={false}
+          textZoom={100}
+          bounces={false}
+          overScrollMode="content"
+          onMessage={(e) => {
+            void handleBridgeMessage(e);
+          }}
+          onShouldStartLoadWithRequest={handleShouldStartLoad}
+          onNavigationStateChange={(nav) => {
+            setCanGoBack(nav.canGoBack);
+            if (nav.url && isInternalManageoUrl(nav.url)) {
+              lastUrlRef.current = nav.url;
+              currentUrlRef.current = nav.url;
+            }
+            if (!nav.loading) {
+              setProgress(1);
+            }
+          }}
+          onLoadStart={(e) => {
+            setHasError(false);
+            if (e.nativeEvent.loading) {
+              setProgress(0.12);
+            }
+          }}
+          onLoadProgress={({ nativeEvent }) => setProgress(nativeEvent.progress)}
+          onLoadEnd={() => {
+            setProgress(1);
+            void syncNativeNotificationPermission();
+            dismissSplash();
+          }}
+          onRenderProcessGone={() => {
+            setCurrentSourceUrl(lastUrlRef.current || PWA_APP_URL);
+            setWebViewKey((k) => k + 1);
+          }}
+          onContentProcessDidTerminate={() => {
+            setCurrentSourceUrl(lastUrlRef.current || PWA_APP_URL);
+            setWebViewKey((k) => k + 1);
+          }}
+          onError={(e) => {
+            if (e.nativeEvent.code === -1) return;
+            setHasError(true);
+            dismissSplash();
+          }}
+          onHttpError={(e) => {
+            if (e.nativeEvent.statusCode >= 500) {
+              setHasError(true);
+            }
+          }}
+        />
 
-      {hasError ? (
-        <View style={[styles.errorContainer, { backgroundColor: palette.background }]}>
+        {/* Subtle overlay top progress bar during document navigation */}
+        {progress > 0 && progress < 1 && !hasError && (
+          <View style={[styles.progressTrack, { backgroundColor: palette.surfaceContainer }]}>
+            <View
+              style={[
+                styles.progressFill,
+                {
+                  width: `${Math.round(progress * 100)}%`,
+                  backgroundColor: palette.primary,
+                },
+              ]}
+            />
+          </View>
+        )}
+
+        {/* Error overlay preserves WebView history & current route */}
+        {hasError && (
           <View
             style={[
-              styles.errorCard,
-              {
-                backgroundColor: palette.surfaceContainerLow,
-                borderColor: palette.outlineVariant,
-              },
+              styles.errorOverlay,
+              { backgroundColor: palette.background },
             ]}
           >
-            <ManageoLogo variant="icon" />
-            <Text style={[styles.errorTitle, { color: palette.onSurface }]}>
-              Connection Interrupted
-            </Text>
-            <Text style={[styles.errorSubtitle, { color: palette.onSurfaceVariant }]}>
-              Could not reach Manageo servers. Check your internet connection and tap Retry.
-            </Text>
-            <Pressable
-              onPress={handleRetry}
-              style={[styles.retryBtn, { backgroundColor: palette.primary }]}
+            <View
+              style={[
+                styles.errorCard,
+                {
+                  backgroundColor: palette.surfaceContainerLow,
+                  borderColor: palette.outlineVariant,
+                },
+              ]}
             >
-              <Ionicons name="refresh" size={16} color={palette.onPrimary} />
-              <Text style={[styles.retryText, { color: palette.onPrimary }]}>
-                Retry Connection
+              <ManageoLogo variant="icon" />
+              <Text style={[styles.errorTitle, { color: palette.onSurface }]}>
+                Connection Interrupted
               </Text>
-            </Pressable>
+              <Text style={[styles.errorSubtitle, { color: palette.onSurfaceVariant }]}>
+                Could not reach Manageo servers. Check your internet connection and tap Retry.
+              </Text>
+              <Pressable
+                onPress={handleRetry}
+                style={[styles.retryBtn, { backgroundColor: palette.primary }]}
+              >
+                <Ionicons name="refresh" size={16} color={palette.onPrimary} />
+                <Text style={[styles.retryText, { color: palette.onPrimary }]}>
+                  Retry Connection
+                </Text>
+              </Pressable>
+            </View>
           </View>
-        </View>
-      ) : (
-        <View style={[styles.webviewWrap, { backgroundColor: palette.background }]}>
-          <WebView
-            ref={webViewRef}
-            source={{ uri: PWA_APP_URL }}
-            style={[styles.webview, { backgroundColor: palette.background }]}
-            injectedJavaScriptBeforeContentLoaded={NATIVE_BRIDGE_BEFORE_LOAD}
-            javaScriptEnabled
-            domStorageEnabled
-            sharedCookiesEnabled
-            thirdPartyCookiesEnabled
-            cacheEnabled
-            allowFileAccess
-            allowsInlineMediaPlayback
-            allowsFullscreenVideo
-            androidLayerType="hardware"
-            mediaPlaybackRequiresUserAction={false}
-            mediaCapturePermissionGrantType="grant"
-            pullToRefreshEnabled
-            setSupportMultipleWindows={false}
-            textZoom={100}
-            bounces={false}
-            overScrollMode="content"
-            onMessage={(e) => {
-              void handleBridgeMessage(e);
-            }}
-            onShouldStartLoadWithRequest={handleShouldStartLoad}
-            onNavigationStateChange={(nav) => setCanGoBack(nav.canGoBack)}
-            onLoadStart={() => {
-              setHasError(false);
-              setProgress(0.12);
-            }}
-            onLoadProgress={({ nativeEvent }) => setProgress(nativeEvent.progress)}
-            onLoadEnd={() => {
-              setProgress(1);
-              void syncNativeNotificationPermission();
-              dismissSplash();
-            }}
-            onError={() => {
-              setHasError(true);
-              dismissSplash();
-            }}
-            onHttpError={(e) => {
-              if (e.nativeEvent.statusCode >= 500) {
-                setHasError(true);
-              }
-            }}
-          />
-        </View>
-      )}
+        )}
+      </View>
 
       {splashVisible && (
         <Animated.View
@@ -735,16 +881,27 @@ const styles = StyleSheet.create({
   },
   webviewWrap: {
     flex: 1,
+    position: "relative",
     overflow: "hidden",
   },
   webview: {
     flex: 1,
-    opacity: 0.99,
   },
   progressTrack: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 20,
     height: 2.5,
-    width: "100%",
     overflow: "hidden",
+  },
+  errorOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    zIndex: 30,
   },
   progressFill: {
     height: "100%",

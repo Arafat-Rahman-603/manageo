@@ -3,6 +3,7 @@
 import { useState, useTransition, useMemo } from "react";
 import Link from "next/link";
 import { FilterSystem, FilterDefinition } from "@/components/ui/FilterSystem";
+import { formatLocalDateInput } from "@/lib/dateUtils";
 import {
   BellRing,
   Calendar,
@@ -81,6 +82,11 @@ export default function FinancialRemindersClient({
   goals,
 }: Props) {
   const [reminders, setReminders] = useState<FinancialReminderAny[]>(initialReminders);
+  const [prevInitialReminders, setPrevInitialReminders] = useState(initialReminders);
+  if (initialReminders !== prevInitialReminders) {
+    setPrevInitialReminders(initialReminders);
+    setReminders(initialReminders);
+  }
   const [activeTab, setActiveTab] = useState<"all" | "upcoming" | "overdue" | "recurring" | "completed" | "paused">("all");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [appliedFilters, setAppliedFilters] = useState<Record<string, string>>({});
@@ -459,8 +465,8 @@ export default function FinancialRemindersClient({
   const openEditModal = (reminder: FinancialReminderAny) => {
     setEditingReminder(reminder);
     const dueDateStr = reminder.nextDueDate
-      ? new Date(reminder.nextDueDate).toISOString().split("T")[0]
-      : new Date().toISOString().split("T")[0];
+      ? formatLocalDateInput(reminder.nextDueDate)
+      : formatLocalDateInput(new Date());
 
     setFormData({
       title: reminder.title,
@@ -480,7 +486,7 @@ export default function FinancialRemindersClient({
       recurrenceInterval: reminder.recurrenceInterval || 1,
       recurrenceEndType: reminder.recurrenceEnd?.type || "never",
       recurrenceEndDate: reminder.recurrenceEnd?.endDate
-        ? new Date(reminder.recurrenceEnd.endDate).toISOString().split("T")[0]
+        ? formatLocalDateInput(reminder.recurrenceEnd.endDate)
         : "",
       recurrenceEndOccurrences: reminder.recurrenceEnd?.occurrences || 12,
       advanceDays: reminder.advanceDays || [0, 1, 3],

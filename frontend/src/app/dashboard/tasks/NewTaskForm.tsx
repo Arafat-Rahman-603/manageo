@@ -90,6 +90,7 @@ export default function NewTaskForm({
       startDate: startDate || undefined,
       startTime: startTime || undefined,
       recurringSchedule: repeat !== "none" ? repeat : undefined,
+      projectId: project || undefined,
       tags: tags ? tags.split(",").map(t => t.trim()).filter(Boolean) : undefined,
       attachments: attachments.length > 0 ? attachments : undefined,
       reminderTime,
@@ -294,7 +295,7 @@ export default function NewTaskForm({
           <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-xl text-sm font-semibold text-on-surface hover:bg-surface-variant/20 transition-colors">
             Cancel
           </button>
-          <button form="new-task-form" type="submit" disabled={loading} className="px-5 py-2.5 rounded-xl bg-stitch-primary text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:bg-primary-fixed transition-colors disabled:opacity-50">
+          <button form="new-task-form" type="submit" disabled={loading} className="px-5 py-2.5 rounded-xl bg-stitch-primary text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:bg-primary-fixed hover:text-on-primary-fixed transition-colors disabled:opacity-50">
             {loading ? "Creating..." : "Create Task"}
           </button>
         </div>

@@ -380,18 +380,22 @@ impl RealtimeHub {
                 let _ = db
                     .col("chatmessages")
                     .update_many(
-                        doc! { "callMeta.callId": &call_id },
+                        doc! { "callMetadata.callId": &call_id },
                         doc! {
                             "$set": {
-                                "callMeta.status": Bson::String(status_val),
-                                "callMeta.durationSeconds": Bson::Int64(duration_seconds),
+                                "callMetadata.status": Bson::String(status_val),
+                                "callMetadata.durationSeconds": Bson::Int64(duration_seconds),
                             }
                         },
                     )
                     .await;
 
                 if reason_status == "missed" {
-                    let link = "/dashboard/messages";
+                    let link = if let Some(cid) = room.conversation_id.as_deref() {
+                        format!("/dashboard/messages?chat={}", urlencoding::encode(cid))
+                    } else {
+                        "/dashboard/messages".to_string()
+                    };
                     let title = format!("Missed {} call", room.mode);
                     let body = format!("You missed a {} call from {}", room.mode, room.host_name);
                     let now_dt = now_bson();
@@ -407,10 +411,10 @@ impl RealtimeHub {
                                     "_id": nid,
                                     "userId": uoid,
                                     "type": "MISSED_CALL",
-                                    "priority": "high",
                                     "title": &title,
                                     "message": &body,
-                                    "link": link,
+                                    "link": &link,
+                                    "metadata": { "priority": "high" },
                                     "read": false,
                                     "createdAt": now_dt,
                                     "updatedAt": now_dt,
@@ -423,7 +427,7 @@ impl RealtimeHub {
                                     "notificationId": nid.to_hex(),
                                     "title": &title,
                                     "message": &body,
-                                    "link": link,
+                                    "link": &link,
                                 }),
                             );
                         }

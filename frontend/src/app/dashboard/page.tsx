@@ -110,8 +110,8 @@ export default async function DashboardPage(props: { searchParams?: Promise<Reco
   const userTimezone = user?.preferences?.timezone;
   const userCurrency = user?.preferences?.currency || "BDT";
   const initialTimeOfDay = getTimeOfDay(new Date(), userTimezone);
-  const rawName = user?.name || session?.user?.name || "jony";
-  const userName = rawName.trim().split(' ')[0] || "jony";
+  const rawName = user?.name || session?.user?.name || "there";
+  const userName = rawName.trim().split(' ')[0] || "there";
 
   const isModuleEnabled = (id: string) => {
     const mod = SYSTEM_MODULES[id];
@@ -384,7 +384,17 @@ export default async function DashboardPage(props: { searchParams?: Promise<Reco
             </div>
             <div className="mt-3">
               <span className="text-xl font-bold font-headline text-on-surface tracking-tight truncate block">
-                {new Intl.NumberFormat('en-US', { style: 'currency', currency: userCurrency, maximumFractionDigits: 0 }).format(totalBalance)}
+                {(() => {
+                  try {
+                    return new Intl.NumberFormat('en-US', {
+                      style: 'currency',
+                      currency: userCurrency,
+                      maximumFractionDigits: 0,
+                    }).format(totalBalance);
+                  } catch {
+                    return `${userCurrency} ${Math.round(totalBalance).toLocaleString('en-US')}`;
+                  }
+                })()}
               </span>
               <p className="text-xs text-on-surface-variant font-medium mt-0.5">Total Assets</p>
             </div>

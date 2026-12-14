@@ -62,9 +62,26 @@ export function VoiceNotePlayer({
     audio.src = src;
     audioRef.current = audio;
 
+    let probedWebm = false;
     const syncDuration = () => {
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
         setDuration(audio.duration);
+      } else if (audio.duration === Infinity && !probedWebm) {
+        // Chromium/Android MediaRecorder .webm blobs often report Infinity until scrubbed to end
+        probedWebm = true;
+        try {
+          audio.currentTime = 1e101;
+          const resetSeek = () => {
+            audio.removeEventListener("timeupdate", resetSeek);
+            if (Number.isFinite(audio.duration) && audio.duration > 0) {
+              setDuration(audio.duration);
+            }
+            audio.currentTime = 0;
+          };
+          audio.addEventListener("timeupdate", resetSeek);
+        } catch {
+          // ignore if browser disallows seek probe
+        }
       }
     };
     const handleTimeUpdate = () => {
@@ -158,18 +175,26 @@ export function VoiceNotePlayer({
     }
   };
 
-  const handleSeek = (ev: React.MouseEvent<HTMLDivElement>) => {
-    ev.stopPropagation();
+  const seekToClientX = (clientX: number) => {
     const audio = audioRef.current;
     const container = waveformRef.current;
-    if (!audio || !container || !Number.isFinite(audio.duration) || audio.duration <= 0) {
+    const effDur =
+      audio && Number.isFinite(audio.duration) && audio.duration > 0
+        ? audio.duration
+        : duration;
+    if (!audio || !container || !Number.isFinite(effDur) || effDur <= 0) {
       return;
     }
     const rect = container.getBoundingClientRect();
-    const ratio = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
-    const targetTime = ratio * audio.duration;
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const targetTime = ratio * effDur;
     audio.currentTime = targetTime;
     setCurrentTime(targetTime);
+  };
+
+  const handleSeek = (ev: React.MouseEvent<HTMLDivElement>) => {
+    ev.stopPropagation();
+    seekToClientX(ev.clientX);
   };
 
   const progressRatio = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
@@ -211,6 +236,15 @@ export function VoiceNotePlayer({
           aria-valuemax={Math.round(duration)}
           aria-valuenow={Math.round(currentTime)}
           onClick={handleSeek}
+          onPointerDown={(ev) => {
+            ev.stopPropagation();
+            seekToClientX(ev.clientX);
+          }}
+          onPointerMove={(ev) => {
+            if (ev.buttons === 1) {
+              seekToClientX(ev.clientX);
+            }
+          }}
           onKeyDown={(ev) => {
             const audio = audioRef.current;
             if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;

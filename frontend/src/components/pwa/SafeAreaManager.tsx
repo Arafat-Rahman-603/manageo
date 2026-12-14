@@ -29,7 +29,8 @@ export default function SafeAreaManager() {
     const updateInsets = () => {
       const root = document.documentElement;
       const isNativeWrapper = Boolean(
-        (window as { __MANAGEO_NATIVE_APP__?: boolean }).__MANAGEO_NATIVE_APP__
+        (window as { __MANAGEO_NATIVE_APP__?: boolean; ReactNativeWebView?: unknown }).__MANAGEO_NATIVE_APP__ ||
+          (window as { ReactNativeWebView?: unknown }).ReactNativeWebView
       );
       if (isNativeWrapper) {
         root.classList.add("pwa-standalone");

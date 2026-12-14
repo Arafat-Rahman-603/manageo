@@ -239,10 +239,14 @@ export default function VaultClient({ initialItems, vaultSettings }: { initialIt
     return () => clearInterval(interval);
   }, [lockoutEndTime]);
 
-  const handleCopy = (text: string, field: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedField(field);
-    setTimeout(() => setCopiedField(""), 2000);
+  const handleCopy = async (text: string, field: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedField(field);
+      setTimeout(() => setCopiedField(""), 2000);
+    } catch {
+      // Clipboard API may be blocked in insecure or unfocused contexts
+    }
   };
 
   // --- SETUP VAULT ---
@@ -771,7 +775,7 @@ export default function VaultClient({ initialItems, vaultSettings }: { initialIt
             <label className="text-xs font-semibold text-on-surface-variant mb-1.5 block">Confirm Password</label>
             <input required type="password" value={setupConfirmPassword} onChange={e => setSetupConfirmPassword(e.target.value)} className="w-full px-4 py-3 bg-surface-container border border-surface-variant/50 rounded-xl text-base sm:text-sm focus:border-stitch-primary focus:outline-none focus:ring-1 focus:ring-stitch-primary" />
           </div>
-          <button type="submit" disabled={loading} className="w-full mt-4 py-3 bg-stitch-primary text-on-primary font-bold rounded-xl hover:bg-primary-fixed active:scale-[0.99] transition-all disabled:opacity-50 touch-manipulation">
+          <button type="submit" disabled={loading} className="w-full mt-4 py-3 bg-stitch-primary text-on-primary font-bold rounded-xl hover:bg-primary-fixed hover:text-on-primary-fixed active:scale-[0.99] transition-all disabled:opacity-50 touch-manipulation">
             {loading ? "Saving..." : "Lock Vault"}
           </button>
         </form>
@@ -789,7 +793,7 @@ export default function VaultClient({ initialItems, vaultSettings }: { initialIt
         </div>
         <button 
           onClick={handleAddSecretClick}
-          className="h-11 sm:h-10 px-4 w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl bg-stitch-primary text-on-primary font-bold text-sm shadow-[0_0_20px_rgba(125,211,252,0.25)] hover:bg-primary-fixed active:scale-[0.98] transition-all touch-manipulation shrink-0"
+          className="h-11 sm:h-10 px-4 w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl bg-stitch-primary text-on-primary font-bold text-sm shadow-[0_0_20px_rgba(125,211,252,0.25)] hover:bg-primary-fixed hover:text-on-primary-fixed active:scale-[0.98] transition-all touch-manipulation shrink-0"
         >
           <Plus className="w-[18px] h-[18px]" />
           <span>New Secret</span>
@@ -1105,7 +1109,7 @@ export default function VaultClient({ initialItems, vaultSettings }: { initialIt
             
             <div className="p-4 sm:p-5 border-t border-surface-variant flex items-center justify-end gap-2.5 sm:gap-3 bg-surface-container-low/95 backdrop-blur-md shrink-0 relative z-10 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-5">
               <button type="button" onClick={() => setIsAdding(false)} className="flex-1 sm:flex-none px-4 py-3 sm:py-2.5 text-sm font-semibold text-on-surface-variant hover:text-on-surface rounded-xl hover:bg-surface-variant/20 transition-colors touch-manipulation">Cancel</button>
-              <button form="vault-form" type="submit" disabled={loading} className="flex-1 sm:flex-none px-6 py-3 sm:py-2.5 bg-stitch-primary text-on-primary font-bold rounded-xl text-sm hover:bg-primary-fixed active:scale-[0.99] disabled:opacity-50 shadow-md transition-all touch-manipulation">Save & Encrypt</button>
+              <button form="vault-form" type="submit" disabled={loading} className="flex-1 sm:flex-none px-6 py-3 sm:py-2.5 bg-stitch-primary text-on-primary font-bold rounded-xl text-sm hover:bg-primary-fixed hover:text-on-primary-fixed active:scale-[0.99] disabled:opacity-50 shadow-md transition-all touch-manipulation">Save & Encrypt</button>
             </div>
           </div>
         </div>
@@ -1498,7 +1502,7 @@ export default function VaultClient({ initialItems, vaultSettings }: { initialIt
                     <button 
                       type="button" 
                       onClick={handleStartEdit} 
-                      className="px-4 py-2.5 bg-stitch-primary text-on-primary font-bold rounded-xl text-xs sm:text-sm hover:bg-primary-fixed active:scale-[0.99] transition-all flex items-center gap-1.5 shadow-sm touch-manipulation"
+                      className="px-4 py-2.5 bg-stitch-primary text-on-primary font-bold rounded-xl text-xs sm:text-sm hover:bg-primary-fixed hover:text-on-primary-fixed active:scale-[0.99] transition-all flex items-center gap-1.5 shadow-sm touch-manipulation"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                       <span>Edit Secret</span>
@@ -1712,7 +1716,7 @@ export default function VaultClient({ initialItems, vaultSettings }: { initialIt
                     <button 
                       type="submit" 
                       disabled={loading} 
-                      className="px-5 py-2.5 bg-stitch-primary text-on-primary font-bold rounded-xl text-xs sm:text-sm hover:bg-primary-fixed active:scale-[0.99] transition-all disabled:opacity-50 flex items-center gap-2 touch-manipulation"
+                      className="px-5 py-2.5 bg-stitch-primary text-on-primary font-bold rounded-xl text-xs sm:text-sm hover:bg-primary-fixed hover:text-on-primary-fixed active:scale-[0.99] transition-all disabled:opacity-50 flex items-center gap-2 touch-manipulation"
                     >
                       {loading ? "Saving..." : "Save Changes"}
                     </button>

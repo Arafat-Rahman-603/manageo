@@ -319,17 +319,20 @@ export function EmojiPickerPopover({
   useEffect(() => {
     if (!anchorRef) return;
     const initTimer = window.setTimeout(() => updatePortalPosition(), 0);
+    const vv = window.visualViewport;
     window.addEventListener("resize", updatePortalPosition);
     window.addEventListener("scroll", updatePortalPosition, true);
+    vv?.addEventListener("resize", updatePortalPosition);
     return () => {
       window.clearTimeout(initTimer);
       window.removeEventListener("resize", updatePortalPosition);
       window.removeEventListener("scroll", updatePortalPosition, true);
+      vv?.removeEventListener("resize", updatePortalPosition);
     };
   }, [anchorRef, updatePortalPosition]);
 
   useEffect(() => {
-    const onMouseDown = (ev: MouseEvent) => {
+    const onPointerDown = (ev: PointerEvent) => {
       const target = ev.target as Node;
       if (anchorRef?.current && anchorRef.current.contains(target)) {
         return;
@@ -341,10 +344,10 @@ export function EmojiPickerPopover({
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") onClose();
     };
-    document.addEventListener("mousedown", onMouseDown);
+    document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     return () => {
-      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [anchorRef, onClose]);
@@ -501,7 +504,9 @@ export function EmojiPickerPopover({
   );
 
   if (usePortal) {
-    return createPortal(pickerNode, document.body);
+    const portalTarget =
+      anchorRef?.current?.closest("dialog[open]") ?? document.body;
+    return createPortal(pickerNode, portalTarget);
   }
   return pickerNode;
 }

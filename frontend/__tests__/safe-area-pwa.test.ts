@@ -12,8 +12,8 @@ describe("Safe Area & PWA Notch Resilience", () => {
     expect(manifest.display).toBe("standalone");
     expect(manifest.display_override).toContain("standalone");
     expect(manifest.display_override).toContain("window-controls-overlay");
-    expect(manifest.theme_color).toBe("#09090b");
-    expect(manifest.background_color).toBe("#09090b");
+    expect(manifest.theme_color).toBe("#0a0e1a");
+    expect(manifest.background_color).toBe("#0a0e1a");
   });
 
   test("globals.css defines cross-device safe-area tokens and PWA standalone notch fallback", () => {
@@ -38,13 +38,13 @@ describe("Safe Area & PWA Notch Resilience", () => {
     expect(css).toContain("var(--safe-area-bottom");
   });
 
-  test("RootLayout includes viewport-fit=cover, theme-color, and mounts SafeAreaManager", () => {
+  test("RootLayout includes viewportFit cover, themeColor, and mounts SafeAreaManager", () => {
     const layoutPath = path.join(rootDir, "src", "app", "layout.tsx");
     const layout = fs.readFileSync(layoutPath, "utf-8");
 
     expect(layout).toContain('viewportFit: "cover"');
-    expect(layout).toContain('viewport-fit=cover');
-    expect(layout).toContain('name="theme-color"');
+    expect(layout).toContain('interactiveWidget: "resizes-content"');
+    expect(layout).toContain("themeColor:");
     expect(layout).toContain("SafeAreaManager");
     expect(layout).toContain("<SafeAreaManager />");
   });

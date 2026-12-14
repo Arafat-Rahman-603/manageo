@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 use std::convert::Infallible;
+use std::str::FromStr;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,7 +13,11 @@ use axum::response::sse::{Event, Sse};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use chrono::{DateTime, Datelike, Duration as ChronoDuration, FixedOffset, Timelike, Utc};
+use chrono::{
+    DateTime, Datelike, Duration as ChronoDuration, FixedOffset, NaiveDate, NaiveTime, Offset,
+    TimeZone, Timelike, Utc,
+};
+use chrono_tz::Tz;
 use futures::stream::Stream;
 use futures::TryStreamExt;
 use mongodb::bson::{doc, oid::ObjectId, Bson, DateTime as BsonDateTime, Document};
@@ -528,7 +534,10 @@ async fn update_notifications(
 
     if body.action.as_deref() == Some("markAllRead") {
         let mut filter = user_filter;
-        filter.insert("readAt", doc! { "$exists": false });
+        filter.insert(
+            "$or",
+            vec![doc! { "readAt": { "$exists": false } }, doc! { "readAt": Bson::Null }],
+        );
         notif_col
             .update_many(filter, doc! { "$set": { "readAt": now_bson() } })
             .await?;
@@ -1110,131 +1119,54 @@ async fn run_morning_summary_cron(
     headers: HeaderMap,
 ) -> AppResult<Json<Value>> {
     verify_cron_header(&headers, &state.config.cron_secret)?;
+    // Delegate directly to process_daily_summaries so only one unified summary system runs.
+    let res = process_daily_summaries(&state, None, None).await;
+    let sent_count = res
+        .get("morningSent")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    Ok(Json(json!({ "success": true, "sentCount": sent_count, "details": res })))
+}
 
-    let cursor = state
-        .db
-        .col("users")
-        .find(doc! { "preferences.notificationSettings.taskReminders": { "$ne": false } })
-        .await?;
-    let users: Vec<Document> = cursor.try_collect().await?;
-
-    let mut sent_count: usize = 0;
-    let now = Utc::now();
-
-    for u in users {
-        let Some(uid_oid) = u.get_object_id("_id").ok() else {
-            continue;
-        };
-        let uid_str = uid_oid.to_hex();
-        let tz = u
-            .get_document("preferences")
-            .ok()
-            .and_then(|p| p.get_str("timezone").ok())
-            .unwrap_or("UTC");
-        let local_now = to_local_dt(now, tz);
-        if local_now.hour() != 8 {
-            continue;
-        }
-
-        let today_str = format!(
-            "{}/{}/{}",
-            local_now.month(),
-            local_now.day(),
-            local_now.year()
-        );
-        let existing = state
-            .db
-            .col("notifications")
-            .find_one(doc! {
-                "userId": uid_oid,
-                "type": "MORNING_SUMMARY",
-                "$or": [
-                    { "title": { "$regex": &today_str } },
-                    { "body": { "$regex": &today_str } }
-                ]
-            })
-            .await?;
-
-        if existing.is_some() {
-            continue;
-        }
-
-        let start_day = now
-            .date_naive()
-            .and_hms_opt(0, 0, 0)
-            .map(|ndt| BsonDateTime::from_millis(ndt.and_utc().timestamp_millis()))
-            .unwrap_or_else(now_bson);
-        let end_day = now
-            .date_naive()
-            .and_hms_opt(23, 59, 59)
-            .map(|ndt| BsonDateTime::from_millis(ndt.and_utc().timestamp_millis()))
-            .unwrap_or_else(now_bson);
-
-        let tasks_today = state
-            .db
-            .col("tasks")
-            .count_documents(doc! {
-                "userId": uid_oid,
-                "status": { "$ne": "Completed" },
-                "dueDate": { "$gte": start_day, "$lte": end_day }
-            })
-            .await
-            .unwrap_or(0);
-
-        let routines_today = state
-            .db
-            .col("routines")
-            .count_documents(doc! {
-                "userId": uid_oid,
-                "isActive": true
-            })
-            .await
-            .unwrap_or(0);
-
-        if tasks_today > 0 || routines_today > 0 {
-            let title = "Good Morning! ☀️";
-            let body = format!(
-                "You have {} tasks and {} routines scheduled for today. Have a great day! [{}]",
-                tasks_today, routines_today, today_str
-            );
-            let ts = now_bson();
-            state
-                .db
-                .col("notifications")
-                .insert_one(doc! {
-                    "_id": ObjectId::new(),
-                    "userId": uid_oid,
-                    "type": "MORNING_SUMMARY",
-                    "title": title,
-                    "body": &body,
-                    "url": "/dashboard",
-                    "status": "SENT",
-                    "sentAt": ts,
-                    "createdAt": ts,
-                    "updatedAt": ts,
-                })
-                .await?;
-
-            let _ = send_push_to_users(
-                &state.http,
-                &state.config,
-                &state.db,
-                std::slice::from_ref(&uid_str),
-                title,
-                &body,
-                Some("/dashboard"),
-                Some("MORNING_SUMMARY"),
-                None,
-                None,
-                None,
-            )
-            .await;
-
-            sent_count += 1;
+pub async fn get_user_timezone_or_default(db: &Db, user_id: &str) -> String {
+    if let Some(pref) = db
+        .col("notificationpreferences")
+        .find_one(oid_or_str_doc("userId", user_id))
+        .await
+        .ok()
+        .flatten()
+    {
+        if let Ok(tz) = pref.get_str("timezone") {
+            let trimmed = tz.trim();
+            if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("UTC") {
+                return trimmed.to_string();
+            }
         }
     }
+    get_user_timezone(db, user_id)
+        .await
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "UTC".to_string())
+}
 
-    Ok(Json(json!({ "success": true, "sentCount": sent_count })))
+pub fn local_date_time_to_utc(tz_str: &str, date: NaiveDate, hour: u32, min: u32) -> DateTime<Utc> {
+    let time = NaiveTime::from_hms_opt(hour, min, 0)
+        .unwrap_or_else(|| NaiveTime::from_hms_opt(0, 0, 0).expect("valid midnight"));
+    let naive_dt = date.and_time(time);
+    let trimmed = tz_str.trim();
+    if let Ok(iana_tz) = Tz::from_str(trimmed) {
+        if let Some(local_dt) = iana_tz.from_local_datetime(&naive_dt).earliest() {
+            return local_dt.with_timezone(&Utc);
+        }
+    }
+    let mins = resolve_tz_offset_minutes(trimmed);
+    let offset = FixedOffset::east_opt(mins * 60)
+        .unwrap_or_else(|| FixedOffset::east_opt(0).expect("zero offset"));
+    offset
+        .from_local_datetime(&naive_dt)
+        .earliest()
+        .map(|d| d.with_timezone(&Utc))
+        .unwrap_or_else(|| Utc.from_utc_datetime(&naive_dt))
 }
 
 fn resolve_tz_offset_minutes(tz: &str) -> i32 {
@@ -1259,32 +1191,7 @@ fn resolve_tz_offset_minutes(tz: &str) -> i32 {
             return off;
         }
     }
-    match trimmed {
-        "Asia/Dhaka" | "Asia/Almaty" | "Asia/Omsk" => 6 * 60,
-        "Asia/Kolkata" | "Asia/Calcutta" | "Asia/Colombo" => 5 * 60 + 30,
-        "Asia/Kathmandu" => 5 * 60 + 45,
-        "Asia/Karachi" | "Asia/Tashkent" => 5 * 60,
-        "Asia/Dubai" | "Asia/Muscat" => 4 * 60,
-        "Asia/Riyadh" | "Europe/Moscow" | "Africa/Nairobi" => 3 * 60,
-        "Asia/Bangkok" | "Asia/Jakarta" | "Asia/Ho_Chi_Minh" => 7 * 60,
-        "Asia/Singapore" | "Asia/Shanghai" | "Asia/Hong_Kong" | "Asia/Taipei" | "Australia/Perth" => {
-            8 * 60
-        }
-        "Asia/Tokyo" | "Asia/Seoul" => 9 * 60,
-        "Australia/Sydney" | "Australia/Melbourne" => 10 * 60,
-        "Pacific/Auckland" => 12 * 60,
-        "Europe/London" | "Europe/Dublin" | "Europe/Lisbon" => 0,
-        "Europe/Berlin" | "Europe/Paris" | "Europe/Rome" | "Europe/Madrid" | "Europe/Amsterdam" => {
-            60
-        }
-        "Europe/Athens" | "Europe/Istanbul" | "Africa/Cairo" => 2 * 60,
-        "America/New_York" | "America/Toronto" => -5 * 60,
-        "America/Chicago" | "America/Mexico_City" => -6 * 60,
-        "America/Denver" => -7 * 60,
-        "America/Los_Angeles" | "America/Vancouver" => -8 * 60,
-        "America/Sao_Paulo" => -3 * 60,
-        _ => 0,
-    }
+    0
 }
 
 fn parse_hhmm_offset(s: &str) -> Option<i32> {
@@ -1300,11 +1207,81 @@ fn parse_hhmm_offset(s: &str) -> Option<i32> {
     Some(sign * (h * 60 + m))
 }
 
-fn to_local_dt(utc: DateTime<Utc>, tz: &str) -> DateTime<FixedOffset> {
-    let mins = resolve_tz_offset_minutes(tz);
+pub fn to_local_dt(utc: DateTime<Utc>, tz: &str) -> DateTime<FixedOffset> {
+    let trimmed = tz.trim();
+    if let Ok(iana_tz) = Tz::from_str(trimmed) {
+        let dt = utc.with_timezone(&iana_tz);
+        return dt.with_timezone(&dt.offset().fix());
+    }
+    let mins = resolve_tz_offset_minutes(trimmed);
     let offset = FixedOffset::east_opt(mins * 60)
         .unwrap_or_else(|| FixedOffset::east_opt(0).expect("zero offset"));
     utc.with_timezone(&offset)
+}
+
+pub fn is_in_quiet_hours(pref: &Document, now: DateTime<Utc>, tz: &str) -> bool {
+    let Some(qh) = pref.get_document("quietHours").ok() else {
+        return false;
+    };
+    if !qh.get_bool("enabled").unwrap_or(false) {
+        return false;
+    }
+    let (Ok(start_s), Ok(end_s)) = (qh.get_str("start"), qh.get_str("end")) else {
+        return false;
+    };
+    let local_now = to_local_dt(now, tz);
+    let cur_mins = local_now.hour() * 60 + local_now.minute();
+    let parse_hm = |s: &str| -> u32 {
+        let mut p = s.split(':');
+        let h: u32 = p.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+        let m: u32 = p.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+        h * 60 + m
+    };
+    let start_num = parse_hm(start_s);
+    let end_num = parse_hm(end_s);
+    if start_num <= end_num {
+        cur_mins >= start_num && cur_mins <= end_num
+    } else {
+        cur_mins >= start_num || cur_mins <= end_num
+    }
+}
+
+pub async fn filter_push_allowed_users(
+    db: &Db,
+    user_ids: &[String],
+    bypass_quiet_hours: bool,
+) -> Vec<String> {
+    if user_ids.is_empty() {
+        return Vec::new();
+    }
+    let now = Utc::now();
+    let mut allowed = Vec::with_capacity(user_ids.len());
+    for uid in user_ids {
+        let pref_opt = db
+            .col("notificationpreferences")
+            .find_one(oid_or_str_doc("userId", uid))
+            .await
+            .ok()
+            .flatten();
+        if let Some(pref) = pref_opt {
+            if pref.get_bool("pushEnabled") == Ok(false) {
+                continue;
+            }
+            if !bypass_quiet_hours {
+                let mut tz = pref.get_str("timezone").unwrap_or("UTC").to_string();
+                if tz.trim().is_empty() || tz.eq_ignore_ascii_case("UTC") {
+                    if let Some(utz) = get_user_timezone(db, uid).await {
+                        tz = utz;
+                    }
+                }
+                if is_in_quiet_hours(&pref, now, &tz) {
+                    continue;
+                }
+            }
+        }
+        allowed.push(uid.clone());
+    }
+    allowed
 }
 
 fn format_date_in_tz(utc: DateTime<Utc>, tz: &str) -> String {
@@ -1506,7 +1483,12 @@ async fn process_due_reminders(state: &AppState, filter_user_id: Option<&str>, l
         match entity_type {
             "Task" if task_enabled => {
                 if let Some(eoid) = entity_oid {
-                    if let Ok(Some(task)) = state.db.col("tasks").find_one(doc! { "_id": eoid }).await {
+                    if let Ok(Some(task)) = state
+                        .db
+                        .col("tasks")
+                        .find_one(doc! { "_id": eoid, "isDeleted": { "$ne": true } })
+                        .await
+                    {
                         let t_title = task.get_str("title").unwrap_or("Task");
                         let t_prio = task.get_str("priority").unwrap_or("");
                         if t_prio == "High" || t_prio == "Urgent" {
@@ -1566,8 +1548,11 @@ async fn process_due_reminders(state: &AppState, filter_user_id: Option<&str>, l
             }
             "Routine" if routine_enabled => {
                 if let Some(eoid) = entity_oid {
-                    if let Ok(Some(routine)) =
-                        state.db.col("routines").find_one(doc! { "_id": eoid }).await
+                    if let Ok(Some(routine)) = state
+                        .db
+                        .col("routines")
+                        .find_one(doc! { "_id": eoid, "isDeleted": { "$ne": true } })
+                        .await
                     {
                         if routine.get_bool("isActive").unwrap_or(false) {
                             let r_name = routine.get_str("name").unwrap_or("Routine");
@@ -1683,15 +1668,13 @@ async fn process_due_reminders(state: &AppState, filter_user_id: Option<&str>, l
                     .unwrap_or(false)
                 {
                     if let Some(uoid) = user_oid {
-                        let start = now
-                            .date_naive()
-                            .and_hms_opt(0, 0, 0)
-                            .map(|d| BsonDateTime::from_millis(d.and_utc().timestamp_millis()))
-                            .unwrap_or_else(now_bson);
+                        let local_today = to_local_dt(now, &tz).date_naive();
+                        let start_utc = local_date_time_to_utc(&tz, local_today, 0, 0);
+                        let start = BsonDateTime::from_millis(start_utc.timestamp_millis());
                         if let Ok(c) = state
                             .db
                             .col("ideas")
-                            .find(doc! { "userId": uoid, "createdAt": { "$gte": start } })
+                            .find(doc! { "userId": uoid, "isDeleted": { "$ne": true }, "createdAt": { "$gte": start } })
                             .await
                         {
                             let docs: Vec<Document> = c.try_collect().await.unwrap_or_default();
@@ -1758,7 +1741,7 @@ async fn process_due_reminders(state: &AppState, filter_user_id: Option<&str>, l
                         let etitle = ev.get_str("title").unwrap_or("Event");
                         title = format!("Event Reminder: {etitle}");
                         body = "Event is starting soon.".to_string();
-                        url = "/dashboard/calendar".to_string();
+                        url = "/dashboard/today".to_string();
                         should_send = true;
                         notif_type = "EVENT_REMINDER".to_string();
                     }
@@ -1771,7 +1754,7 @@ async fn process_due_reminders(state: &AppState, filter_user_id: Option<&str>, l
                         let hname = h.get_str("name").unwrap_or("Habit");
                         title = format!("Habit Reminder: {hname}");
                         body = "Don't forget to complete your habit today!".to_string();
-                        url = "/dashboard/habits".to_string();
+                        url = "/dashboard/routines".to_string();
                         should_send = true;
                         notif_type = "HABIT_REMINDER".to_string();
                     }
@@ -1785,7 +1768,7 @@ async fn process_due_reminders(state: &AppState, filter_user_id: Option<&str>, l
                             let gtitle = g.get_str("title").unwrap_or("Goal");
                             title = format!("Goal Reminder: {gtitle}");
                             body = "Keep working towards your goal!".to_string();
-                            url = "/dashboard/goals".to_string();
+                            url = "/dashboard/money".to_string();
                             should_send = true;
                             notif_type = "GOAL_REMINDER".to_string();
                         }
@@ -1804,7 +1787,7 @@ async fn process_due_reminders(state: &AppState, filter_user_id: Option<&str>, l
                             let sname = sub.get_str("name").unwrap_or("Subscription");
                             title = format!("Subscription Reminder: {sname}");
                             body = "Your subscription is renewing soon.".to_string();
-                            url = "/dashboard/finances/subscriptions".to_string();
+                            url = "/dashboard/money/reminders".to_string();
                             should_send = true;
                             notif_type = "SUBSCRIPTION_REMINDER".to_string();
                         }
@@ -1830,7 +1813,7 @@ async fn process_due_reminders(state: &AppState, filter_user_id: Option<&str>, l
                     if let Ok(Some(fin)) = state
                         .db
                         .col("financialreminders")
-                        .find_one(doc! { "_id": eoid })
+                        .find_one(doc! { "_id": eoid, "isDeleted": { "$ne": true } })
                         .await
                     {
                         if fin.get_str("status").unwrap_or("") == "active" {
@@ -1949,6 +1932,10 @@ async fn process_due_reminders(state: &AppState, filter_user_id: Option<&str>, l
                 .ok()
                 .flatten();
 
+            let already_sent = existing
+                .as_ref()
+                .and_then(|d| d.get_str("status").ok())
+                == Some("SENT");
             let notif_id_str = if let Some(ex) = existing {
                 get_id_string(&ex, "_id").unwrap_or_default()
             } else {
@@ -1991,7 +1978,7 @@ async fn process_due_reminders(state: &AppState, filter_user_id: Option<&str>, l
                 }
             };
 
-            if push_enabled && !notif_id_str.is_empty() {
+            if push_enabled && !already_sent && !notif_id_str.is_empty() {
                 let _ = send_push_to_users(
                     &state.http,
                     &state.config,
@@ -2029,15 +2016,22 @@ async fn process_due_reminders(state: &AppState, filter_user_id: Option<&str>, l
             )
             .await;
 
-        // Generate next recurring routine reminder
+        // Generate next recurring routine reminder without quiet-hours drift or catch-up spam
         if entity_type == "Routine"
             && meta
                 .and_then(|m| m.get_bool("isMainReminder").ok())
                 .unwrap_or(false)
         {
             if let Some(eoid) = entity_oid {
-                if let Ok(Some(routine)) =
-                    state.db.col("routines").find_one(doc! { "_id": eoid }).await
+                if let Ok(Some(routine)) = state
+                    .db
+                    .col("routines")
+                    .find_one(doc! {
+                        "_id": eoid,
+                        "isActive": true,
+                        "isDeleted": { "$ne": true },
+                    })
+                    .await
                 {
                     if let Ok(schedule) = routine.get_array("schedule") {
                         if !schedule.is_empty() {
@@ -2054,57 +2048,80 @@ async fn process_due_reminders(state: &AppState, filter_user_id: Option<&str>, l
                                 .flatten();
 
                             if existing_pending.is_none() {
-                                if let Ok(remind_dt) = locked.get_datetime("remindAt") {
-                                    let base_ms = remind_dt.timestamp_millis();
-                                    let sched_strs: Vec<String> = schedule
-                                        .iter()
-                                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                                        .collect();
-                                    let days_to_add = if sched_strs.iter().any(|s| s == "Daily") {
-                                        1i64
-                                    } else {
-                                        let base_utc = DateTime::<Utc>::from_timestamp_millis(base_ms)
-                                            .unwrap_or(now);
-                                        let mut found = 1i64;
-                                        while found <= 7 {
-                                            let cand = base_utc + ChronoDuration::days(found);
-                                            let day_name = match cand.weekday() {
-                                                chrono::Weekday::Sun => "Sunday",
-                                                chrono::Weekday::Mon => "Monday",
-                                                chrono::Weekday::Tue => "Tuesday",
-                                                chrono::Weekday::Wed => "Wednesday",
-                                                chrono::Weekday::Thu => "Thursday",
-                                                chrono::Weekday::Fri => "Friday",
-                                                chrono::Weekday::Sat => "Saturday",
-                                            };
-                                            if sched_strs.iter().any(|s| s == day_name) {
-                                                break;
-                                            }
-                                            found += 1;
-                                        }
-                                        found
+                                let sched_strs: Vec<String> = schedule
+                                    .iter()
+                                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                                    .collect();
+                                let canonical_time = routine
+                                    .get_str("startTime")
+                                    .ok()
+                                    .and_then(|s| {
+                                        let mut parts = s.trim().split(':');
+                                        let h = parts.next()?.parse::<u32>().ok().filter(|&x| x < 24)?;
+                                        let m = parts.next()?.parse::<u32>().ok().filter(|&x| x < 60)?;
+                                        Some((h, m))
+                                    })
+                                    .unwrap_or_else(|| {
+                                        let fallback_local = locked
+                                            .get_datetime("remindAt")
+                                            .ok()
+                                            .and_then(|dt| DateTime::<Utc>::from_timestamp_millis(dt.timestamp_millis()))
+                                            .map(|utc| to_local_dt(utc, &tz))
+                                            .unwrap_or_else(|| to_local_dt(now, &tz));
+                                        (fallback_local.hour(), fallback_local.minute())
+                                    });
+                                let local_today = to_local_dt(now, &tz).date_naive();
+                                let mut next_utc_opt: Option<DateTime<Utc>> = None;
+                                for day_offset in 1..=7 {
+                                    let cand_date = local_today + ChronoDuration::days(day_offset);
+                                    let day_name = match cand_date.weekday() {
+                                        chrono::Weekday::Sun => "Sunday",
+                                        chrono::Weekday::Mon => "Monday",
+                                        chrono::Weekday::Tue => "Tuesday",
+                                        chrono::Weekday::Wed => "Wednesday",
+                                        chrono::Weekday::Thu => "Thursday",
+                                        chrono::Weekday::Fri => "Friday",
+                                        chrono::Weekday::Sat => "Saturday",
                                     };
-                                    let next_dt = BsonDateTime::from_millis(
-                                        base_ms + days_to_add * 24 * 60 * 60 * 1000,
-                                    );
-                                    let mut next_meta = meta.cloned().unwrap_or_default();
-                                    next_meta.insert("isMainReminder", true);
-                                    let ts = now_bson();
-                                    let _ = reminders_col
-                                        .insert_one(doc! {
-                                            "_id": ObjectId::new(),
-                                            "userId": locked.get("userId").cloned().unwrap_or(Bson::Null),
-                                            "entityType": "Routine",
-                                            "entityId": eoid,
-                                            "remindAt": next_dt,
-                                            "notificationType": locked.get_str("notificationType").unwrap_or("in-app"),
-                                            "status": "pending",
-                                            "metadata": next_meta,
-                                            "createdAt": ts,
-                                            "updatedAt": ts,
-                                        })
-                                        .await;
+                                    if sched_strs.iter().any(|s| s == "Daily" || s == day_name) {
+                                        let cand_utc = local_date_time_to_utc(
+                                            &tz,
+                                            cand_date,
+                                            canonical_time.0,
+                                            canonical_time.1,
+                                        );
+                                        if cand_utc > now {
+                                            next_utc_opt = Some(cand_utc);
+                                            break;
+                                        }
+                                    }
                                 }
+                                let next_utc = next_utc_opt.unwrap_or_else(|| {
+                                    local_date_time_to_utc(
+                                        &tz,
+                                        local_today + ChronoDuration::days(1),
+                                        canonical_time.0,
+                                        canonical_time.1,
+                                    )
+                                });
+                                let next_dt = BsonDateTime::from_millis(next_utc.timestamp_millis());
+                                let mut next_meta = meta.cloned().unwrap_or_default();
+                                next_meta.insert("isMainReminder", true);
+                                let ts = now_bson();
+                                let _ = reminders_col
+                                    .insert_one(doc! {
+                                        "_id": ObjectId::new(),
+                                        "userId": locked.get("userId").cloned().unwrap_or(Bson::Null),
+                                        "entityType": "Routine",
+                                        "entityId": eoid,
+                                        "remindAt": next_dt,
+                                        "notificationType": locked.get_str("notificationType").unwrap_or("in-app"),
+                                        "status": "pending",
+                                        "metadata": next_meta,
+                                        "createdAt": ts,
+                                        "updatedAt": ts,
+                                    })
+                                    .await;
                             }
                         }
                     }
@@ -2113,44 +2130,54 @@ async fn process_due_reminders(state: &AppState, filter_user_id: Option<&str>, l
         }
     }
 
-    let summary_res = process_daily_summaries(state, filter_user_id, None).await;
-    let midnight_sent = summary_res
-        .get("midnightSent")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0) as usize;
-    let morning_sent = summary_res
-        .get("morningSent")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0) as usize;
-    sent_count += midnight_sent + morning_sent;
-
-    // Report earliest upcoming pending reminder so adaptive scheduler wakes right on time
-    let after_now = Utc::now();
-    let after_dt = BsonDateTime::from_millis(after_now.timestamp_millis());
-    let mut next_query = doc! {
-        "status": "pending",
-        "remindAt": { "$gt": after_dt },
-    };
-    if let Some(uid) = filter_user_id {
-        if let Some(oid) = parse_oid(uid) {
-            next_query.insert("$or", vec![doc! { "userId": oid }, doc! { "userId": uid }]);
-        } else {
-            next_query.insert("userId", uid);
+    let now_epoch = now.timestamp();
+    let prev_summary_epoch = state.last_daily_summary_epoch.load(Ordering::Relaxed);
+    let should_run_summaries = filter_user_id.is_some() || now_epoch - prev_summary_epoch >= 60;
+    if should_run_summaries {
+        if filter_user_id.is_none() {
+            state
+                .last_daily_summary_epoch
+                .store(now_epoch, Ordering::Relaxed);
         }
+        let summary_res = process_daily_summaries(state, filter_user_id, None).await;
+        let midnight_sent = summary_res
+            .get("midnightSent")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        let morning_sent = summary_res
+            .get("morningSent")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        sent_count += midnight_sent + morning_sent;
     }
-    let next_due_in_ms: Option<i64> = match reminders_col
-        .find(next_query)
-        .sort(doc! { "remindAt": 1 })
-        .limit(1)
-        .await
-    {
-        Ok(cursor) => {
-            let docs: Vec<Document> = cursor.try_collect().await.unwrap_or_default();
-            docs.first()
-                .and_then(|d| d.get_datetime("remindAt").ok())
-                .map(|dt| (dt.timestamp_millis() - after_now.timestamp_millis()).max(1000))
+
+    // Report earliest upcoming pending reminder (or 1000ms immediately if backlog >= limit)
+    let next_due_in_ms: Option<i64> = if processed_count >= limit as usize {
+        Some(1000)
+    } else {
+        let after_now = Utc::now();
+        let mut next_query = doc! { "status": "pending" };
+        if let Some(uid) = filter_user_id {
+            if let Some(oid) = parse_oid(uid) {
+                next_query.insert("$or", vec![doc! { "userId": oid }, doc! { "userId": uid }]);
+            } else {
+                next_query.insert("userId", uid);
+            }
         }
-        Err(_) => None,
+        match reminders_col
+            .find(next_query)
+            .sort(doc! { "remindAt": 1 })
+            .limit(1)
+            .await
+        {
+            Ok(cursor) => {
+                let docs: Vec<Document> = cursor.try_collect().await.unwrap_or_default();
+                docs.first()
+                    .and_then(|d| d.get_datetime("remindAt").ok())
+                    .map(|dt| (dt.timestamp_millis() - after_now.timestamp_millis()).max(1000))
+            }
+            Err(_) => None,
+        }
     };
 
     json!({
@@ -2497,7 +2524,7 @@ async fn gather_day_overview(
 ) -> (usize, usize, usize, usize, Option<String>, String) {
     let tasks: Vec<Document> = match db
         .col("tasks")
-        .find(doc! { "userId": user_oid, "status": { "$nin": ["Completed", "Cancelled"] } })
+        .find(doc! { "userId": user_oid, "isDeleted": { "$ne": true }, "status": { "$nin": ["Completed", "Cancelled"] } })
         .await
     {
         Ok(c) => c.try_collect().await.unwrap_or_default(),
@@ -2505,7 +2532,7 @@ async fn gather_day_overview(
     };
     let routines: Vec<Document> = match db
         .col("routines")
-        .find(doc! { "userId": user_oid, "isActive": true })
+        .find(doc! { "userId": user_oid, "isDeleted": { "$ne": true }, "isActive": true })
         .await
     {
         Ok(c) => c.try_collect().await.unwrap_or_default(),

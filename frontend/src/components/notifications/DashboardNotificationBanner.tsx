@@ -13,6 +13,11 @@ import {
   X,
 } from "lucide-react";
 import { useNotificationHealth } from "@/hooks/useNotificationHealth";
+import {
+  getEffectiveNotificationPermission,
+  isNativeManageoApp,
+  requestEffectiveNotificationPermission,
+} from "@/lib/notifications/dispatch-client-notification";
 import { initFirebasePush } from "@/lib/notifications/firebase-client";
 import { readActiveClientLanguage } from "@/lib/client-language";
 import { useSession } from "next-auth/react";
@@ -51,17 +56,17 @@ export function DashboardNotificationBanner() {
     return null;
   }
 
-  // If the browser already has notification permission granted, never prompt to enable
-  if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+  // If the browser or native app already has notification permission granted, never prompt to enable
+  if (typeof window !== "undefined" && getEffectiveNotificationPermission() === "granted") {
     return null;
   }
 
-  // Handle direct enable for standard browsers / PWA
+  // Handle direct enable for standard browsers / PWA / native app
   const handleTurnOn = async () => {
     setLoading(true);
     try {
-      if (typeof window !== "undefined" && "Notification" in window) {
-        const perm = await Notification.requestPermission();
+      if (typeof window !== "undefined" && (isNativeManageoApp() || "Notification" in window)) {
+        const perm = await requestEffectiveNotificationPermission();
         if (perm === "granted") {
           await fetch("/api/notifications/preferences", {
             method: "PUT",
@@ -69,7 +74,7 @@ export function DashboardNotificationBanner() {
             body: JSON.stringify({ pushEnabled: true }),
           }).catch(console.error);
 
-          if (userId) {
+          if (userId && !isNativeManageoApp()) {
             await Promise.race([
               initFirebasePush(userId),
               new Promise((resolve) => setTimeout(resolve, 3500)),

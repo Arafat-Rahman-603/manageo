@@ -12,32 +12,71 @@ const PACKAGE_DIR = ["app", "manageo", "messenger"];
 
 const BUBBLE_CHAT_ACTIVITY_KT = `package ${ANDROID_PACKAGE}
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.DownloadManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.DownloadListener
+import android.webkit.PermissionRequest
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 
 class BubbleChatActivity : AppCompatActivity() {
   private var webView: WebView? = null
+  private var lastLoadedUrl: String? = null
+  private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
+
+  private val filePickerLauncher = registerForActivityResult(
+    ActivityResultContracts.StartActivityForResult()
+  ) { result ->
+    val cb = fileUploadCallback
+    fileUploadCallback = null
+    if (cb == null) return@registerForActivityResult
+    val uris = if (result.resultCode == Activity.RESULT_OK) {
+      val data = result.data
+      val clip = data?.clipData
+      if (clip != null && clip.itemCount > 0) {
+        Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
+      } else {
+        data?.data?.let { arrayOf(it) } ?: emptyArray()
+      }
+    } else {
+      emptyArray()
+    }
+    cb.onReceiveValue(if (uris.isEmpty()) null else uris)
+  }
 
   companion object {
     const val EXTRA_CHAT_URL = "manageo_chat_url"
     const val EXTRA_CONVERSATION_ID = "manageo_conversation_id"
+    private const val ORIGIN = "https://manageo.axiomixs.com"
     private const val DEFAULT_URL = "https://manageo.axiomixs.com/dashboard/messages"
 
     fun sanitizeManageoUrl(raw: String?): String {
       val trimmed = (raw ?: "").trim()
-      val base = if (trimmed.startsWith("https://manageo.axiomixs.com/")) {
-        trimmed
-      } else {
-        DEFAULT_URL
+      val base = when {
+        trimmed.startsWith("https://manageo.axiomixs.com/") ||
+          trimmed.startsWith("https://www.manageo.axiomixs.com/") -> trimmed
+        trimmed.startsWith("/") -> ORIGIN + trimmed
+        else -> DEFAULT_URL
       }
       return if (base.contains("bubble=")) {
         base
@@ -47,11 +86,48 @@ class BubbleChatActivity : AppCompatActivity() {
         base + "?bubble=1"
       }
     }
+
+    private fun isAllowedInBubbleWebView(url: String): Boolean {
+      return url.startsWith("https://manageo.axiomixs.com/") ||
+        url.startsWith("https://www.manageo.axiomixs.com/") ||
+        url.startsWith("about:") ||
+        url.startsWith("blob:") ||
+        url.startsWith("data:")
+    }
+  }
+
+  private fun injectBubbleFlags(view: WebView?) {
+    view?.evaluateJavascript(
+      """
+      try {
+        window.__MANAGEO_NATIVE_APP__ = true;
+        document.documentElement.classList.add("pwa-standalone", "manageo-native-app", "manageo-bubble-view");
+        document.documentElement.style.setProperty("--safe-area-top", "0px");
+        document.documentElement.style.setProperty("--safe-area-bottom", "0px");
+      } catch (e) {}
+      """.trimIndent(),
+      null
+    )
   }
 
   @SuppressLint("SetJavaScriptEnabled")
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+
+    onBackPressedDispatcher.addCallback(
+      this,
+      object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+          val wv = webView
+          if (wv != null && wv.canGoBack()) {
+            wv.goBack()
+          } else {
+            isEnabled = false
+            onBackPressedDispatcher.onBackPressed()
+          }
+        }
+      }
+    )
 
     val wv = WebView(this).apply {
       layoutParams = ViewGroup.LayoutParams(
@@ -62,49 +138,164 @@ class BubbleChatActivity : AppCompatActivity() {
       settings.apply {
         javaScriptEnabled = true
         domStorageEnabled = true
+        databaseEnabled = true
         cacheMode = WebSettings.LOAD_DEFAULT
         mediaPlaybackRequiresUserGesture = false
+        builtInZoomControls = false
+        displayZoomControls = false
+        useWideViewPort = true
+        loadWithOverviewMode = true
         textZoom = 100
         setSupportMultipleWindows(false)
       }
       CookieManager.getInstance().setAcceptCookie(true)
       CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+
+      webChromeClient = object : WebChromeClient() {
+        override fun onPermissionRequest(request: PermissionRequest?) {
+          if (request == null) return
+          runOnUiThread {
+            val granted = mutableListOf<String>()
+            for (res in request.resources) {
+              when (res) {
+                PermissionRequest.RESOURCE_AUDIO_CAPTURE -> {
+                  if (ContextCompat.checkSelfPermission(
+                      this@BubbleChatActivity,
+                      Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                  ) {
+                    granted.add(res)
+                  }
+                }
+                PermissionRequest.RESOURCE_VIDEO_CAPTURE -> {
+                  if (ContextCompat.checkSelfPermission(
+                      this@BubbleChatActivity,
+                      Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+                  ) {
+                    granted.add(res)
+                  }
+                }
+                else -> granted.add(res)
+              }
+            }
+            if (granted.isNotEmpty()) {
+              request.grant(granted.toTypedArray())
+            } else {
+              request.deny()
+            }
+          }
+        }
+
+        override fun onShowFileChooser(
+          webView: WebView?,
+          callback: ValueCallback<Array<Uri>>?,
+          fileChooserParams: FileChooserParams?
+        ): Boolean {
+          fileUploadCallback?.onReceiveValue(null)
+          fileUploadCallback = callback
+          return try {
+            val intent = fileChooserParams?.createIntent()
+              ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+              }
+            filePickerLauncher.launch(intent)
+            true
+          } catch (_: Throwable) {
+            fileUploadCallback?.onReceiveValue(null)
+            fileUploadCallback = null
+            false
+          }
+        }
+      }
+
+      setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+        try {
+          if (url.startsWith("http://") || url.startsWith("https://")) {
+            val req = DownloadManager.Request(Uri.parse(url)).apply {
+              if (!mimetype.isNullOrBlank()) setMimeType(mimetype)
+              addRequestHeader("User-Agent", userAgent ?: "Manageo")
+              val cookie = CookieManager.getInstance().getCookie(url)
+              if (!cookie.isNullOrBlank()) addRequestHeader("Cookie", cookie)
+              val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
+              setTitle(fileName)
+              setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+              setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+            }
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+            dm?.enqueue(req)
+          } else {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+          }
+        } catch (_: Throwable) {
+          // ignore download launch error
+        }
+      })
+
       webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(
           view: WebView?,
           request: WebResourceRequest?
         ): Boolean {
           val url = request?.url?.toString() ?: return false
-          return !url.startsWith("https://manageo.axiomixs.com/")
+          if (isAllowedInBubbleWebView(url)) {
+            return false
+          }
+          try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+          } catch (_: Throwable) {
+            // ignore external viewer errors
+          }
+          return true
+        }
+
+        override fun onPageStarted(
+          view: WebView?,
+          url: String?,
+          favicon: android.graphics.Bitmap?
+        ) {
+          super.onPageStarted(view, url, favicon)
+          injectBubbleFlags(view)
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
           super.onPageFinished(view, url)
-          view?.evaluateJavascript(
-            """
-            try {
-              window.__MANAGEO_NATIVE_APP__ = true;
-              document.documentElement.classList.add("pwa-standalone", "manageo-native-app", "manageo-bubble-view");
-            } catch (e) {}
-            """.trimIndent(),
-            null
-          )
+          injectBubbleFlags(view)
         }
       }
     }
 
     webView = wv
     setContentView(wv)
-    wv.loadUrl(sanitizeManageoUrl(intent?.getStringExtra(EXTRA_CHAT_URL)))
+    val initialUrl = sanitizeManageoUrl(intent?.getStringExtra(EXTRA_CHAT_URL))
+    lastLoadedUrl = initialUrl
+    wv.loadUrl(initialUrl)
   }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
-    webView?.loadUrl(sanitizeManageoUrl(intent.getStringExtra(EXTRA_CHAT_URL)))
+    val nextUrl = sanitizeManageoUrl(intent.getStringExtra(EXTRA_CHAT_URL))
+    if (nextUrl != lastLoadedUrl) {
+      lastLoadedUrl = nextUrl
+      webView?.loadUrl(nextUrl)
+    }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    webView?.onResume()
+  }
+
+  override fun onPause() {
+    webView?.onPause()
+    super.onPause()
   }
 
   override fun onDestroy() {
+    fileUploadCallback?.onReceiveValue(null)
+    fileUploadCallback = null
     webView?.destroy()
     webView = null
     super.onDestroy()
@@ -136,19 +327,69 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import com.facebook.react.bridge.ActivityEventListener
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.BaseActivityEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.google.firebase.messaging.FirebaseMessaging
 import org.json.JSONObject
+import java.lang.ref.WeakReference
 import kotlin.math.abs
 
 class ManageoBubblesModule(reactContext: ReactApplicationContext) :
   ReactContextBaseJavaModule(reactContext) {
 
+  private val activityEventListener: ActivityEventListener = object : BaseActivityEventListener() {
+    override fun onNewIntent(intent: Intent) {
+      val urlExtra = intent.getStringExtra("url")
+      if (!urlExtra.isNullOrBlank()) {
+        lastPendingUrl = urlExtra
+        emitNotificationUrl(urlExtra)
+      }
+    }
+  }
+
+  init {
+    activeReactContext = WeakReference(reactContext)
+    reactContext.addActivityEventListener(activityEventListener)
+  }
+
   companion object {
     const val BUBBLE_CHANNEL_ID = "manageo_chat_bubbles"
+    private var activeReactContext: WeakReference<ReactApplicationContext>? = null
+    private var lastPendingUrl: String? = null
+
+    fun emitNotificationUrl(url: String) {
+      if (url.isBlank()) return
+      try {
+        val ctx = activeReactContext?.get() ?: return
+        if (ctx.hasActiveReactInstance()) {
+          ctx
+            .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+            .emit("manageoNotificationUrl", url)
+        }
+      } catch (_: Throwable) {
+        // ignore if JS not mounted yet
+      }
+    }
+
+    fun emitFcmToken(token: String) {
+      if (token.isBlank()) return
+      try {
+        val ctx = activeReactContext?.get() ?: return
+        if (ctx.hasActiveReactInstance()) {
+          ctx
+            .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+            .emit("manageoFcmTokenRefreshed", token)
+        }
+      } catch (_: Throwable) {
+        // ignore if JS not mounted yet
+      }
+    }
     private val AVATAR_PALETTE = intArrayOf(
       Color.parseColor("#0e7490"),
       Color.parseColor("#2563eb"),
@@ -309,6 +550,29 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
         val messagingStyle = NotificationCompat.MessagingStyle(selfPerson)
           .addMessage(cleanBody, System.currentTimeMillis(), senderPerson)
 
+        val mainLaunchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+          ?: Intent(context, BubbleChatActivity::class.java)
+        val trimmedTarget = targetUrl.trim().ifBlank { "/dashboard/messages" }
+        val mainTargetUrl = trimmedTarget
+          .replace("?bubble=1", "")
+          .replace("&bubble=1", "")
+          .ifBlank { "/dashboard/messages" }
+        mainLaunchIntent.apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+          putExtra("url", mainTargetUrl)
+        }
+        val mainPendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+          PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val mainPendingIntent = PendingIntent.getActivity(
+          context,
+          requestCode + 10000,
+          mainLaunchIntent,
+          mainPendingFlags
+        )
+
         val notif = NotificationCompat.Builder(context, BUBBLE_CHANNEL_ID)
           .setSmallIcon(smallIcon)
           .setLargeIcon(createAvatarBitmap(cleanSender, cleanConv))
@@ -318,7 +582,7 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
           .setShortcutId(shortcutId)
           .setBubbleMetadata(bubbleMeta)
           .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-          .setContentIntent(bubblePendingIntent)
+          .setContentIntent(mainPendingIntent)
           .setAutoCancel(true)
           .setPriority(NotificationCompat.PRIORITY_HIGH)
           .build()
@@ -460,6 +724,7 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
       supported &&
         notificationsEnabled &&
         systemBubblesEnabled &&
+        channelCanBubble &&
         (appBubblePreference == "all" || appBubblePreference == "selected")
 
     return JSONObject().apply {
@@ -557,6 +822,24 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
   }
 
   @ReactMethod
+  fun getInitialNotificationUrl(promise: Promise) {
+    try {
+      val activityUrl = currentActivity?.intent?.getStringExtra("url")
+      if (!activityUrl.isNullOrBlank()) {
+        currentActivity?.intent?.removeExtra("url")
+        lastPendingUrl = null
+        promise.resolve(activityUrl)
+        return
+      }
+      val pending = lastPendingUrl
+      lastPendingUrl = null
+      promise.resolve(pending ?: "")
+    } catch (_: Throwable) {
+      promise.resolve("")
+    }
+  }
+
+  @ReactMethod
   fun showChatBubble(
     conversationId: String,
     senderName: String,
@@ -580,10 +863,25 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
 
 const MANAGEO_FIREBASE_MESSAGING_SERVICE_KT = `package ${ANDROID_PACKAGE}
 
+import android.app.ActivityManager
+import android.content.Context
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
 class ManageoFirebaseMessagingService : FirebaseMessagingService() {
+  private fun isAppInForeground(context: Context): Boolean {
+    return try {
+      val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+      val procs = am.runningAppProcesses ?: return false
+      procs.any {
+        it.processName == context.packageName &&
+          it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+      }
+    } catch (_: Throwable) {
+      false
+    }
+  }
+
   override fun onMessageReceived(remoteMessage: RemoteMessage) {
     super.onMessageReceived(remoteMessage)
     val data = remoteMessage.data
@@ -593,6 +891,10 @@ class ManageoFirebaseMessagingService : FirebaseMessagingService() {
     val targetUrl = data["url"] ?: data["link"] ?: "https://manageo.axiomixs.com/dashboard"
     val entityId = data["entityId"] ?: data["conversationId"] ?: "manageo-chat"
     val channelId = data["channelId"] ?: "reminders"
+
+    if (notifType == "comm_message" && isAppInForeground(applicationContext)) {
+      return
+    }
 
     if (notifType == "comm_message" || notifType == "bubble_test") {
       val shown = ManageoBubblesModule.postChatBubble(
@@ -634,6 +936,7 @@ class ManageoFirebaseMessagingService : FirebaseMessagingService() {
 
   override fun onNewToken(token: String) {
     super.onNewToken(token)
+    ManageoBubblesModule.emitFcmToken(token)
   }
 }
 `;
@@ -676,7 +979,7 @@ function withAndroidChatBubbles(config) {
           "android:resizeableActivity": "true",
           "android:theme": "@style/AppTheme",
           "android:configChanges":
-            "keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode",
+            "keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode",
           "android:windowSoftInputMode": "adjustResize",
         },
       });

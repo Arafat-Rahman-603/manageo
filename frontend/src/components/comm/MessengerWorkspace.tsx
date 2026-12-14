@@ -3,7 +3,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Archive,
   ArchiveRestore,
@@ -245,6 +245,7 @@ interface MemoMessageBubbleProps {
   onEdit: (msg: CommMessageDTO) => void;
   onDelete: (msg: CommMessageDTO) => void;
   onJoinCall: (callIdOrCode: string) => void;
+  onJumpToMessage: (msgId: string) => void;
 }
 
 function FloatingReactionBar({
@@ -266,6 +267,7 @@ function FloatingReactionBar({
   const updatePos = useCallback(() => {
     if (typeof window === "undefined" || !anchorRef.current) return;
     const rect = anchorRef.current.getBoundingClientRect();
+    const vh = window.visualViewport?.height ?? window.innerHeight;
     const barWidth = 276;
     const barHeight = 46;
     const gap = 8;
@@ -273,7 +275,7 @@ function FloatingReactionBar({
     const top =
       rect.top - barHeight - gap >= 12
         ? rect.top - barHeight - gap
-        : Math.min(window.innerHeight - barHeight - 12, rect.bottom + gap);
+        : Math.min(vh - barHeight - 12, rect.bottom + gap);
     const preferredLeft = isMine ? rect.right - barWidth : rect.left;
     const left = Math.max(12, Math.min(window.innerWidth - barWidth - 12, preferredLeft));
     setCoords({ top, left });
@@ -376,8 +378,12 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
   onEdit,
   onDelete,
   onJoinCall,
+  onJumpToMessage,
 }: MemoMessageBubbleProps) {
   const longPressTimerRef = useRef<number | null>(null);
+  const touchOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const swipeTriggeredRef = useRef(false);
+  const [swipeOffsetX, setSwipeOffsetX] = useState(0);
   const bubbleContainerRef = useRef<HTMLDivElement | null>(null);
   const [showMoreReactions, setShowMoreReactions] = useState(false);
   const resolvedContent = decryptedText ??
@@ -524,31 +530,100 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
             ))}
 
           <div
-            className={`flex max-w-[82%] flex-col sm:max-w-[68%] ${
+            style={
+              swipeOffsetX > 0
+                ? {
+                    transform: `translateX(${swipeOffsetX}px)`,
+                    transition: "none",
+                  }
+                : { transition: "transform 160ms ease-out" }
+            }
+            className={`relative flex max-w-[82%] flex-col sm:max-w-[68%] ${
               isMine ? "items-end" : "items-start"
             }`}
           >
+            {swipeOffsetX > 12 && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -left-8 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-surface-container-high text-stitch-primary shadow-sm"
+              >
+                <Reply className="h-3.5 w-3.5" />
+              </div>
+            )}
             <div
               ref={bubbleContainerRef}
               translate="no"
-              onTouchStart={() => {
+              onContextMenu={(ev) => {
+                if (typeof window !== "undefined" && window.innerWidth < 768 && !msg.isDeleted) {
+                  ev.preventDefault();
+                }
+              }}
+              onTouchStart={(ev) => {
+                if (msg.isDeleted) return;
                 clearLongPress();
+                const t = ev.touches[0];
+                if (t) {
+                  touchOriginRef.current = { x: t.clientX, y: t.clientY };
+                }
+                swipeTriggeredRef.current = false;
                 longPressTimerRef.current = window.setTimeout(() => {
                   if (typeof navigator !== "undefined" && navigator.vibrate) {
                     navigator.vibrate(15);
                   }
                   onToggleBubbleMenu(msg.id);
-                }, 440);
+                }, 420);
               }}
-              onTouchMove={clearLongPress}
-              onTouchEnd={clearLongPress}
-              onTouchCancel={clearLongPress}
+              onTouchMove={(ev) => {
+                const origin = touchOriginRef.current;
+                const t = ev.touches[0];
+                if (!origin || !t) {
+                  clearLongPress();
+                  return;
+                }
+                const dx = t.clientX - origin.x;
+                const dy = t.clientY - origin.y;
+                if (Math.hypot(dx, dy) > 12) {
+                  clearLongPress();
+                }
+                if (
+                  !msg.isDeleted &&
+                  dx > 12 &&
+                  Math.abs(dy) < 16 &&
+                  dx > Math.abs(dy) * 1.4
+                ) {
+                  const clamped = Math.min(64, dx);
+                  setSwipeOffsetX(clamped);
+                  if (clamped >= 48 && !swipeTriggeredRef.current) {
+                    swipeTriggeredRef.current = true;
+                    if (typeof navigator !== "undefined" && navigator.vibrate) {
+                      navigator.vibrate(12);
+                    }
+                  }
+                } else if (swipeOffsetX > 0) {
+                  setSwipeOffsetX(0);
+                }
+              }}
+              onTouchEnd={() => {
+                clearLongPress();
+                if (swipeTriggeredRef.current && !msg.isDeleted) {
+                  onReply(msg);
+                }
+                swipeTriggeredRef.current = false;
+                touchOriginRef.current = null;
+                setSwipeOffsetX(0);
+              }}
+              onTouchCancel={() => {
+                clearLongPress();
+                swipeTriggeredRef.current = false;
+                touchOriginRef.current = null;
+                setSwipeOffsetX(0);
+              }}
               style={
                 isMine && !isPhotoOnly && themeAccentColor
-                  ? { backgroundColor: themeAccentColor, color: "#ffffff" }
-                  : undefined
+                  ? { backgroundColor: themeAccentColor, color: "#ffffff", WebkitTouchCallout: "none" }
+                  : { WebkitTouchCallout: "none" }
               }
-              className={`notranslate relative w-full transition-shadow ${
+              className={`notranslate relative w-full select-none md:select-text transition-shadow ${
                 isHighlighted ? "ring-2 ring-stitch-primary ring-offset-2 ring-offset-stitch-surface" : ""
               } ${
                 isPhotoOnly
@@ -598,8 +673,15 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
               )}
 
               {msg.replyTo && (
-                <div
-                  className={`mb-2 rounded-xl border-l-2 px-2.5 py-1.5 text-[11px] ${
+                <button
+                  type="button"
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    if (msg.replyTo?.messageId) {
+                      onJumpToMessage(msg.replyTo.messageId);
+                    }
+                  }}
+                  className={`mb-2 block w-full rounded-xl border-l-2 px-2.5 py-1.5 text-left text-[11px] transition hover:opacity-85 ${
                     isMine
                       ? "border-on-primary/70 bg-on-primary/15 text-on-primary/90"
                       : "border-stitch-primary bg-surface-container-high text-on-surface-variant"
@@ -607,7 +689,7 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                 >
                   <p className="font-semibold">{msg.replyTo.senderName}</p>
                   <p className="truncate">{msg.replyTo.preview}</p>
-                </div>
+                </button>
               )}
 
               {msg.isDeleted ? (
@@ -924,15 +1006,13 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                 )}
               </div>
 
-              {/* Hover / Long-Press Floating Action Bar */}
+              {/* Desktop Hover Floating Action Bar (mobile uses full-width Bottom Action Sheet) */}
               {!msg.isDeleted && (
                 <div
                   onClick={(ev) => ev.stopPropagation()}
-                  className={`absolute -top-10 md:top-1/2 md:-translate-y-1/2 z-20 items-center gap-0.5 rounded-full border border-outline-variant/60 bg-surface-container-high px-1 py-0.5 text-on-surface shadow-lg ${
-                    menuVisible
-                      ? "flex"
-                      : "hidden md:group-hover:flex md:group-focus-within:flex"
-                  } ${isMine ? "right-0 md:right-auto md:-left-2 md:-translate-x-full" : "left-0 md:left-auto md:-right-2 md:translate-x-full"}`}
+                  className={`hidden md:group-hover:flex md:group-focus-within:flex absolute md:top-1/2 md:-translate-y-1/2 z-20 items-center gap-0.5 rounded-full border border-outline-variant/60 bg-surface-container-high px-1 py-0.5 text-on-surface shadow-lg ${
+                    menuVisible ? "md:flex" : ""
+                  } ${isMine ? "md:-left-2 md:-translate-x-full" : "md:-right-2 md:translate-x-full"}`}
                 >
                     <button
                       type="button"
@@ -950,6 +1030,18 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                     >
                       <SmilePlus className="h-3.5 w-3.5" />
                     </button>
+                    {resolvedContent && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(resolvedContent).catch(() => {});
+                        }}
+                        className="rounded-lg p-1.5 hover:bg-surface-container-highest"
+                        title="Copy Text"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                     {canPin && (
                       <button
                         type="button"
@@ -1062,6 +1154,7 @@ function MessengerWorkspaceInner({
 }: {
   initialConversations: CommConversationDTO[];
 }) {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const {
     currentUser,
@@ -1334,16 +1427,21 @@ function MessengerWorkspaceInner({
   const initialScrollDoneRef = useRef(false);
   const loadingOlderLockRef = useRef(false);
   const rowLongPressTimerRef = useRef<number | null>(null);
+  const rowLongPressTriggeredRef = useRef(false);
+  const rowTouchOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const sendingRef = useRef(false);
   const lastTypingSentAtRef = useRef(0);
   const selectedIdRef = useRef<string | null>(selectedId);
 
   useEffect(() => {
     selectedIdRef.current = selectedId;
-    setActiveConversationId(selectedId);
+    const isDesktop =
+      typeof window !== "undefined" ? window.innerWidth >= 1024 : true;
+    setActiveConversationId(isDesktop || mobileShowThread ? selectedId : null);
     return () => {
       setActiveConversationId(null);
     };
-  }, [selectedId, setActiveConversationId]);
+  }, [mobileShowThread, selectedId, setActiveConversationId]);
 
   // Publish client-side ECDH P-256 public key for 1:1 E2EE chats
   useEffect(() => {
@@ -1670,7 +1768,9 @@ function MessengerWorkspaceInner({
             setMessages(data.messages);
             setHasMoreMessages(Boolean(data.hasMore));
             setNextCursor(data.nextCursor || null);
-            void markConversationRead(selectedId);
+            if (typeof window === "undefined" || window.innerWidth >= 1024 || mobileShowThread) {
+              void markConversationRead(selectedId);
+            }
             window.requestAnimationFrame(() => {
               const container = scrollContainerRef.current;
               if (container) {
@@ -1706,7 +1806,73 @@ function MessengerWorkspaceInner({
       cancelled = true;
       window.clearTimeout(loadingTimer);
     };
-  }, [selectedId, markConversationRead]);
+  }, [selectedId, markConversationRead, mobileShowThread]);
+
+  useEffect(() => {
+    if (selectedId && mobileShowThread) {
+      void markConversationRead(selectedId);
+    }
+  }, [markConversationRead, mobileShowThread, selectedId]);
+
+  useEffect(() => {
+    const onPointerDown = () => {
+      setRowMenuConvId(null);
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        setActiveBubbleMenuId(null);
+        setOpenReactionMsgId(null);
+        setRowMenuConvId(null);
+        setHeaderMenuOpen(false);
+      }
+    };
+    const onHardwareBack = (ev: Event) => {
+      if (activeBubbleMenuId) {
+        ev.preventDefault();
+        setActiveBubbleMenuId(null);
+      } else if (openReactionMsgId) {
+        ev.preventDefault();
+        setOpenReactionMsgId(null);
+      } else if (rowMenuConvId) {
+        ev.preventDefault();
+        setRowMenuConvId(null);
+      } else if (mediaDrawerOpen) {
+        ev.preventDefault();
+        setMediaDrawerOpen(false);
+      } else if (pinnedDrawerOpen) {
+        ev.preventDefault();
+        setPinnedDrawerOpen(false);
+      } else if (threadSearchOpen) {
+        ev.preventDefault();
+        setThreadSearchOpen(false);
+      } else if (headerMenuOpen) {
+        ev.preventDefault();
+        setHeaderMenuOpen(false);
+      } else if (mobileShowThread) {
+        ev.preventDefault();
+        setMobileShowThread(false);
+        router.replace("/dashboard/messages", { scroll: false });
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("manageo-hardware-back", onHardwareBack);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("manageo-hardware-back", onHardwareBack);
+    };
+  }, [
+    activeBubbleMenuId,
+    headerMenuOpen,
+    mediaDrawerOpen,
+    mobileShowThread,
+    openReactionMsgId,
+    pinnedDrawerOpen,
+    router,
+    rowMenuConvId,
+    threadSearchOpen,
+  ]);
 
   // In-thread message search query
   useEffect(() => {
@@ -2191,11 +2357,10 @@ function MessengerWorkspaceInner({
       voiceChunksRef.current = [];
       voiceCancelledRef.current = false;
 
-      const preferredMime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? "audio/webm;codecs=opus"
-        : MediaRecorder.isTypeSupported("audio/webm")
-          ? "audio/webm"
-          : "";
+      const preferredMime =
+        ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find(
+          (m) => typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported(m)
+        ) || "";
       const recorder = preferredMime
         ? new MediaRecorder(stream, { mimeType: preferredMime })
         : new MediaRecorder(stream);
@@ -2310,7 +2475,18 @@ function MessengerWorkspaceInner({
       voiceTimerRef.current = window.setInterval(() => {
         setVoiceRecordingSeconds((s) => s + 1);
       }, 1000);
-    } catch {
+    } catch (err) {
+      const name = err instanceof Error ? err.name : "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (window as any).ReactNativeWebView?.postMessage(
+            JSON.stringify({ type: "manageo_request_media_permissions" })
+          );
+        } catch {
+          // ignore
+        }
+      }
       setActionError("Microphone permission was denied or no microphone is available.");
       stopVoiceStreams();
       setIsRecordingVoice(false);
@@ -2371,7 +2547,7 @@ function MessengerWorkspaceInner({
 
   const handleSubmitComposer = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!selectedId || sending) return;
+    if (!selectedId || sendingRef.current) return;
     setActionError(null);
 
     const trimmed = draft.trim();
@@ -2384,11 +2560,15 @@ function MessengerWorkspaceInner({
 
     if (editingMessage) {
       if (!trimmed) return;
+      const targetEditMsg = editingMessage;
+      sendingRef.current = true;
+      setEditingMessage(null);
+      setDraft("");
       keepComposerFocused();
       setSending(true);
       try {
         const res = await fetch(
-          `/api/comm/conversations/${encodeURIComponent(selectedId)}/messages/${encodeURIComponent(editingMessage.id)}`,
+          `/api/comm/conversations/${encodeURIComponent(selectedId)}/messages/${encodeURIComponent(targetEditMsg.id)}`,
           {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
@@ -2402,13 +2582,14 @@ function MessengerWorkspaceInner({
               prev.map((m) => (m.id === data.message!.id ? data.message! : m))
             );
           }
-          setEditingMessage(null);
-          setDraft("");
         } else {
+          setEditingMessage(targetEditMsg);
+          setDraft(trimmed);
           const errData = (await res.json().catch(() => ({}))) as { error?: string };
           setActionError(errData.error || "Failed to edit message.");
         }
       } finally {
+        sendingRef.current = false;
         setSending(false);
         if (shouldKeepKeyboardOpen) {
           window.requestAnimationFrame(() => {
@@ -2421,10 +2602,20 @@ function MessengerWorkspaceInner({
 
     if (!trimmed && attachments.length === 0) return;
 
-    const hasVisualMedia = attachments.some(
+    const currentAttachments = attachments;
+    const currentReply = replyTarget;
+    const currentViewOnce = viewOnceDraft;
+    const hasVisualMedia = currentAttachments.some(
       (a) => isImageAsset(a) || isVideoAsset(a)
     );
 
+    // Clear draft & restore focus synchronously inside the user gesture so mobile IME never closes
+    sendingRef.current = true;
+    setDraft("");
+    setAttachments([]);
+    setViewOnceDraft(false);
+    setShowAttachmentBox(false);
+    setReplyTarget(null);
     keepComposerFocused();
     setSending(true);
     emitTypingStatus(false);
@@ -2451,14 +2642,14 @@ function MessengerWorkspaceInner({
         encryptionIv?: string;
       } = {
         content: outboundContent,
-        attachments: attachments.map((a) => ({
+        attachments: currentAttachments.map((a) => ({
           url: a.url,
           publicId: a.publicId,
           resourceType: a.resourceType,
           originalFilename: a.originalFilename,
         })),
-        ...(replyTarget ? { replyToMessageId: replyTarget.id } : {}),
-        ...(viewOnceDraft && hasVisualMedia ? { viewOnce: true } : {}),
+        ...(currentReply ? { replyToMessageId: currentReply.id } : {}),
+        ...(currentViewOnce && hasVisualMedia ? { viewOnce: true } : {}),
         ...encryptionFields,
       };
 
@@ -2473,11 +2664,6 @@ function MessengerWorkspaceInner({
 
       if (res.ok) {
         const data = (await res.json()) as { message?: CommMessageDTO };
-        setDraft("");
-        setAttachments([]);
-        setViewOnceDraft(false);
-        setShowAttachmentBox(false);
-        setReplyTarget(null);
         if (data.message) {
           if (encryptionFields.isEncrypted && trimmed) {
             setDecryptedContentMap((prev) => ({
@@ -2489,15 +2675,29 @@ function MessengerWorkspaceInner({
             prev.some((m) => m.id === data.message!.id) ? prev : [...prev, data.message!]
           );
           window.requestAnimationFrame(() => {
-            threadEndRef.current?.scrollIntoView({ behavior: "smooth" });
+            const container = scrollContainerRef.current;
+            if (container) {
+              container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
+            }
           });
         }
         await reloadConversations();
       } else {
+        setDraft(trimmed);
+        setAttachments(currentAttachments);
+        setViewOnceDraft(currentViewOnce);
+        if (currentReply) setReplyTarget(currentReply);
         const errData = (await res.json().catch(() => ({}))) as { error?: string };
         setActionError(errData.error || "Unable to send message.");
       }
+    } catch {
+      setDraft(trimmed);
+      setAttachments(currentAttachments);
+      setViewOnceDraft(currentViewOnce);
+      if (currentReply) setReplyTarget(currentReply);
+      setActionError("Network error while sending message.");
     } finally {
+      sendingRef.current = false;
       setSending(false);
       if (shouldKeepKeyboardOpen) {
         window.requestAnimationFrame(() => {
@@ -2680,10 +2880,13 @@ function MessengerWorkspaceInner({
 
   const handleReplyMsg = useCallback((msg: CommMessageDTO) => {
     const plain = decryptedContentMap[msg.id];
+    setEditingMessage(null);
+    setOpenReactionMsgId(null);
     setReplyTarget(plain ? { ...msg, content: plain } : msg);
     setActiveBubbleMenuId(null);
+    composerTextareaRef.current?.focus({ preventScroll: true });
     window.requestAnimationFrame(() => {
-      composerTextareaRef.current?.focus();
+      composerTextareaRef.current?.focus({ preventScroll: true });
     });
   }, [decryptedContentMap]);
 
@@ -4369,22 +4572,35 @@ function MessengerWorkspaceInner({
                     role="button"
                     tabIndex={0}
                     onClick={() => {
+                      if (rowLongPressTriggeredRef.current) {
+                        rowLongPressTriggeredRef.current = false;
+                        return;
+                      }
                       setRowMenuConvId(null);
                       setSelectedId(conv.id);
                       setMobileShowThread(true);
                     }}
-                    onTouchStart={() => {
+                    onTouchStart={(ev) => {
                       if (rowLongPressTimerRef.current !== null) {
                         window.clearTimeout(rowLongPressTimerRef.current);
                       }
+                      rowLongPressTriggeredRef.current = false;
+                      const t = ev.touches[0];
+                      rowTouchOriginRef.current = t ? { x: t.clientX, y: t.clientY } : null;
                       rowLongPressTimerRef.current = window.setTimeout(() => {
+                        rowLongPressTriggeredRef.current = true;
                         if (typeof navigator !== "undefined" && navigator.vibrate) {
                           navigator.vibrate(15);
                         }
                         setRowMenuConvId(conv.id);
                       }, 440);
                     }}
-                    onTouchMove={() => {
+                    onTouchMove={(ev) => {
+                      const origin = rowTouchOriginRef.current;
+                      const t = ev.touches[0];
+                      if (origin && t && Math.hypot(t.clientX - origin.x, t.clientY - origin.y) < 12) {
+                        return;
+                      }
                       if (rowLongPressTimerRef.current !== null) {
                         window.clearTimeout(rowLongPressTimerRef.current);
                         rowLongPressTimerRef.current = null;
@@ -4395,12 +4611,15 @@ function MessengerWorkspaceInner({
                         window.clearTimeout(rowLongPressTimerRef.current);
                         rowLongPressTimerRef.current = null;
                       }
+                      rowTouchOriginRef.current = null;
                     }}
                     onTouchCancel={() => {
                       if (rowLongPressTimerRef.current !== null) {
                         window.clearTimeout(rowLongPressTimerRef.current);
                         rowLongPressTimerRef.current = null;
                       }
+                      rowLongPressTriggeredRef.current = false;
+                      rowTouchOriginRef.current = null;
                     }}
                     onKeyDown={(ev) => {
                       if (ev.key === "Enter" || ev.key === " ") {
@@ -4527,6 +4746,7 @@ function MessengerWorkspaceInner({
                           )}
                           <button
                             type="button"
+                            onPointerDown={(ev) => ev.stopPropagation()}
                             onClick={(ev) => {
                               ev.stopPropagation();
                               setRowMenuConvId((cur) =>
@@ -4534,7 +4754,7 @@ function MessengerWorkspaceInner({
                               );
                             }}
                             aria-label="Conversation quick menu"
-                            className="hidden md:flex h-6 w-6 items-center justify-center rounded-full text-on-surface-variant opacity-0 transition group-hover:opacity-100 hover:bg-surface-container-highest"
+                            className="flex h-7 w-7 items-center justify-center rounded-full text-on-surface-variant opacity-70 transition md:opacity-0 md:group-hover:opacity-100 hover:bg-surface-container-highest"
                           >
                             <MoreVertical className="h-3.5 w-3.5" />
                           </button>
@@ -4632,6 +4852,21 @@ function MessengerWorkspaceInner({
       >
         {!selectedConversation ? (
           <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+            {mobileShowThread && (
+              <div className="mb-4 flex w-full justify-start lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileShowThread(false);
+                    router.replace("/dashboard/messages", { scroll: false });
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-outline-variant/60 bg-surface-container px-3 py-2 text-xs font-semibold text-on-surface"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>Back to Chats</span>
+                </button>
+              </div>
+            )}
             <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-3xl border border-stitch-primary/30 bg-primary-container/60 text-on-primary-container shadow-lg">
               <MessagesSquare className="h-8 w-8" />
             </div>
@@ -4677,11 +4912,14 @@ function MessengerWorkspaceInner({
         ) : (
           <>
             {/* Clean Conversation Header: Audio Call, Video Call, Three-Dot Menu ONLY */}
-            <header className="relative z-30 flex shrink-0 items-center justify-between gap-3 border-b border-outline-variant/40 bg-surface-container-low/90 px-3 sm:px-4 pt-[calc(0.625rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] pb-2.5 md:py-3 backdrop-blur-sm">
+            <header className="relative z-40 flex shrink-0 items-center justify-between gap-3 border-b border-outline-variant/40 bg-surface-container-low/90 px-3 sm:px-4 pt-[calc(0.625rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] pb-2.5 md:py-3 backdrop-blur-sm">
               <div className="flex min-w-0 items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setMobileShowThread(false)}
+                  onClick={() => {
+                    setMobileShowThread(false);
+                    router.replace("/dashboard/messages", { scroll: false });
+                  }}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-on-surface hover:bg-surface-container lg:hidden"
                   aria-label="Back to conversations"
                 >
@@ -5615,6 +5853,7 @@ function MessengerWorkspaceInner({
                         onEdit={handleEditMsg}
                         onDelete={handleDeleteMsg}
                         onJoinCall={handleJoinCallMemo}
+                        onJumpToMessage={scrollToMessageId}
                       />
                     );
                   })
@@ -5704,15 +5943,7 @@ function MessengerWorkspaceInner({
                                 <img
                                   src={item.proxyUrl}
                                   alt={item.att.originalFilename || "Shared photo"}
-                                  className={`h-full w-full ${
-                          draftThemeBgFit === "contain" ? "object-contain" : "object-cover"
-                        } ${
-                          draftThemeBgPosition === "top"
-                            ? "object-top"
-                            : draftThemeBgPosition === "bottom"
-                              ? "object-bottom"
-                              : "object-center"
-                        }`}
+                                  className="h-full w-full object-cover object-center"
                                 />
                               </button>
                             );
@@ -6165,10 +6396,10 @@ function MessengerWorkspaceInner({
                     onPaste={(e) => void handleComposerPaste(e)}
                     onBlur={() => emitTypingStatus(false)}
                     onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                      if (e.nativeEvent.isComposing) return;
                       if (e.key === "Enter" && !e.shiftKey) {
                         e.preventDefault();
-                        e.currentTarget.form?.requestSubmit();
+                        void handleSubmitComposer();
                       }
                     }}
                     placeholder={
@@ -6206,74 +6437,81 @@ function MessengerWorkspaceInner({
                     )}
                 </div>
 
-                {!editingMessage && !draft.trim() && attachments.length === 0 ? (
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={sending || uploadingVoiceNote}
-                      onClick={() => void handleStartVoiceRecording()}
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high disabled:opacity-40"
-                      title="Record Voice Note"
-                      aria-label="Record Voice Note"
-                    >
-                      {uploadingVoiceNote ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Mic className="h-4 w-4" />
-                      )}
-                    </button>
-                    {quickEmojiAnchor === "composer" && (
-                      <EmojiPickerPopover
-                        position="top"
-                        align="right"
-                        anchorRef={quickEmojiBtnRef}
-                        onSelect={(emoji) => void handleSaveQuickEmojiOnly(emoji)}
-                        onClose={() => setQuickEmojiAnchor(null)}
-                      />
-                    )}
-                    <button
-                      ref={quickEmojiBtnRef}
-                      type="button"
-                      translate="no"
-                      disabled={sending || uploadingVoiceNote}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() =>
-                        void handleSendQuickEmoji(activeThemeSpec.quickEmoji)
-                      }
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        setQuickEmojiAnchor((cur) =>
-                          cur === "composer" ? null : "composer"
-                        );
-                      }}
-                      className="notranslate flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container text-lg leading-none transition hover:scale-105 hover:bg-surface-container-high disabled:opacity-40"
-                      title={`Send quick ${activeThemeSpec.quickEmoji} · Right-click to change`}
-                      aria-label={`Send quick ${activeThemeSpec.quickEmoji}`}
-                    >
-                      {activeThemeSpec.quickEmoji}
-                    </button>
-                  </div>
-                ) : (
+                <div
+                  className={`shrink-0 items-center gap-1.5 ${
+                    !editingMessage && !draft.trim() && attachments.length === 0 ? "flex" : "hidden"
+                  }`}
+                >
                   <button
-                    type="submit"
-                    tabIndex={-1}
+                    type="button"
+                    disabled={uploadingVoiceNote}
+                    onPointerDown={(e) => e.preventDefault()}
                     onMouseDown={(e) => e.preventDefault()}
-                    disabled={
-                      sending ||
-                      pastingImage ||
-                      uploadingVoiceNote ||
-                      (!draft.trim() && attachments.length === 0)
-                    }
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-stitch-primary text-on-primary shadow-sm transition hover:opacity-90 disabled:opacity-40"
-                    aria-label={editingMessage ? "Save message edit" : "Send message"}
+                    onClick={() => void handleStartVoiceRecording()}
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high disabled:opacity-40"
+                    title="Record Voice Note"
+                    aria-label="Record Voice Note"
                   >
-                    {sending ? (
+                    {uploadingVoiceNote ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
-                      <Send className="h-4 w-4" />
+                      <Mic className="h-4 w-4" />
                     )}
                   </button>
-                )}
+                  {quickEmojiAnchor === "composer" && (
+                    <EmojiPickerPopover
+                      position="top"
+                      align="right"
+                      anchorRef={quickEmojiBtnRef}
+                      onSelect={(emoji) => void handleSaveQuickEmojiOnly(emoji)}
+                      onClose={() => setQuickEmojiAnchor(null)}
+                    />
+                  )}
+                  <button
+                    ref={quickEmojiBtnRef}
+                    type="button"
+                    translate="no"
+                    disabled={uploadingVoiceNote}
+                    onPointerDown={(e) => e.preventDefault()}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() =>
+                      void handleSendQuickEmoji(activeThemeSpec.quickEmoji)
+                    }
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setQuickEmojiAnchor((cur) =>
+                        cur === "composer" ? null : "composer"
+                      );
+                    }}
+                    className="notranslate flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container text-lg leading-none transition hover:scale-105 hover:bg-surface-container-high disabled:opacity-40"
+                    title={`Send quick ${activeThemeSpec.quickEmoji} · Right-click to change`}
+                    aria-label={`Send quick ${activeThemeSpec.quickEmoji}`}
+                  >
+                    {activeThemeSpec.quickEmoji}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => void handleSubmitComposer()}
+                  disabled={
+                    pastingImage ||
+                    uploadingVoiceNote ||
+                    (!draft.trim() && attachments.length === 0)
+                  }
+                  className={`h-11 w-11 shrink-0 items-center justify-center rounded-full bg-stitch-primary text-on-primary shadow-sm transition hover:opacity-90 disabled:opacity-40 ${
+                    editingMessage || draft.trim() || attachments.length > 0 ? "flex" : "hidden"
+                  }`}
+                  aria-label={editingMessage ? "Save message edit" : "Send message"}
+                >
+                  {sending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                </button>
               </form>
             )}
           </>
@@ -8291,6 +8529,117 @@ function MessengerWorkspaceInner({
           );
         })()}
       </dialog>
+
+      {/* Mobile Bottom Action Sheet for Message Long-Press */}
+      {activeBubbleMenuId &&
+        (() => {
+          const sheetMsg = messages.find((m) => m.id === activeBubbleMenuId);
+          if (!sheetMsg || sheetMsg.isDeleted) return null;
+          const sheetIsMine = sheetMsg.senderId === currentUser.id;
+          const sheetText =
+            decryptedContentMap[sheetMsg.id] ??
+            (sheetMsg.isEncrypted && isEncryptedPayload(sheetMsg.content)
+              ? ""
+              : sheetMsg.content);
+          return (
+            <div
+              className="md:hidden fixed inset-0 z-[80] flex flex-col justify-end bg-black/55 backdrop-blur-xs"
+              onClick={() => setActiveBubbleMenuId(null)}
+            >
+              <div
+                onClick={(ev) => ev.stopPropagation()}
+                className="w-full rounded-t-3xl border-t border-outline-variant/60 bg-surface-container-low p-4 pb-[calc(1rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] shadow-2xl"
+              >
+                <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-outline-variant/60" />
+                <div className="mb-3 flex items-center justify-between gap-1 rounded-2xl bg-surface-container p-1.5">
+                  {QUICK_REACTIONS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => {
+                        void handleToggleReaction(sheetMsg.id, emoji);
+                        setActiveBubbleMenuId(null);
+                      }}
+                      className="flex h-11 w-11 items-center justify-center rounded-xl text-xl transition active:scale-110 hover:bg-surface-container-high"
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveBubbleMenuId(null);
+                      setOpenReactionMsgId(sheetMsg.id);
+                    }}
+                    aria-label="More reactions"
+                    className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface-container-high text-on-surface"
+                  >
+                    <Plus className="h-5 w-5" />
+                  </button>
+                </div>
+
+                <div className="space-y-1 text-sm font-medium">
+                  <button
+                    type="button"
+                    onClick={() => handleReplyMsg(sheetMsg)}
+                    className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
+                  >
+                    <Reply className="h-4 w-4 text-stitch-primary" />
+                    <span>Reply</span>
+                  </button>
+                  {sheetText && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(sheetText).catch(() => {});
+                        setActiveBubbleMenuId(null);
+                      }}
+                      className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
+                    >
+                      <Copy className="h-4 w-4 text-on-surface-variant" />
+                      <span>Copy Text</span>
+                    </button>
+                  )}
+                  {canPinMessages && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void handleTogglePinMessage(sheetMsg);
+                        setActiveBubbleMenuId(null);
+                      }}
+                      className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
+                    >
+                      {sheetMsg.pinnedAt ? (
+                        <PinOff className="h-4 w-4 text-stitch-primary" />
+                      ) : (
+                        <Pin className="h-4 w-4 text-on-surface-variant" />
+                      )}
+                      <span>{sheetMsg.pinnedAt ? "Unpin Message" : "Pin Message"}</span>
+                    </button>
+                  )}
+                  {sheetIsMine && sheetMsg.type !== "call" && sheetText && (
+                    <button
+                      type="button"
+                      onClick={() => handleEditMsg(sheetMsg)}
+                      className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
+                    >
+                      <Edit3 className="h-4 w-4 text-on-surface-variant" />
+                      <span>Edit Message</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteMsg(sheetMsg)}
+                    className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-error hover:bg-error/10"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    <span>Delete Message</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
       {/* Wallpaper Interactive Crop & Fit Modal */}
       {pendingCropSource && (

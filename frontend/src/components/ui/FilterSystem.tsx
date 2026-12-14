@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { SlidersHorizontal, X, FilterX } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { parseLocalDateInput } from "@/lib/dateUtils";
 
 export type FilterOption = {
   value: string;
@@ -55,20 +56,29 @@ export function FilterSystem({ filters, appliedState, onApply, basePath }: Filte
     const updatePosition = () => {
       if (buttonRef.current && !isMobile) {
         const rect = buttonRef.current.getBoundingClientRect();
+        const clampedRight = Math.min(
+          Math.max(12, window.innerWidth - rect.right),
+          Math.max(12, window.innerWidth - 332)
+        );
         setPopoverStyle({
           position: "fixed",
           top: `${rect.bottom + 8}px`,
-          right: `${window.innerWidth - rect.right}px`,
-          maxHeight: `calc(100dvh - ${rect.bottom + 24}px)`
+          right: `${clampedRight}px`,
+          maxHeight: `calc(100dvh - ${rect.bottom + 24}px)`,
         });
       } else {
         setPopoverStyle({});
       }
     };
 
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsOpen(false);
+    };
+
     updatePosition();
     window.addEventListener("resize", updatePosition);
     window.addEventListener("scroll", updatePosition, true);
+    document.addEventListener("keydown", handleKeyDown);
 
     if (isMobile) {
       document.body.style.overflow = "hidden";
@@ -77,6 +87,7 @@ export function FilterSystem({ filters, appliedState, onApply, basePath }: Filte
     return () => {
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
+      document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = "";
     };
   }, [isOpen, isMobile]);
@@ -112,9 +123,9 @@ export function FilterSystem({ filters, appliedState, onApply, basePath }: Filte
         const start = localState[`${f.id}_start`];
         const end = localState[`${f.id}_end`];
         if (start && end) {
-          const dStart = new Date(start);
-          const dEnd = new Date(end);
-          if (dEnd < dStart) {
+          const dStart = parseLocalDateInput(start);
+          const dEnd = parseLocalDateInput(end);
+          if (dStart && dEnd && dEnd < dStart) {
             setError(`End date for ${f.label} must be on or after the start date.`);
             return;
           }

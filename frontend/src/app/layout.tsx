@@ -38,8 +38,9 @@ export const viewport = {
   initialScale: 1,
   viewportFit: "cover", // CRITICAL: enables safe-area-inset-* CSS env vars
   minimumScale: 1,
-  maximumScale: 1,
-  userScalable: false,
+  maximumScale: 5,
+  userScalable: true,
+  interactiveWidget: "resizes-content",
 };
 
 const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem("color-scheme");var m=document.querySelector('meta[name="color-scheme"]');var tc=document.querySelector('meta[name="theme-color"]:not([media])');var r=document.documentElement;var mode=(s==="light"||s==="dark")?s:((r.dataset.theme==="light"||r.dataset.theme==="dark")?r.dataset.theme:"system");if(s==="light"||s==="dark"){if(m)m.setAttribute("content",s);r.dataset.theme=s;}else{if(m&&!m.getAttribute("content"))m.setAttribute("content","light dark");}var resolved=(mode==="light"||mode==="dark")?mode:(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");if(resolved==="dark"){r.classList.add("dark");r.classList.remove("light");if(tc)tc.setAttribute("content","#0a0e1a");}else{r.classList.add("light");r.classList.remove("dark");if(tc)tc.setAttribute("content","#f4f7fb");}}catch(e){}})();`;
@@ -66,8 +67,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <meta name="color-scheme" content={ssrMetaColorScheme} />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover" />
-        <meta name="theme-color" content={ssrThemeColor} />
         <meta name="msapplication-navbutton-color" content={ssrThemeColor} />
         <link rel="manifest" href="/manifest.json" />
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-icon.png" />

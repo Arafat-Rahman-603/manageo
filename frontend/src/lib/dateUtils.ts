@@ -98,3 +98,62 @@ export function formatRelative(date: Date | string | null | undefined): string {
     return "";
   }
 }
+
+/**
+ * Parse a YYYY-MM-DD date input (or Date/ISO string) into a local Date without UTC midnight drift.
+ */
+export function parseLocalDateInput(
+  value: Date | string | null | undefined,
+  endOfDay = false
+): Date | null {
+  if (!value) return null;
+  if (value instanceof Date) {
+    if (isNaN(value.getTime())) return null;
+    const d = new Date(value.getTime());
+    if (endOfDay) d.setHours(23, 59, 59, 999);
+    else d.setHours(0, 0, 0, 0);
+    return d;
+  }
+  const trimmed = String(value).trim();
+  if (!trimmed) return null;
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dateOnlyMatch) {
+    const y = Number(dateOnlyMatch[1]);
+    const m = Number(dateOnlyMatch[2]);
+    const day = Number(dateOnlyMatch[3]);
+    return new Date(
+      y,
+      m - 1,
+      day,
+      endOfDay ? 23 : 0,
+      endOfDay ? 59 : 0,
+      endOfDay ? 59 : 0,
+      endOfDay ? 999 : 0
+    );
+  }
+  const parsed = new Date(trimmed);
+  if (isNaN(parsed.getTime())) return null;
+  if (endOfDay) parsed.setHours(23, 59, 59, 999);
+  return parsed;
+}
+
+/**
+ * Format a Date or ISO string as a local YYYY-MM-DD value suitable for <input type="date">.
+ */
+export function formatLocalDateInput(date: Date | string | null | undefined): string {
+  if (!date) return "";
+  try {
+    if (typeof date === "string") {
+      const trimmed = date.trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    }
+    const d = typeof date === "string" ? new Date(date) : date;
+    if (isNaN(d.getTime())) return "";
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  } catch {
+    return "";
+  }
+}

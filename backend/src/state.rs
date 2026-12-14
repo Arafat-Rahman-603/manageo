@@ -1,3 +1,4 @@
+use std::sync::atomic::AtomicI64;
 use std::sync::Arc;
 
 use chrono::Utc;
@@ -14,6 +15,7 @@ pub struct AppState {
     pub http: reqwest::Client,
     pub hub: Arc<RealtimeHub>,
     pub rate_limits: Arc<DashMap<String, Vec<i64>>>,
+    pub last_daily_summary_epoch: Arc<AtomicI64>,
 }
 
 /// Pure sliding-window rate limiter helper operating on a shared DashMap.
@@ -46,6 +48,7 @@ impl AppState {
             http,
             hub: Arc::new(RealtimeHub::new()),
             rate_limits: Arc::new(DashMap::new()),
+            last_daily_summary_epoch: Arc::new(AtomicI64::new(0)),
         }
     }
 

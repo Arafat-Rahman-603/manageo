@@ -534,10 +534,7 @@
     -webkit-overflow-scrolling: touch;
   }
 
-  /* Hardware accelerated sticky layers to prevent scroll repaints */
-  .sticky {
-    will-change: transform;
-  }
+
 }
 
 @layer utilities {
@@ -648,7 +645,8 @@ iframe[class*="skiptranslate"],
 iframe[src*="translate.google"],
 .skiptranslate,
 body > .skiptranslate,
-body > iframe,
+body > iframe.goog-te-banner-frame,
+body > iframe.skiptranslate,
 #goog-gt-tt,
 .goog-te-balloon-frame,
 .goog-tooltip,

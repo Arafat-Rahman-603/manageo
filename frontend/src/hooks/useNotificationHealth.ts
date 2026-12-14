@@ -55,26 +55,29 @@ export function useNotificationHealth() {
     if (cachedHealth) {
       return cachedHealth;
     }
-    const isBrowser = typeof window !== "undefined" && "Notification" in window;
-    const isGranted = isBrowser && Notification.permission === "granted";
+    const nativeApp = isNativeManageoApp();
+    const effectivePerm =
+      typeof window !== "undefined" ? getEffectiveNotificationPermission() : "default";
+    const isBrowser = nativeApp || (typeof window !== "undefined" && "Notification" in window);
+    const isGranted = effectivePerm === "granted";
 
     return {
       status: isGranted ? "HEALTHY" : "UNKNOWN_ERROR",
-      canRequestPermission: isBrowser && Notification.permission === "default",
+      canRequestPermission: isBrowser && effectivePerm === "default",
       canReconnect: false,
-      needsManualSettings: isBrowser && Notification.permission === "denied",
-      isPWA: false,
+      needsManualSettings: isBrowser && effectivePerm === "denied",
+      isPWA: nativeApp,
       isIOS: false,
       isIOSStandalone: false,
       message: isGranted ? "Notifications are enabled and working" : "Checking notification status...",
       details: {
-        permission: isBrowser ? Notification.permission : "unsupported",
+        permission: isBrowser ? effectivePerm : "unsupported",
         hasSubscription: isGranted,
         isOptedIn: isGranted,
         hasExternalId: true,
         externalIdMatches: true,
-        hasServiceWorker: false,
-        serviceWorkerReady: false,
+        hasServiceWorker: nativeApp,
+        serviceWorkerReady: nativeApp,
         browserSupport: isBrowser,
       },
     };

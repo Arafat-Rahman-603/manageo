@@ -16,7 +16,7 @@ use crate::auth::AuthUser;
 use crate::bson_helpers::{bson_to_json, get_id_string, now_bson, oid_or_str_values, parse_oid};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
-use crate::routes::notifications::send_push_to_users;
+use crate::routes::notifications::{filter_push_allowed_users, send_push_to_users};
 use crate::services::cloudinary::{
     delete_attachments_list, destroy_cloudinary_asset, upload_bytes_to_cloudinary,
 };
@@ -98,6 +98,18 @@ pub(crate) fn get_participant_user_ids(conv: &Document) -> Vec<String> {
         .map(|arr| {
             arr.iter()
                 .filter_map(|b| b.as_document())
+                .filter_map(|p| get_id_string(p, "userId"))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub(crate) fn get_unmuted_participant_user_ids(conv: &Document) -> Vec<String> {
+    conv.get_array("participants")
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|b| b.as_document())
+                .filter(|p| !p.get_bool("muted").unwrap_or(false))
                 .filter_map(|p| get_id_string(p, "userId"))
                 .collect()
         })
@@ -2928,7 +2940,8 @@ async fn send_message(
         None,
     );
 
-    let push_recipients: Vec<String> = audience
+    let unmuted_audience = get_unmuted_participant_user_ids(&conv);
+    let push_recipients: Vec<String> = unmuted_audience
         .into_iter()
         .filter(|uid| uid != &my_id)
         .collect();
@@ -2940,11 +2953,15 @@ async fn send_message(
         let chat_url = format!("/dashboard/messages?chat={}", urlencoding::encode(&id));
         let collapse = format!("comm-msg-{id}");
         tokio::spawn(async move {
+            let allowed = filter_push_allowed_users(&state_clone.db, &push_recipients, false).await;
+            if allowed.is_empty() {
+                return;
+            }
             let _ = send_push_to_users(
                 &state_clone.http,
                 &state_clone.config,
                 &state_clone.db,
-                &push_recipients,
+                &allowed,
                 &sender_name,
                 &push_body,
                 Some(&chat_url),

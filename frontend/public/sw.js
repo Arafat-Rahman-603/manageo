@@ -1,7 +1,7 @@
 // Manageo Service Worker - v2.0
 
 // PWA CACHING
-const CACHE_VERSION = "manageo-v6";
+const CACHE_VERSION = "manageo-v7";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DYNAMIC_CACHE = `${CACHE_VERSION}-dynamic`;
 
@@ -66,56 +66,103 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   if (!url.protocol.startsWith("http")) return;
 
-  const shouldSkip = NEVER_CACHE.some((pattern) => pattern.test(url.pathname));
-  if (shouldSkip) return;
-
   // On localhost / development, completely bypass service worker fetch caching
   // so HMR and live reload are never intercepted, while keeping push notification listeners active!
   if (url.hostname === "localhost" || url.hostname === "127.0.0.1") return;
+
+  if (request.mode === "navigate" && /\/dashboard/.test(url.pathname)) {
+    event.respondWith(
+      fetch(request).catch(() =>
+        caches.match("/offline").then((res) => res || Response.error())
+      )
+    );
+    return;
+  }
+
+  const shouldSkip = NEVER_CACHE.some((pattern) => pattern.test(url.pathname));
+  if (shouldSkip) return;
+
+  const trimCache = async (cacheName, maxEntries = 60) => {
+    try {
+      const cache = await caches.open(cacheName);
+      const keys = await cache.keys();
+      if (keys.length > maxEntries) {
+        const excess = keys.length - maxEntries;
+        await Promise.all(keys.slice(0, excess).map((k) => cache.delete(k)));
+      }
+    } catch {}
+  };
 
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          if (response.ok && !response.redirected) {
             const clone = response.clone();
             caches
               .open(DYNAMIC_CACHE)
-              .then((cache) => cache.put(request, clone));
+              .then((cache) => cache.put(request, clone))
+              .then(() => trimCache(DYNAMIC_CACHE, 60));
           }
           return response;
         })
         .catch(() => {
           return caches
             .match(request)
-            .then((cached) => cached || caches.match("/offline"));
+            .then((cached) => cached || caches.match("/offline"))
+            .then((res) => res || Response.error());
         }),
     );
     return;
   }
 
-  if (
-    url.pathname.startsWith("/_next/static/") ||
-    url.pathname.match(/\.(png|jpg|jpeg|svg|gif|webp|ico|woff|woff2|ttf|otf)$/)
-  ) {
+  if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;
-        return fetch(request).then((response) => {
-          if (response.ok) {
-            const clone = response.clone();
-            caches
-              .open(DYNAMIC_CACHE)
-              .then((cache) => cache.put(request, clone));
-          }
-          return response;
-        });
+        return fetch(request)
+          .then((response) => {
+            if (response.ok) {
+              const clone = response.clone();
+              caches
+                .open(DYNAMIC_CACHE)
+                .then((cache) => cache.put(request, clone))
+                .then(() => trimCache(DYNAMIC_CACHE, 60));
+            }
+            return response;
+          })
+          .catch(() => Response.error());
       }),
     );
     return;
   }
 
-  event.respondWith(fetch(request).catch(() => caches.match(request)));
+  if (url.pathname.match(/\.(png|jpg|jpeg|svg|gif|webp|ico|woff|woff2|ttf|otf)$/)) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        const networkFetch = fetch(request)
+          .then((response) => {
+            if (response.ok) {
+              const clone = response.clone();
+              caches
+                .open(DYNAMIC_CACHE)
+                .then((cache) => cache.put(request, clone))
+                .then(() => trimCache(DYNAMIC_CACHE, 60));
+            }
+            return response;
+          })
+          .catch(() => cached || Response.error());
+        return cached || networkFetch;
+      }),
+    );
+    return;
+  }
+
+  event.respondWith(
+    fetch(request).catch(() =>
+      caches.match(request).then((cached) => cached || Response.error()),
+    ),
+  );
 });
 
 self.addEventListener("push", (event) => {
@@ -133,43 +180,52 @@ self.addEventListener("push", (event) => {
     console.log("[SW] Push payload:", payload);
 
     // Broadcast refresh to any open windows/tabs
-    const clientsPromise = clients
+    const data = payload.data || {};
+    const notification = payload.notification || payload.webpush?.notification || {};
+    const isCallPush = data.type === "comm_call" || data.type === "ai_incident";
+
+    // Broadcast refresh to any open windows/tabs & check if user has focused tab for chat dedupe
+    const pushWorkPromise = clients
       .matchAll({ type: "window", includeUncontrolled: true })
       .then((windowClients) => {
+        let hasFocusedVisibleClient = false;
         for (let client of windowClients) {
+          if (client.focused || client.visibilityState === "visible") {
+            hasFocusedVisibleClient = true;
+          }
           client.postMessage({ type: "notification-refresh" });
         }
+
+        if (hasFocusedVisibleClient && data.type === "comm_message") {
+          return;
+        }
+
+        const title = notification.title || data.title || "New Notification";
+        const targetUrl =
+          notification.data?.url ||
+          data.url ||
+          data.link ||
+          payload.fcmOptions?.link ||
+          payload.webpush?.fcmOptions?.link ||
+          payload.webpush?.notification?.data?.url ||
+          "/dashboard";
+
+        const options = {
+          body: notification.body || data.body || "",
+          icon: notification.icon || data.icon || "/icon-192x192.png",
+          badge: notification.badge || data.badge || "/monochrome-icon.png",
+          tag: data.notificationId || data.entityId || `manageo-${Date.now()}`,
+          renotify: true,
+          requireInteraction: isCallPush,
+          vibrate: isCallPush ? [300, 120, 300, 120, 300] : [200, 100, 200],
+          data: { url: targetUrl },
+        };
+
+        return self.registration.showNotification(title, options);
       })
       .catch(() => {});
 
-    // FCM wraps data in a `data` property, but standard notifications are in `notification`
-    const data = payload.data || {};
-    const notification = payload.notification || payload.webpush?.notification || {};
-    
-    const title = notification.title || data.title || "New Notification";
-    const targetUrl =
-      notification.data?.url ||
-      data.url ||
-      data.link ||
-      payload.fcmOptions?.link ||
-      payload.webpush?.fcmOptions?.link ||
-      payload.webpush?.notification?.data?.url ||
-      "/dashboard";
-
-    const isCallPush = data.type === "comm_call" || data.type === "ai_incident";
-    const options = {
-      body: notification.body || data.body || "",
-      icon: notification.icon || data.icon || "/icon-192x192.png",
-      badge: notification.badge || data.badge || "/monochrome-icon.png",
-      tag: data.notificationId || data.entityId || "manageo-notification",
-      renotify: true,
-      requireInteraction: isCallPush,
-      vibrate: isCallPush ? [300, 120, 300, 120, 300] : [200, 100, 200],
-      data: { url: targetUrl },
-    };
-
-    const notificationPromise = self.registration.showNotification(title, options);
-    event.waitUntil(Promise.all([notificationPromise, clientsPromise]));
+    event.waitUntil(pushWorkPromise);
   } catch (err) {
     console.error("[SW] Push event error:", err);
   }
@@ -181,19 +237,22 @@ self.addEventListener("notificationclick", (event) => {
   const urlToOpen = new URL(rawUrl, self.location.origin).href;
 
   event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
+    (async () => {
+      const windowClients = await clients.matchAll({ type: "window", includeUncontrolled: true });
       // 1. If an exact tab/window is already open to this URL, focus it
       for (let client of windowClients) {
         if (client.url === urlToOpen && "focus" in client) {
           return client.focus();
         }
       }
-      // 2. If any client window from the same origin is open, navigate it and focus
+      // 2. If any client window from the same origin is open, focus then navigate
       for (let client of windowClients) {
         if (client.url.startsWith(self.location.origin) && "focus" in client) {
-          client.focus();
+          await client.focus().catch(() => {});
           if ("navigate" in client) {
-            return client.navigate(urlToOpen);
+            return client.navigate(urlToOpen).catch(() =>
+              clients.openWindow ? clients.openWindow(urlToOpen) : undefined
+            );
           }
           return;
         }
@@ -202,6 +261,6 @@ self.addEventListener("notificationclick", (event) => {
       if (clients.openWindow) {
         return clients.openWindow(urlToOpen);
       }
-    }),
+    })(),
   );
 });

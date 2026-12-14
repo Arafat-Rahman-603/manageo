@@ -12,6 +12,11 @@ import { formatDate } from "@/lib/dateUtils";
 export default function NotesClient({ initialGroups }: { initialGroups: any[] }) {
   const router = useRouter();
   const [groups, setGroups] = useState(initialGroups);
+  const [prevInitialGroups, setPrevInitialGroups] = useState(initialGroups);
+  if (initialGroups !== prevInitialGroups) {
+    setPrevInitialGroups(initialGroups);
+    setGroups(initialGroups);
+  }
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   
@@ -107,7 +112,7 @@ export default function NotesClient({ initialGroups }: { initialGroups: any[] })
           <h1 className="text-2xl font-bold tracking-tight text-on-surface">Notes Groups</h1>
           <p className="text-sm text-on-surface-variant mt-1">Organize your notes into groups</p>
         </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <div className="relative flex-1 sm:flex-none sm:min-w-[200px]">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-on-surface-variant pointer-events-none" />
             <input 

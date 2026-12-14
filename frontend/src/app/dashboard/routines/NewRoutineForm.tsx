@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { createRoutine, updateRoutine } from "@/actions/routine.actions";
 import { useRouter } from "next/navigation";
-import { X, Clock, Bell, ListChecks } from "lucide-react";
+import { X, Clock, Bell, ListChecks, Trash2 } from "lucide-react";
+import { formatLocalDateInput } from "@/lib/dateUtils";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export default function NewRoutineForm({ initialData, onClose }: { initialData?: any, onClose: () => void }) {
@@ -20,7 +21,7 @@ export default function NewRoutineForm({ initialData, onClose }: { initialData?:
 
   const [name, setName] = useState(initialData?.name || "");
   const [description, setDescription] = useState(initialData?.description || "");
-  const [startDate, setStartDate] = useState(initialData?.startDate ? new Date(initialData.startDate).toISOString().split('T')[0] : "");
+  const [startDate, setStartDate] = useState(formatLocalDateInput(initialData?.startDate));
   const [startTime, setStartTime] = useState(initialData?.startTime || "");
   const [endTime, setEndTime] = useState(initialData?.endTime || "");
   const [scheduleType, setScheduleType] = useState(initialData?.schedule?.[0] === "Daily" ? "Daily" : "Weekdays");
@@ -39,8 +40,8 @@ export default function NewRoutineForm({ initialData, onClose }: { initialData?:
     const remindAtDt = new Date(initialData.reminder.remindAt);
     const remindAtTime = remindAtDt.getTime();
     
-    // Construct the scheduled event time for the SAME DAY as the reminder
-    const dateStr = remindAtDt.toISOString().split('T')[0];
+    // Construct the scheduled event time for the SAME LOCAL DAY as the reminder
+    const dateStr = formatLocalDateInput(remindAtDt);
     const eventTime = new Date(`${dateStr}T${initialData.startTime}`).getTime();
     
     if (!isNaN(remindAtTime) && !isNaN(eventTime)) {
@@ -117,8 +118,8 @@ export default function NewRoutineForm({ initialData, onClose }: { initialData?:
       reminderTime = null; 
     } else if (startTime) {
       const referenceDateStr = (initialData?.reminder?.remindAt) 
-        ? new Date(initialData.reminder.remindAt).toISOString().split('T')[0] 
-        : (startDate || new Date().toISOString().split('T')[0]);
+        ? formatLocalDateInput(initialData.reminder.remindAt) 
+        : (startDate || formatLocalDateInput(new Date()));
         
       const dt = new Date(`${referenceDateStr}T${startTime}`);
       if (!isNaN(dt.getTime())) {
@@ -299,6 +300,17 @@ export default function NewRoutineForm({ initialData, onClose }: { initialData?:
                       }}
                       className="w-20 shrink-0 h-10 px-3 bg-surface-container border border-surface-variant/50 rounded-xl text-sm focus:outline-none focus:border-stitch-primary transition-colors"
                     />
+                    {items.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setItems(items.filter((_, i) => i !== idx))}
+                        aria-label={`Remove step ${idx + 1}`}
+                        title="Remove step"
+                        className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl text-on-surface-variant hover:text-error hover:bg-error/10 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                   {(stepStart || stepEnd) && (
                     <div className="px-1 text-[11px] font-mono text-on-surface-variant/80 flex items-center gap-1.5">
@@ -354,7 +366,7 @@ export default function NewRoutineForm({ initialData, onClose }: { initialData?:
           <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-xl text-sm font-semibold text-on-surface hover:bg-surface-variant/20 transition-colors">
             Cancel
           </button>
-          <button form="routine-form" type="submit" disabled={loading} className="px-5 py-2.5 rounded-xl bg-stitch-primary text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:bg-primary-fixed transition-colors disabled:opacity-50">
+          <button form="routine-form" type="submit" disabled={loading} className="px-5 py-2.5 rounded-xl bg-stitch-primary text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:bg-primary-fixed hover:text-on-primary-fixed transition-colors disabled:opacity-50">
             {loading ? "Saving..." : initialData ? "Save Changes" : "Create Routine"}
           </button>
         </div>

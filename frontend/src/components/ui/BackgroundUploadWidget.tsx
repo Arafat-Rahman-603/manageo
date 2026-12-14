@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { usePathname } from "next/navigation";
 import { useUpload, ActiveUpload } from "@/context/UploadContext";
 import {
   UploadCloud,
@@ -45,6 +46,7 @@ function getFileIcon(file: File) {
 }
 
 export function BackgroundUploadWidget() {
+  const pathname = usePathname();
   const {
     uploads,
     activeCount,
@@ -58,6 +60,7 @@ export function BackgroundUploadWidget() {
   } = useUpload();
 
   if (uploads.length === 0) return null;
+  const isMessagesRoute = pathname?.startsWith("/dashboard/messages");
 
   // Calculate overall average progress for active uploads
   const activeUploads = uploads.filter((u) => u.status === "uploading" || u.status === "processing");
@@ -69,7 +72,15 @@ export function BackgroundUploadWidget() {
       : 100;
 
   return (
-    <div className="fixed right-4 bottom-[calc(8.25rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-20 z-40 max-w-[calc(100vw-2rem)] sm:max-w-md w-full sm:w-96 select-none animate-in fade-in slide-in-from-bottom-3 duration-300 pointer-events-auto">
+    <div
+      data-manageo-floating-pill="true"
+      className={cn(
+        "fixed right-4 z-40 max-w-[calc(100vw-2rem)] sm:max-w-md w-full sm:w-96 select-none animate-in fade-in slide-in-from-bottom-3 duration-300 pointer-events-auto",
+        isMessagesRoute
+          ? "top-[calc(4.25rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] md:top-auto md:bottom-20"
+          : "bottom-[calc(8.25rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-20"
+      )}
+    >
       {/* ─── Collapsed Pill View ─── */}
       {!isWidgetOpen && (
         <div

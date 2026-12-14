@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Bell, Check, Clock, CalendarDays, X, Circle, Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -11,6 +12,8 @@ export function NotificationsButton({ align = "right" }: { align?: "left" | "rig
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [portalPos, setPortalPos] = useState<{ top: number; right?: number; left?: number } | null>(null);
 
   const {
     notifications,
@@ -27,24 +30,56 @@ export function NotificationsButton({ align = "right" }: { align?: "left" | "rig
     fetchNotifications();
   }, [fetchNotifications]);
 
+  const computePortalPos = () => {
+    const rect = ref.current?.getBoundingClientRect();
+    if (!rect || typeof window === "undefined") return null;
+    const top = Math.round(rect.bottom + 8);
+    if (window.innerWidth < 768) {
+      return { top };
+    }
+    if (align === "right") {
+      return { top, right: Math.max(16, Math.round(window.innerWidth - rect.right)) };
+    }
+    return { top, left: Math.max(16, Math.round(rect.left)) };
+  };
+
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) {
+    if (!open) return;
+    const updatePosition = () => {
+      setPortalPos(computePortalPos());
+    };
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (
+        ref.current &&
+        !ref.current.contains(target) &&
+        (!dropdownRef.current || !dropdownRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", updatePosition);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", updatePosition);
+    };
+  }, [open, align]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   const handleOpen = () => {
     const nextState = !open;
-    setOpen(nextState);
     if (nextState) {
+      setPortalPos(computePortalPos());
       fetchNotifications();
     }
+    setOpen(nextState);
   };
 
   const handleNotificationClick = async (notif: AppNotification) => {
@@ -77,11 +112,21 @@ export function NotificationsButton({ align = "right" }: { align?: "left" | "rig
         )}
       </button>
 
-      {open && (
+      {open && typeof document !== "undefined" && createPortal(
         <div
+          ref={dropdownRef}
+          style={
+            portalPos
+              ? {
+                  top: `${portalPos.top}px`,
+                  ...(portalPos.right !== undefined ? { right: `${portalPos.right}px` } : {}),
+                  ...(portalPos.left !== undefined ? { left: `${portalPos.left}px` } : {}),
+                }
+              : undefined
+          }
           className={cn(
-            "fixed md:absolute top-[calc(4rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] left-4 right-4 md:left-auto md:w-80 md:max-w-[calc(100vw-32px)] bg-stitch-surface border border-surface-variant/30 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.2)] z-50 overflow-hidden flex flex-col max-h-[400px]",
-            align === "right" ? "md:right-0 md:top-12" : "md:left-0 md:right-auto md:top-12"
+            "fixed left-4 right-4 md:left-auto md:right-auto md:w-80 md:max-w-[calc(100vw-32px)] bg-stitch-surface border border-surface-variant/30 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.2)] z-[70] overflow-hidden flex flex-col max-h-[400px]",
+            !portalPos && "top-[calc(4rem+var(--safe-area-top,env(safe-area-inset-top,0px)))]"
           )}
         >
           <div className="flex items-center justify-between px-4 py-3 border-b border-surface-variant/30 bg-surface-container-low/50 backdrop-blur">
@@ -204,7 +249,8 @@ export function NotificationsButton({ align = "right" }: { align?: "left" | "rig
               View All
             </a>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

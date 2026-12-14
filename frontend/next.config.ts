@@ -11,6 +11,12 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        source: "/(sw.js|firebase-messaging-sw.js|manifest.json)",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+        ],
+      },
+      {
         source: "/(.*)",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },

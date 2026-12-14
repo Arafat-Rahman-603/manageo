@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Bell, Check, Clock, CalendarDays, X, Circle, Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -189,12 +190,27 @@ export default function NotificationsPageClient() {
                       {formatDateTime(notif.date, timezone)}
                     </p>
                     {notif.link && (
-                      <a
-                        href={notif.link}
-                        className="inline-block mt-3 text-sm font-semibold text-stitch-primary hover:underline"
-                      >
-                        View Details →
-                      </a>
+                      notif.link.startsWith("/") ? (
+                        <Link
+                          href={notif.link}
+                          onClick={() => {
+                            if (!notif.read) void toggleRead(notif.id, false);
+                          }}
+                          className="inline-block mt-3 text-sm font-semibold text-stitch-primary hover:underline"
+                        >
+                          View Details →
+                        </Link>
+                      ) : (
+                        <a
+                          href={notif.link}
+                          onClick={() => {
+                            if (!notif.read) void toggleRead(notif.id, false);
+                          }}
+                          className="inline-block mt-3 text-sm font-semibold text-stitch-primary hover:underline"
+                        >
+                          View Details →
+                        </a>
+                      )
                     )}
                   </div>
                 </div>

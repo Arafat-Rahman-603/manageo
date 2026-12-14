@@ -29,6 +29,7 @@ import {
 import { cn } from "@/lib/utils";
 import { formatDate } from "@/lib/dateUtils";
 import { isAudioAsset, stripUrlParams } from "@/lib/media-utils";
+import { isNativeManageoApp } from "@/lib/notifications/dispatch-client-notification";
 
 export interface PreviewableFile {
   title: string;
@@ -244,6 +245,16 @@ export function FilePreviewModal({
   const handleDownload = async (e: React.MouseEvent) => {
     e.preventDefault();
     if (!activeFile?.url || isDownloading) return;
+    if (isNativeManageoApp() && window.ReactNativeWebView) {
+      window.ReactNativeWebView.postMessage(
+        JSON.stringify({
+          type: "manageo_download_file",
+          url: activeFile.fallbackUrl || activeFile.url,
+          filename: activeFile.originalFilename || activeFile.title || "document",
+        })
+      );
+      return;
+    }
     setIsDownloading(true);
     try {
       const res = await fetch(activeFile.url);

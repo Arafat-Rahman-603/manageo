@@ -15,6 +15,9 @@ use crate::auth::AuthUser;
 use crate::bson_helpers::{doc_to_json, get_id_string, now_bson, oid_or_str_doc, parse_oid};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
+use crate::routes::notifications::{
+    get_user_timezone_or_default, local_date_time_to_utc, to_local_dt,
+};
 use crate::services::workspace::{
     resolve_active_workspace, verify_workspace_access, workspace_scope_filter, Role,
 };
@@ -144,28 +147,25 @@ fn compute_main_tick_time(
     reminder_time: Option<&str>,
     start_date: Option<DateTime<Utc>>,
     start_time: Option<&str>,
+    tz: &str,
 ) -> BsonDateTime {
     let now = Utc::now();
     if let Some(rt) = reminder_time.and_then(parse_flexible_date) {
         return BsonDateTime::from_millis(rt.timestamp_millis());
     }
-    let base = start_date.unwrap_or(now);
+    let local_base_date = start_date
+        .map(|d| to_local_dt(d, tz).date_naive())
+        .unwrap_or_else(|| to_local_dt(now, tz).date_naive());
     let target = if let Some((h, m)) = start_time.and_then(parse_hhmm) {
-        let mut dt = Utc
-            .with_ymd_and_hms(base.year(), base.month(), base.day(), h, m, 0)
-            .single()
-            .unwrap_or(base);
+        let mut dt = local_date_time_to_utc(tz, local_base_date, h, m);
         if dt < now {
-            dt += Duration::days(1);
+            dt = local_date_time_to_utc(tz, local_base_date + Duration::days(1), h, m);
         }
         dt
     } else {
-        let mut dt = Utc
-            .with_ymd_and_hms(base.year(), base.month(), base.day(), 0, 0, 0)
-            .single()
-            .unwrap_or(base);
+        let mut dt = local_date_time_to_utc(tz, local_base_date, 0, 0);
         if dt < now {
-            dt += Duration::days(1);
+            dt = local_date_time_to_utc(tz, local_base_date + Duration::days(1), 0, 0);
         }
         dt
     };
@@ -183,7 +183,8 @@ async fn schedule_routine_reminders(
 ) -> AppResult<()> {
     let now = now_bson();
     let reminders = db.col("reminders");
-    let tick_time = compute_main_tick_time(reminder_time, start_date, start_time);
+    let tz = get_user_timezone_or_default(db, &user_oid.to_hex()).await;
+    let tick_time = compute_main_tick_time(reminder_time, start_date, start_time, &tz);
 
     reminders
         .insert_one(doc! {
@@ -203,60 +204,56 @@ async fn schedule_routine_reminders(
         })
         .await?;
 
-    if let Some(sd) = start_date {
-        let base_date = sd.date_naive();
-        for (idx, item) in items.iter().enumerate() {
-            if item.remind_at_start {
-                if let Some((h, m)) = item.start_time.as_deref().and_then(parse_hhmm) {
-                    if let Some(t) = NaiveTime::from_hms_opt(h, m, 0) {
-                        let dt = Utc.from_utc_datetime(&base_date.and_time(t));
-                        let _ = reminders
-                            .insert_one(doc! {
-                                "_id": ObjectId::new(),
-                                "userId": user_oid,
-                                "entityType": "Routine",
-                                "entityId": routine_oid,
-                                "remindAt": BsonDateTime::from_millis(dt.timestamp_millis()),
-                                "status": "pending",
-                                "notificationType": "in-app",
-                                "metadata": {
-                                    "isStepReminder": true,
-                                    "stepIndex": idx as i64,
-                                    "type": "start",
-                                    "title": &item.title,
-                                },
-                                "createdAt": now,
-                                "updatedAt": now,
-                            })
-                            .await;
-                    }
-                }
+    let base_date = start_date
+        .map(|sd| to_local_dt(sd, &tz).date_naive())
+        .unwrap_or_else(|| to_local_dt(Utc::now(), &tz).date_naive());
+    for (idx, item) in items.iter().enumerate() {
+        if item.remind_at_start {
+            if let Some((h, m)) = item.start_time.as_deref().and_then(parse_hhmm) {
+                let dt = local_date_time_to_utc(&tz, base_date, h, m);
+                let _ = reminders
+                    .insert_one(doc! {
+                        "_id": ObjectId::new(),
+                        "userId": user_oid,
+                        "entityType": "Routine",
+                        "entityId": routine_oid,
+                        "remindAt": BsonDateTime::from_millis(dt.timestamp_millis()),
+                        "status": "pending",
+                        "notificationType": "in-app",
+                        "metadata": {
+                            "isStepReminder": true,
+                            "stepIndex": idx as i64,
+                            "type": "start",
+                            "title": &item.title,
+                        },
+                        "createdAt": now,
+                        "updatedAt": now,
+                    })
+                    .await;
             }
-            if item.remind_at_end {
-                if let Some((h, m)) = item.end_time.as_deref().and_then(parse_hhmm) {
-                    if let Some(t) = NaiveTime::from_hms_opt(h, m, 0) {
-                        let dt = Utc.from_utc_datetime(&base_date.and_time(t));
-                        let _ = reminders
-                            .insert_one(doc! {
-                                "_id": ObjectId::new(),
-                                "userId": user_oid,
-                                "entityType": "Routine",
-                                "entityId": routine_oid,
-                                "remindAt": BsonDateTime::from_millis(dt.timestamp_millis()),
-                                "status": "pending",
-                                "notificationType": "in-app",
-                                "metadata": {
-                                    "isStepReminder": true,
-                                    "stepIndex": idx as i64,
-                                    "type": "end",
-                                    "title": &item.title,
-                                },
-                                "createdAt": now,
-                                "updatedAt": now,
-                            })
-                            .await;
-                    }
-                }
+        }
+        if item.remind_at_end {
+            if let Some((h, m)) = item.end_time.as_deref().and_then(parse_hhmm) {
+                let dt = local_date_time_to_utc(&tz, base_date, h, m);
+                let _ = reminders
+                    .insert_one(doc! {
+                        "_id": ObjectId::new(),
+                        "userId": user_oid,
+                        "entityType": "Routine",
+                        "entityId": routine_oid,
+                        "remindAt": BsonDateTime::from_millis(dt.timestamp_millis()),
+                        "status": "pending",
+                        "notificationType": "in-app",
+                        "metadata": {
+                            "isStepReminder": true,
+                            "stepIndex": idx as i64,
+                            "type": "end",
+                            "title": &item.title,
+                        },
+                        "createdAt": now,
+                        "updatedAt": now,
+                    })
+                    .await;
             }
         }
     }
@@ -691,16 +688,43 @@ async fn update_routine(
         || body.items.is_some();
 
     if should_resync_reminders {
+        let mut prev_main_filter = oid_or_str_doc("entityId", &routine_oid.to_hex());
+        prev_main_filter.insert("userId", user_oid);
+        prev_main_filter.insert("entityType", "Routine");
+        prev_main_filter.insert("status", "pending");
+        prev_main_filter.insert("metadata.isMainReminder", true);
+        let prev_main = state
+            .db
+            .col("reminders")
+            .find_one(prev_main_filter)
+            .await
+            .ok()
+            .flatten();
+        let preserved_rem_iso = prev_main
+            .as_ref()
+            .filter(|d| {
+                !d.get_document("metadata")
+                    .ok()
+                    .and_then(|m| m.get_bool("skipNotification").ok())
+                    .unwrap_or(true)
+            })
+            .and_then(|d| d.get_datetime("remindAt").ok())
+            .and_then(|dt| DateTime::<Utc>::from_timestamp_millis(dt.timestamp_millis()))
+            .map(|dt| dt.to_rfc3339());
+
         let mut del_filter = oid_or_str_doc("entityId", &routine_oid.to_hex());
         del_filter.insert("userId", user_oid);
         del_filter.insert("entityType", "Routine");
         del_filter.insert("status", "pending");
         state.db.col("reminders").delete_many(del_filter).await?;
 
-        let rem_str = body
-            .reminder_time
-            .as_ref()
-            .and_then(|v| v.as_str());
+        let rem_owned: Option<String> = match &body.reminder_time {
+            Some(Value::Null) => Some(String::new()),
+            Some(Value::String(s)) => Some(s.clone()),
+            Some(_) => None,
+            None => preserved_rem_iso,
+        };
+        let rem_str = rem_owned.as_deref();
         let step_items = updated_items_for_reminders.unwrap_or_else(|| {
             updated
                 .get_array("items")
@@ -816,7 +840,6 @@ async fn delete_routine(
 
     let mut rem_del = oid_or_str_doc("entityId", &routine_oid.to_hex());
     rem_del.insert("entityType", "Routine");
-    rem_del.insert("userId", user_oid);
     let _ = state.db.col("reminders").delete_many(rem_del).await;
 
     Ok(Json(json!({ "success": true })))

@@ -288,7 +288,30 @@ export default function MoneyClient({
   const [transactions, setTransactions] = useState(initialTransactions);
   const [accounts, setAccounts] = useState(initialAccounts);
   const [investments, setInvestments] = useState<AnalyticsInvestment[]>(initialInvestments);
-  const [investmentTxs] = useState<AnalyticsInvestmentTx[]>(initialInvestmentTxs);
+  const [investmentTxs, setInvestmentTxs] = useState<AnalyticsInvestmentTx[]>(initialInvestmentTxs);
+  const [prevSyncedProps, setPrevSyncedProps] = useState({
+    initialTransactions,
+    initialAccounts,
+    initialInvestments,
+    initialInvestmentTxs,
+  });
+  if (
+    initialTransactions !== prevSyncedProps.initialTransactions ||
+    initialAccounts !== prevSyncedProps.initialAccounts ||
+    initialInvestments !== prevSyncedProps.initialInvestments ||
+    initialInvestmentTxs !== prevSyncedProps.initialInvestmentTxs
+  ) {
+    setPrevSyncedProps({
+      initialTransactions,
+      initialAccounts,
+      initialInvestments,
+      initialInvestmentTxs,
+    });
+    setTransactions(initialTransactions);
+    setAccounts(initialAccounts);
+    setInvestments(initialInvestments);
+    setInvestmentTxs(initialInvestmentTxs);
+  }
   const [previewFile, setPreviewFile] = useState<PreviewableFile | null>(null);
   const [pending, startTransition] = useTransition();
 

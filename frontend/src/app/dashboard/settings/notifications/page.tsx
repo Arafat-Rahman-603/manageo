@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { backendFetch } from "@/lib/backend-client";
 import { getCustomSections } from "@/actions/customSection.actions";
 import type { NavGroup } from "@/components/Sidebar";
+import type { WorkspaceInfo } from "@/components/WorkspaceSwitcher";
 import SettingsClient, { type SettingsUser } from "../SettingsClient";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 interface BootstrapSettingsData {
   user?: SettingsUser | null;
   navGroups?: NavGroup[];
+  activeWorkspace?: WorkspaceInfo | null;
 }
 
 export default async function NotificationsSettingsPage() {
@@ -41,6 +43,7 @@ export default async function NotificationsSettingsPage() {
         initialModules={userModulesMap}
         customSections={sections || []}
         navGroups={bootstrap?.navGroups || []}
+        activeWorkspace={bootstrap?.activeWorkspace ?? null}
         initialTab="notifications"
       />
     </div>
