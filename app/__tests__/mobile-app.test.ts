@@ -761,7 +761,7 @@ describe("Manageo Expo Companion Mobile App QA Suite", () => {
       };
       const appTsxSrc = fs.readFileSync(path.join(__dirname, "../App.tsx"), "utf-8");
 
-      expect(appConfig.expo?.android?.versionCode).toBe(13);
+      expect(appConfig.expo?.android?.versionCode).toBe(14);
       expect(appConfig.expo?.android?.softwareKeyboardLayoutMode).toBe("resize");
       expect(appConfig.expo?.android?.googleServicesFile).toBe("./google-services.json");
       expect(fs.existsSync(path.join(__dirname, "../google-services.json"))).toBe(true);
@@ -774,6 +774,7 @@ describe("Manageo Expo Companion Mobile App QA Suite", () => {
       expect(pluginSrc).toContain("ManageoFirebaseMessagingService");
       expect(pluginSrc).toContain("com.google.firebase:firebase-messaging");
       expect(pluginSrc).toContain("manageo-bubble-view");
+      expect(pluginSrc).toContain("__MANAGEO_CTX_GUARD__");
       expect(pluginSrc).not.toContain('Regex("\\\\s+")');
       expect(pluginSrc).not.toContain('Regex("\\s+")');
       expect(bubblesPlugin.MANAGEO_BUBBLES_MODULE_KT).not.toContain('promise.resolve("{"');
@@ -783,6 +784,7 @@ describe("Manageo Expo Companion Mobile App QA Suite", () => {
       expect(bubblesPlugin.MANAGEO_FIREBASE_MESSAGING_SERVICE_KT).toContain("emitFcmToken");
       expect(appTsxSrc).toContain("onRenderProcessGone");
       expect(appTsxSrc).toContain("isTopFrame");
+      expect(appTsxSrc).toContain("__MANAGEO_CTX_GUARD__");
     });
   });
 });

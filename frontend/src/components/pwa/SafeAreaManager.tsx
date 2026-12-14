@@ -33,7 +33,7 @@ export default function SafeAreaManager() {
           (window as { ReactNativeWebView?: unknown }).ReactNativeWebView
       );
       if (isNativeWrapper) {
-        root.classList.add("pwa-standalone");
+        root.classList.add("pwa-standalone", "manageo-native-app");
         root.style.setProperty("--safe-area-top", "0px");
         root.style.setProperty("--safe-area-bottom", "0px");
         root.style.setProperty("--safe-area-left", "0px");
@@ -94,8 +94,27 @@ export default function SafeAreaManager() {
 
     updateInsets();
 
+    const handleContextMenu = (ev: MouseEvent) => {
+      const root = document.documentElement;
+      const isAppMode =
+        root.classList.contains("pwa-standalone") ||
+        root.classList.contains("manageo-native-app") ||
+        window.matchMedia("(display-mode: standalone)").matches;
+      if (!isAppMode) return;
+      if (
+        ev.target instanceof Element &&
+        ev.target.closest(
+          'input, textarea, select, [contenteditable="true"], [contenteditable=""], .allow-native-contextmenu'
+        )
+      ) {
+        return;
+      }
+      ev.preventDefault();
+    };
+
     window.addEventListener("resize", updateInsets);
     window.addEventListener("orientationchange", updateInsets);
+    document.addEventListener("contextmenu", handleContextMenu);
     if (window.visualViewport) {
       window.visualViewport.addEventListener("resize", updateInsets);
     }
@@ -103,6 +122,7 @@ export default function SafeAreaManager() {
     return () => {
       window.removeEventListener("resize", updateInsets);
       window.removeEventListener("orientationchange", updateInsets);
+      document.removeEventListener("contextmenu", handleContextMenu);
       if (window.visualViewport) {
         window.visualViewport.removeEventListener("resize", updateInsets);
       }

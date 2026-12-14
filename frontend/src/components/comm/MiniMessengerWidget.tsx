@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   Bell,
   BellOff,
@@ -15,9 +17,12 @@ import {
   Maximize2,
   MessageCircle,
   Mic,
+  MoreVertical,
   Paperclip,
   Phone,
   PictureInPicture2,
+  Pin,
+  PinOff,
   Reply,
   RotateCcw,
   Search,
@@ -88,6 +93,8 @@ export function MiniMessengerWidget() {
   const [uploadingVoice, setUploadingVoice] = useState(false);
   const [replyTarget, setReplyTarget] = useState<CommMessageDTO | null>(null);
   const [activeMsgActionId, setActiveMsgActionId] = useState<string | null>(null);
+  const [miniRowMenuId, setMiniRowMenuId] = useState<string | null>(null);
+  const [showMiniArchived, setShowMiniArchived] = useState(false);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [typingNames, setTypingNames] = useState<Record<string, string>>({});
   const nativeApp = isNativeManageoApp();
@@ -104,6 +111,12 @@ export function MiniMessengerWidget() {
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const voiceChunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<number | null>(null);
+  const miniMsgLongPressTimerRef = useRef<number | null>(null);
+  const miniMsgLongPressTriggeredRef = useRef(false);
+  const miniMsgOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const miniRowLongPressTimerRef = useRef<number | null>(null);
+  const miniRowLongPressTriggeredRef = useRef(false);
+  const miniRowOriginRef = useRef<{ x: number; y: number } | null>(null);
 
   const isOnMessagesPage = Boolean(pathname?.startsWith("/dashboard/messages"));
 
@@ -161,6 +174,8 @@ export function MiniMessengerWidget() {
       ev.preventDefault();
       if (activeMsgActionId) {
         setActiveMsgActionId(null);
+      } else if (miniRowMenuId) {
+        setMiniRowMenuId(null);
       } else if (emojiPickerOpen) {
         setEmojiPickerOpen(false);
       } else if (selectedId) {
@@ -169,13 +184,20 @@ export function MiniMessengerWidget() {
         closeMiniChat();
       }
     };
+    const onPointerDown = (ev: PointerEvent) => {
+      const target = ev.target as Element | null;
+      if (target?.closest('[data-mini-row-menu="true"]')) return;
+      setMiniRowMenuId(null);
+    };
     window.addEventListener("manageo-panel-opened", onPanelOpened);
     window.addEventListener("manageo-hardware-back", onHardwareBack);
+    document.addEventListener("pointerdown", onPointerDown);
     return () => {
       window.removeEventListener("manageo-panel-opened", onPanelOpened);
       window.removeEventListener("manageo-hardware-back", onHardwareBack);
+      document.removeEventListener("pointerdown", onPointerDown);
     };
-  }, [activeMsgActionId, closeMiniChat, emojiPickerOpen, miniChatOpen, openMiniChat, selectedId]);
+  }, [activeMsgActionId, closeMiniChat, emojiPickerOpen, miniChatOpen, miniRowMenuId, openMiniChat, selectedId]);
 
   const fetchThreadMessages = useCallback(
     async (convId: string, isCancelled?: () => boolean) => {
@@ -537,6 +559,16 @@ export function MiniMessengerWidget() {
       : peer.online
     : false;
 
+  const archivedMiniConvs = conversations.filter((c) => {
+    if (!c.isArchived || c.requestStatus === "declined") return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      c.name.toLowerCase().includes(q) ||
+      c.participants.some((p) => p.name.toLowerCase().includes(q))
+    );
+  });
+
   const filteredConvs = conversations.filter((c) => {
     if (c.isArchived || c.requestStatus === "declined") return false;
     const q = searchQuery.trim().toLowerCase();
@@ -546,6 +578,47 @@ export function MiniMessengerWidget() {
       c.participants.some((p) => p.name.toLowerCase().includes(q))
     );
   });
+
+  const handleMiniToggleConv = async (
+    conv: CommConversationDTO,
+    patch: { pinned?: boolean; muted?: boolean; archived?: boolean }
+  ) => {
+    setMiniRowMenuId(null);
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (c.id !== conv.id) return c;
+        const nextParticipants =
+          patch.pinned !== undefined || patch.muted !== undefined
+            ? c.participants.map((p) =>
+                p.userId === currentUser.id
+                  ? {
+                      ...p,
+                      ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
+                      ...(patch.muted !== undefined ? { muted: patch.muted } : {}),
+                    }
+                  : p
+              )
+            : c.participants;
+        return {
+          ...c,
+          ...(patch.archived !== undefined ? { isArchived: patch.archived } : {}),
+          participants: nextParticipants,
+        };
+      })
+    );
+    if (patch.archived && selectedId === conv.id) {
+      openMiniChat(null);
+    }
+    try {
+      await fetch(`/api/comm/conversations/${encodeURIComponent(conv.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+    } finally {
+      void loadConversations();
+    }
+  };
 
   const emitTyping = (convId: string, isTyping: boolean) => {
     const now = Date.now();
@@ -1032,7 +1105,7 @@ export function MiniMessengerWidget() {
                   <div className="flex h-full items-center justify-center">
                     <Loader2 className="h-5 w-5 animate-spin text-stitch-primary" />
                   </div>
-                ) : filteredConvs.length === 0 ? (
+                ) : filteredConvs.length === 0 && archivedMiniConvs.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center px-4 text-center text-xs text-on-surface-variant">
                     <MessageCircle className="mb-2 h-7 w-7 opacity-50" />
                     <p>No conversations yet.</p>
@@ -1046,7 +1119,71 @@ export function MiniMessengerWidget() {
                   </div>
                 ) : (
                   <div className="space-y-0.5">
+                    {archivedMiniConvs.length > 0 && (
+                      <div className="mb-1.5 rounded-xl border border-outline-variant/40 bg-surface-container/60 p-1">
+                        <button
+                          type="button"
+                          onClick={() => setShowMiniArchived((v) => !v)}
+                          className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[11px] font-semibold text-on-surface hover:bg-surface-container"
+                        >
+                          <span className="flex items-center gap-1.5">
+                            <Archive className="h-3 w-3 text-stitch-primary" />
+                            <span>Archived ({archivedMiniConvs.length})</span>
+                          </span>
+                          <span className="text-[10px] text-stitch-primary">
+                            {showMiniArchived ? "Hide" : "Open"}
+                          </span>
+                        </button>
+                        {showMiniArchived && (
+                          <div className="mt-1 space-y-1 border-t border-outline-variant/30 pt-1">
+                            {archivedMiniConvs.map((aconv) => {
+                              const aPeer =
+                                aconv.type === "direct"
+                                  ? aconv.participants.find((p) => p.userId !== currentUser.id)
+                                  : null;
+                              return (
+                                <div
+                                  key={aconv.id}
+                                  className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 hover:bg-surface-container"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => openMiniChat(aconv.id)}
+                                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                                  >
+                                    <CommAvatar
+                                      name={aconv.name}
+                                      userId={aPeer?.userId || aconv.id}
+                                      avatarUrl={aPeer?.avatarUrl}
+                                      isGroup={aconv.type === "group"}
+                                      size="sm"
+                                    />
+                                    <span className="truncate text-xs font-semibold text-on-surface">
+                                      {aconv.name}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleMiniToggleConv(aconv, { archived: false })
+                                    }
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-outline-variant/50 bg-surface-container-high px-2 py-1 text-[10px] font-semibold text-on-surface"
+                                  >
+                                    <ArchiveRestore className="h-3 w-3" />
+                                    <span>Restore</span>
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {filteredConvs.map((conv) => {
+                      const cMyEntry = conv.participants.find(
+                        (p) => p.userId === currentUser.id
+                      );
                       const cPeer =
                         conv.type === "direct"
                           ? conv.participants.find((p) => p.userId !== currentUser.id)
@@ -1056,42 +1193,189 @@ export function MiniMessengerWidget() {
                           ? presenceOverrides[cPeer.userId]
                           : cPeer.online
                         : false;
+                      const rowActionsOpen = miniRowMenuId === conv.id;
                       return (
-                        <button
-                          key={conv.id}
-                          type="button"
-                          onClick={() => openMiniChat(conv.id)}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-surface-container"
-                        >
-                          <CommAvatar
-                            name={conv.name}
-                            userId={cPeer?.userId || conv.id}
-                            avatarUrl={cPeer?.avatarUrl}
-                            isGroup={conv.type === "group"}
-                            online={online}
-                            size="sm"
-                          />
-                          <div translate="no" className="notranslate min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="truncate text-xs font-semibold text-on-surface">
-                                {conv.name}
-                              </span>
-                              <span className="shrink-0 text-[10px] text-on-surface-variant">
-                                {formatShortTime(conv.lastMessageAt)}
-                              </span>
-                            </div>
-                            <div className="mt-0.5 flex items-center justify-between gap-2">
-                              <p className="truncate text-[11px] text-on-surface-variant">
-                                {conv.lastMessage?.text || "No messages yet"}
-                              </p>
-                              {conv.unreadCount > 0 && (
-                                <span className="inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full bg-stitch-primary px-1 text-[10px] font-bold text-on-primary">
-                                  {conv.unreadCount}
+                        <div key={conv.id} className="space-y-1">
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            style={{ WebkitTouchCallout: "none" }}
+                            onContextMenu={(ev) => {
+                              ev.preventDefault();
+                              ev.stopPropagation();
+                              if (miniRowLongPressTimerRef.current !== null) {
+                                window.clearTimeout(miniRowLongPressTimerRef.current);
+                                miniRowLongPressTimerRef.current = null;
+                              }
+                              miniRowLongPressTriggeredRef.current = true;
+                              if (typeof navigator !== "undefined" && navigator.vibrate) {
+                                navigator.vibrate(15);
+                              }
+                              setMiniRowMenuId(conv.id);
+                            }}
+                            onClickCapture={(ev) => {
+                              if (miniRowLongPressTriggeredRef.current) {
+                                ev.preventDefault();
+                                ev.stopPropagation();
+                                miniRowLongPressTriggeredRef.current = false;
+                              }
+                            }}
+                            onTouchStart={(ev) => {
+                              if (miniRowLongPressTimerRef.current !== null) {
+                                window.clearTimeout(miniRowLongPressTimerRef.current);
+                              }
+                              miniRowLongPressTriggeredRef.current = false;
+                              const t = ev.touches[0];
+                              miniRowOriginRef.current = t ? { x: t.clientX, y: t.clientY } : null;
+                              miniRowLongPressTimerRef.current = window.setTimeout(() => {
+                                miniRowLongPressTriggeredRef.current = true;
+                                if (typeof navigator !== "undefined" && navigator.vibrate) {
+                                  navigator.vibrate(15);
+                                }
+                                setMiniRowMenuId(conv.id);
+                              }, 360);
+                            }}
+                            onTouchMove={(ev) => {
+                              const o = miniRowOriginRef.current;
+                              const t = ev.touches[0];
+                              if (o && t && Math.hypot(t.clientX - o.x, t.clientY - o.y) < 12) {
+                                return;
+                              }
+                              if (miniRowLongPressTimerRef.current !== null) {
+                                window.clearTimeout(miniRowLongPressTimerRef.current);
+                                miniRowLongPressTimerRef.current = null;
+                              }
+                            }}
+                            onTouchEnd={() => {
+                              if (miniRowLongPressTimerRef.current !== null) {
+                                window.clearTimeout(miniRowLongPressTimerRef.current);
+                                miniRowLongPressTimerRef.current = null;
+                              }
+                              miniRowOriginRef.current = null;
+                            }}
+                            onTouchCancel={() => {
+                              if (miniRowLongPressTimerRef.current !== null) {
+                                window.clearTimeout(miniRowLongPressTimerRef.current);
+                                miniRowLongPressTimerRef.current = null;
+                              }
+                              miniRowLongPressTriggeredRef.current = false;
+                              miniRowOriginRef.current = null;
+                            }}
+                            onClick={() => {
+                              if (miniRowLongPressTriggeredRef.current) {
+                                miniRowLongPressTriggeredRef.current = false;
+                                return;
+                              }
+                              setMiniRowMenuId(null);
+                              openMiniChat(conv.id);
+                            }}
+                            onKeyDown={(ev) => {
+                              if (ev.key === "Enter" || ev.key === " ") {
+                                ev.preventDefault();
+                                openMiniChat(conv.id);
+                              }
+                            }}
+                            className="group flex w-full cursor-pointer select-none items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-surface-container"
+                          >
+                            <CommAvatar
+                              name={conv.name}
+                              userId={cPeer?.userId || conv.id}
+                              avatarUrl={cPeer?.avatarUrl}
+                              isGroup={conv.type === "group"}
+                              online={online}
+                              size="sm"
+                            />
+                            <div translate="no" className="notranslate min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="truncate text-xs font-semibold text-on-surface">
+                                  {conv.name}
                                 </span>
-                              )}
+                                <span className="shrink-0 text-[10px] text-on-surface-variant">
+                                  {formatShortTime(conv.lastMessageAt)}
+                                </span>
+                              </div>
+                              <div className="mt-0.5 flex items-center justify-between gap-2">
+                                <p className="truncate text-[11px] text-on-surface-variant">
+                                  {conv.lastMessage?.text || "No messages yet"}
+                                </p>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  {conv.unreadCount > 0 && (
+                                    <span className="inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full bg-stitch-primary px-1 text-[10px] font-bold text-on-primary">
+                                      {conv.unreadCount}
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    data-mini-row-menu="true"
+                                    onPointerDown={(ev) => ev.stopPropagation()}
+                                    onClick={(ev) => {
+                                      ev.stopPropagation();
+                                      setMiniRowMenuId((cur) =>
+                                        cur === conv.id ? null : conv.id
+                                      );
+                                    }}
+                                    aria-label="Conversation actions"
+                                    className="flex h-6 w-6 items-center justify-center rounded-full text-on-surface-variant opacity-75 hover:bg-surface-container-highest"
+                                  >
+                                    <MoreVertical className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
                             </div>
                           </div>
-                        </button>
+                          {rowActionsOpen && (
+                            <div
+                              data-mini-row-menu="true"
+                              onPointerDown={(ev) => ev.stopPropagation()}
+                              className="mx-1 flex items-center gap-1 rounded-xl border border-outline-variant/50 bg-surface-container-high p-1 text-[11px] font-semibold text-on-surface shadow-sm"
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleMiniToggleConv(conv, {
+                                    pinned: !cMyEntry?.pinned,
+                                  })
+                                }
+                                className="flex flex-1 items-center justify-center gap-1 rounded-lg py-1.5 hover:bg-surface-container-highest"
+                              >
+                                {cMyEntry?.pinned ? (
+                                  <PinOff className="h-3 w-3 text-stitch-primary" />
+                                ) : (
+                                  <Pin className="h-3 w-3" />
+                                )}
+                                <span>{cMyEntry?.pinned ? "Unpin" : "Pin"}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleMiniToggleConv(conv, {
+                                    muted: !cMyEntry?.muted,
+                                  })
+                                }
+                                className="flex flex-1 items-center justify-center gap-1 rounded-lg py-1.5 hover:bg-surface-container-highest"
+                              >
+                                {cMyEntry?.muted ? (
+                                  <Bell className="h-3 w-3 text-stitch-primary" />
+                                ) : (
+                                  <BellOff className="h-3 w-3" />
+                                )}
+                                <span>{cMyEntry?.muted ? "Unmute" : "Mute"}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleMiniToggleConv(conv, {
+                                    archived: !conv.isArchived,
+                                  })
+                                }
+                                className="flex flex-1 items-center justify-center gap-1 rounded-lg py-1.5 hover:bg-surface-container-highest"
+                              >
+                                <Archive className="h-3 w-3" />
+                                <span>{conv.isArchived ? "Unarchive" : "Archive"}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -1187,7 +1471,74 @@ export function MiniMessengerWidget() {
                           </span>
                         )}
                         <div
+                          onContextMenu={(ev) => {
+                            if (msg.isDeleted) return;
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            if (miniMsgLongPressTimerRef.current !== null) {
+                              window.clearTimeout(miniMsgLongPressTimerRef.current);
+                              miniMsgLongPressTimerRef.current = null;
+                            }
+                            miniMsgLongPressTriggeredRef.current = true;
+                            if (typeof navigator !== "undefined" && navigator.vibrate) {
+                              navigator.vibrate(15);
+                            }
+                            setActiveMsgActionId(msg.id);
+                          }}
+                          onClickCapture={(ev) => {
+                            if (miniMsgLongPressTriggeredRef.current) {
+                              ev.preventDefault();
+                              ev.stopPropagation();
+                              miniMsgLongPressTriggeredRef.current = false;
+                            }
+                          }}
+                          onTouchStart={(ev) => {
+                            if (msg.isDeleted) return;
+                            if (miniMsgLongPressTimerRef.current !== null) {
+                              window.clearTimeout(miniMsgLongPressTimerRef.current);
+                            }
+                            miniMsgLongPressTriggeredRef.current = false;
+                            const t = ev.touches[0];
+                            miniMsgOriginRef.current = t ? { x: t.clientX, y: t.clientY } : null;
+                            miniMsgLongPressTimerRef.current = window.setTimeout(() => {
+                              miniMsgLongPressTriggeredRef.current = true;
+                              if (typeof navigator !== "undefined" && navigator.vibrate) {
+                                navigator.vibrate(15);
+                              }
+                              setActiveMsgActionId(msg.id);
+                            }, 360);
+                          }}
+                          onTouchMove={(ev) => {
+                            const o = miniMsgOriginRef.current;
+                            const t = ev.touches[0];
+                            if (o && t && Math.hypot(t.clientX - o.x, t.clientY - o.y) < 12) {
+                              return;
+                            }
+                            if (miniMsgLongPressTimerRef.current !== null) {
+                              window.clearTimeout(miniMsgLongPressTimerRef.current);
+                              miniMsgLongPressTimerRef.current = null;
+                            }
+                          }}
+                          onTouchEnd={() => {
+                            if (miniMsgLongPressTimerRef.current !== null) {
+                              window.clearTimeout(miniMsgLongPressTimerRef.current);
+                              miniMsgLongPressTimerRef.current = null;
+                            }
+                            miniMsgOriginRef.current = null;
+                          }}
+                          onTouchCancel={() => {
+                            if (miniMsgLongPressTimerRef.current !== null) {
+                              window.clearTimeout(miniMsgLongPressTimerRef.current);
+                              miniMsgLongPressTimerRef.current = null;
+                            }
+                            miniMsgLongPressTriggeredRef.current = false;
+                            miniMsgOriginRef.current = null;
+                          }}
                           onClick={() => {
+                            if (miniMsgLongPressTriggeredRef.current) {
+                              miniMsgLongPressTriggeredRef.current = false;
+                              return;
+                            }
                             if (!msg.isDeleted) {
                               setActiveMsgActionId((cur) => (cur === msg.id ? null : msg.id));
                             }
@@ -1197,10 +1548,11 @@ export function MiniMessengerWidget() {
                               ? {
                                   backgroundColor: miniTheme.accentColor,
                                   color: "#ffffff",
+                                  WebkitTouchCallout: "none",
                                 }
-                              : undefined
+                              : { WebkitTouchCallout: "none" }
                           }
-                          className={`max-w-[85%] cursor-pointer rounded-2xl px-3 py-1.5 text-[14px] sm:text-xs shadow-xs ${
+                          className={`max-w-[85%] cursor-pointer select-none rounded-2xl px-3 py-1.5 text-[14px] sm:text-xs shadow-xs ${
                             isMine
                               ? miniTheme.accentColor
                                 ? "rounded-br-sm"

@@ -28,6 +28,7 @@ import {
   Link2,
   Loader2,
   Lock,
+  LogOut,
   MessageSquare,
   MessageSquarePlus,
   MessagesSquare,
@@ -381,11 +382,47 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
   onJumpToMessage,
 }: MemoMessageBubbleProps) {
   const longPressTimerRef = useRef<number | null>(null);
+  const longPressResetTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef(false);
   const touchOriginRef = useRef<{ x: number; y: number } | null>(null);
   const swipeTriggeredRef = useRef(false);
   const [swipeOffsetX, setSwipeOffsetX] = useState(0);
   const bubbleContainerRef = useRef<HTMLDivElement | null>(null);
   const [showMoreReactions, setShowMoreReactions] = useState(false);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
+      if (longPressResetTimerRef.current !== null) {
+        window.clearTimeout(longPressResetTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerBubbleMenu = () => {
+    if (msg.isDeleted) return;
+    clearLongPress();
+    longPressTriggeredRef.current = true;
+    if (longPressResetTimerRef.current !== null) {
+      window.clearTimeout(longPressResetTimerRef.current);
+    }
+    longPressResetTimerRef.current = window.setTimeout(() => {
+      longPressTriggeredRef.current = false;
+    }, 450);
+    if (typeof navigator !== "undefined" && navigator.vibrate) {
+      navigator.vibrate(15);
+    }
+    onToggleBubbleMenu(msg.id);
+  };
   const resolvedContent = decryptedText ??
     (msg.isEncrypted && isEncryptedPayload(msg.content)
       ? "End-to-end encrypted message (key unavailable on this device)"
@@ -411,13 +448,6 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
   const msgMeetCode =
     !msg.isDeleted && resolvedContent ? extractMeetRoomCode(resolvedContent) : null;
   const hasReactions = msg.reactions.length > 0 && !msg.isDeleted;
-
-  const clearLongPress = () => {
-    if (longPressTimerRef.current !== null) {
-      window.clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-  };
 
   const previewGalleryItems: PreviewableFile[] = useMemo(
     () =>
@@ -554,24 +584,30 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
               ref={bubbleContainerRef}
               translate="no"
               onContextMenu={(ev) => {
-                if (typeof window !== "undefined" && window.innerWidth < 768 && !msg.isDeleted) {
+                if (msg.isDeleted) return;
+                ev.preventDefault();
+                ev.stopPropagation();
+                triggerBubbleMenu();
+              }}
+              onClickCapture={(ev) => {
+                if (longPressTriggeredRef.current) {
                   ev.preventDefault();
+                  ev.stopPropagation();
+                  longPressTriggeredRef.current = false;
                 }
               }}
               onTouchStart={(ev) => {
                 if (msg.isDeleted) return;
                 clearLongPress();
+                longPressTriggeredRef.current = false;
                 const t = ev.touches[0];
                 if (t) {
                   touchOriginRef.current = { x: t.clientX, y: t.clientY };
                 }
                 swipeTriggeredRef.current = false;
                 longPressTimerRef.current = window.setTimeout(() => {
-                  if (typeof navigator !== "undefined" && navigator.vibrate) {
-                    navigator.vibrate(15);
-                  }
-                  onToggleBubbleMenu(msg.id);
-                }, 420);
+                  triggerBubbleMenu();
+                }, 360);
               }}
               onTouchMove={(ev) => {
                 const origin = touchOriginRef.current;
@@ -614,6 +650,7 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
               }}
               onTouchCancel={() => {
                 clearLongPress();
+                longPressTriggeredRef.current = false;
                 swipeTriggeredRef.current = false;
                 touchOriginRef.current = null;
                 setSwipeOffsetX(0);
@@ -780,7 +817,9 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                             <img
                               src={proxyUrl}
                               alt={att.originalFilename || "Photo attachment"}
-                              className={`w-full object-cover transition-transform duration-200 group-hover/img:scale-[1.03] ${
+                              draggable={false}
+                              style={{ WebkitTouchCallout: "none" }}
+                              className={`w-full select-none object-cover transition-transform duration-200 group-hover/img:scale-[1.03] ${
                                 imageAtts.length > 1
                                   ? "h-32 sm:h-36"
                                   : "max-h-[320px] min-h-[140px]"
@@ -1427,7 +1466,10 @@ function MessengerWorkspaceInner({
   const initialScrollDoneRef = useRef(false);
   const loadingOlderLockRef = useRef(false);
   const rowLongPressTimerRef = useRef<number | null>(null);
+  const rowLongPressResetTimerRef = useRef<number | null>(null);
   const rowLongPressTriggeredRef = useRef(false);
+  const rowMenuOpenedAtRef = useRef<number>(0);
+  const bubbleSheetOpenedAtRef = useRef<number>(0);
   const rowTouchOriginRef = useRef<{ x: number; y: number } | null>(null);
   const sendingRef = useRef(false);
   const lastTypingSentAtRef = useRef(0);
@@ -1817,7 +1859,28 @@ function MessengerWorkspaceInner({
   }, [markConversationRead, mobileShowThread, selectedId]);
 
   useEffect(() => {
-    const onPointerDown = () => {
+    if (!archiveNotice) return;
+    const t = window.setTimeout(() => setArchiveNotice(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [archiveNotice]);
+
+  useEffect(() => {
+    return () => {
+      if (rowLongPressTimerRef.current !== null) {
+        window.clearTimeout(rowLongPressTimerRef.current);
+      }
+      if (rowLongPressResetTimerRef.current !== null) {
+        window.clearTimeout(rowLongPressResetTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const onPointerDown = (ev: PointerEvent) => {
+      const target = ev.target as Element | null;
+      if (target?.closest('[data-row-menu-popover="true"], [data-row-menu-sheet="true"]')) {
+        return;
+      }
       setRowMenuConvId(null);
     };
     const onKeyDown = (ev: KeyboardEvent) => {
@@ -2814,7 +2877,8 @@ function MessengerWorkspaceInner({
 
   // Stable callbacks for MemoMessageBubble
   const handleToggleBubbleMenu = useCallback((msgId: string) => {
-    setActiveBubbleMenuId((cur) => (cur === msgId ? null : msgId));
+    bubbleSheetOpenedAtRef.current = Date.now();
+    setActiveBubbleMenuId(msgId);
   }, []);
 
   const handleOpenPreview = useCallback(
@@ -3235,6 +3299,17 @@ function MessengerWorkspaceInner({
 
     if (patch.archived !== undefined) {
       setArchiveNotice({ conv, archived: patch.archived });
+      if (patch.archived && selectedId === conv.id) {
+        setMobileShowThread(false);
+        router.replace("/dashboard/messages", { scroll: false });
+      } else if (!patch.archived) {
+        const remainingArchived = conversations.filter(
+          (c) => c.id !== conv.id && c.isArchived
+        ).length;
+        if (remainingArchived === 0) {
+          setShowArchived(false);
+        }
+      }
     }
 
     try {
@@ -3253,6 +3328,59 @@ function MessengerWorkspaceInner({
     } catch {
       setActionError("Network error while updating conversation.");
       await reloadConversations();
+    }
+  };
+
+  const handleLeaveGroupRow = async (conv: CommConversationDTO) => {
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/comm/conversations/${encodeURIComponent(conv.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ leaveGroup: true }),
+      });
+      if (res.ok) {
+        if (selectedId === conv.id) {
+          setGroupInfoOpen(false);
+          setSelectedId(null);
+          setMobileShowThread(false);
+          router.replace("/dashboard/messages", { scroll: false });
+        }
+        await reloadConversations();
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(err.error || "Failed to leave group.");
+      }
+    } catch {
+      setActionError("Network error while leaving group.");
+    }
+  };
+
+  const handleDeleteConversationRow = async (conv: CommConversationDTO) => {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Delete chat "${conv.name}" for all participants? This cannot be undone.`)
+    ) {
+      return;
+    }
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/comm/conversations/${encodeURIComponent(conv.id)}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        if (selectedId === conv.id) {
+          setSelectedId(null);
+          setMobileShowThread(false);
+          router.replace("/dashboard/messages", { scroll: false });
+        }
+        await reloadConversations();
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(err.error || "Failed to delete conversation.");
+      }
+    } catch {
+      setActionError("Network error while deleting conversation.");
     }
   };
 
@@ -3815,6 +3943,44 @@ function MessengerWorkspaceInner({
       }, 2200);
     }
   };
+
+  const openRowQuickMenu = useCallback((convId: string) => {
+    if (rowLongPressTimerRef.current !== null) {
+      window.clearTimeout(rowLongPressTimerRef.current);
+      rowLongPressTimerRef.current = null;
+    }
+    rowLongPressTriggeredRef.current = true;
+    rowMenuOpenedAtRef.current = Date.now();
+    if (rowLongPressResetTimerRef.current !== null) {
+      window.clearTimeout(rowLongPressResetTimerRef.current);
+    }
+    rowLongPressResetTimerRef.current = window.setTimeout(() => {
+      rowLongPressTriggeredRef.current = false;
+    }, 450);
+    if (typeof navigator !== "undefined" && navigator.vibrate) {
+      navigator.vibrate(15);
+    }
+    setRowMenuConvId(convId);
+  }, []);
+
+  const rowMenuConv = rowMenuConvId
+    ? conversations.find((c) => c.id === rowMenuConvId) ?? null
+    : null;
+  const rowMenuMyEntry = rowMenuConv
+    ? rowMenuConv.participants.find((p) => p.userId === currentUser.id) ?? null
+    : null;
+  const rowMenuPeer =
+    rowMenuConv && rowMenuConv.type === "direct"
+      ? rowMenuConv.participants.find((p) => p.userId !== currentUser.id) ?? null
+      : null;
+  const rowMenuCanLeaveGroup = Boolean(
+    rowMenuConv && rowMenuConv.type === "group" && !rowMenuConv.isWorkspaceChannel
+  );
+  const rowMenuCanDelete = Boolean(
+    rowMenuConv &&
+      !rowMenuConv.isWorkspaceChannel &&
+      (rowMenuConv.type === "direct" || rowMenuMyEntry?.role === "admin")
+  );
 
   const sheetMsg = activeBubbleMenuId
     ? messages.find((m) => m.id === activeBubbleMenuId) ?? null
@@ -4499,12 +4665,70 @@ function MessengerWorkspaceInner({
                                   (p) => p.userId !== currentUser.id
                                 )
                               : undefined;
+                          const aMyEntry = aconv.participants.find(
+                            (p) => p.userId === currentUser.id
+                          );
                           return (
                             <div
                               key={aconv.id}
                               role="button"
                               tabIndex={0}
+                              style={{ WebkitTouchCallout: "none" }}
+                              onContextMenu={(ev) => {
+                                ev.preventDefault();
+                                ev.stopPropagation();
+                                openRowQuickMenu(aconv.id);
+                              }}
+                              onClickCapture={(ev) => {
+                                if (rowLongPressTriggeredRef.current) {
+                                  ev.preventDefault();
+                                  ev.stopPropagation();
+                                  rowLongPressTriggeredRef.current = false;
+                                }
+                              }}
+                              onTouchStart={(ev) => {
+                                if (rowLongPressTimerRef.current !== null) {
+                                  window.clearTimeout(rowLongPressTimerRef.current);
+                                }
+                                rowLongPressTriggeredRef.current = false;
+                                const t = ev.touches[0];
+                                rowTouchOriginRef.current = t ? { x: t.clientX, y: t.clientY } : null;
+                                rowLongPressTimerRef.current = window.setTimeout(() => {
+                                  openRowQuickMenu(aconv.id);
+                                }, 360);
+                              }}
+                              onTouchMove={(ev) => {
+                                const origin = rowTouchOriginRef.current;
+                                const t = ev.touches[0];
+                                if (origin && t && Math.hypot(t.clientX - origin.x, t.clientY - origin.y) < 12) {
+                                  return;
+                                }
+                                if (rowLongPressTimerRef.current !== null) {
+                                  window.clearTimeout(rowLongPressTimerRef.current);
+                                  rowLongPressTimerRef.current = null;
+                                }
+                              }}
+                              onTouchEnd={() => {
+                                if (rowLongPressTimerRef.current !== null) {
+                                  window.clearTimeout(rowLongPressTimerRef.current);
+                                  rowLongPressTimerRef.current = null;
+                                }
+                                rowTouchOriginRef.current = null;
+                              }}
+                              onTouchCancel={() => {
+                                if (rowLongPressTimerRef.current !== null) {
+                                  window.clearTimeout(rowLongPressTimerRef.current);
+                                  rowLongPressTimerRef.current = null;
+                                }
+                                rowLongPressTriggeredRef.current = false;
+                                rowTouchOriginRef.current = null;
+                              }}
                               onClick={() => {
+                                if (rowLongPressTriggeredRef.current) {
+                                  rowLongPressTriggeredRef.current = false;
+                                  return;
+                                }
+                                setRowMenuConvId(null);
                                 setSelectedId(aconv.id);
                                 setMobileShowThread(true);
                               }}
@@ -4515,7 +4739,7 @@ function MessengerWorkspaceInner({
                                   setMobileShowThread(true);
                                 }
                               }}
-                              className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left text-xs transition ${
+                              className={`group relative flex select-none items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left text-xs transition ${
                                 aconv.id === selectedId
                                   ? "bg-primary-container/60"
                                   : "hover:bg-surface-container"
@@ -4538,20 +4762,76 @@ function MessengerWorkspaceInner({
                                   </p>
                                 </div>
                               </div>
-                              <button
-                                type="button"
-                                onClick={(ev) => {
-                                  ev.stopPropagation();
-                                  void handleTogglePinOrMute(aconv, {
-                                    archived: false,
-                                  });
-                                }}
-                                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-outline-variant/60 bg-surface-container px-2 py-1 text-[10px] font-semibold text-on-surface hover:bg-surface-container-highest"
-                                title="Unarchive chat"
-                              >
-                                <ArchiveRestore className="h-3 w-3" />
-                                <span>Unarchive</span>
-                              </button>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={(ev) => {
+                                    ev.stopPropagation();
+                                    void handleTogglePinOrMute(aconv, {
+                                      archived: false,
+                                    });
+                                  }}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-outline-variant/60 bg-surface-container px-2 py-1 text-[10px] font-semibold text-on-surface hover:bg-surface-container-highest"
+                                  title="Unarchive chat"
+                                >
+                                  <ArchiveRestore className="h-3 w-3" />
+                                  <span>Unarchive</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onPointerDown={(ev) => ev.stopPropagation()}
+                                  onClick={(ev) => {
+                                    ev.stopPropagation();
+                                    rowMenuOpenedAtRef.current = Date.now();
+                                    setRowMenuConvId((cur) =>
+                                      cur === aconv.id ? null : aconv.id
+                                    );
+                                  }}
+                                  aria-label="Archived conversation options"
+                                  className="flex h-7 w-7 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-highest"
+                                >
+                                  <MoreVertical className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+
+                              {rowMenuConvId === aconv.id && (
+                                <div
+                                  data-row-menu-popover="true"
+                                  onClick={(ev) => ev.stopPropagation()}
+                                  onPointerDown={(ev) => ev.stopPropagation()}
+                                  onMouseDown={(ev) => ev.stopPropagation()}
+                                  className="hidden md:block absolute right-3 top-11 z-40 w-44 rounded-2xl border border-outline-variant/60 bg-surface-container-high p-1 text-xs text-on-surface shadow-2xl"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRowMenuConvId(null);
+                                      void handleTogglePinOrMute(aconv, {
+                                        pinned: !aMyEntry?.pinned,
+                                      });
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left hover:bg-surface-container-highest"
+                                  >
+                                    {aMyEntry?.pinned ? (
+                                      <PinOff className="h-3.5 w-3.5" />
+                                    ) : (
+                                      <Pin className="h-3.5 w-3.5" />
+                                    )}
+                                    <span>{aMyEntry?.pinned ? "Unpin" : "Pin"}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRowMenuConvId(null);
+                                      void handleTogglePinOrMute(aconv, { archived: false });
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left hover:bg-surface-container-highest"
+                                  >
+                                    <ArchiveRestore className="h-3.5 w-3.5" />
+                                    <span>Unarchive Chat</span>
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           );
                         })}
@@ -4582,6 +4862,19 @@ function MessengerWorkspaceInner({
                     key={conv.id}
                     role="button"
                     tabIndex={0}
+                    style={{ WebkitTouchCallout: "none" }}
+                    onContextMenu={(ev) => {
+                      ev.preventDefault();
+                      ev.stopPropagation();
+                      openRowQuickMenu(conv.id);
+                    }}
+                    onClickCapture={(ev) => {
+                      if (rowLongPressTriggeredRef.current) {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        rowLongPressTriggeredRef.current = false;
+                      }
+                    }}
                     onClick={() => {
                       if (rowLongPressTriggeredRef.current) {
                         rowLongPressTriggeredRef.current = false;
@@ -4599,12 +4892,8 @@ function MessengerWorkspaceInner({
                       const t = ev.touches[0];
                       rowTouchOriginRef.current = t ? { x: t.clientX, y: t.clientY } : null;
                       rowLongPressTimerRef.current = window.setTimeout(() => {
-                        rowLongPressTriggeredRef.current = true;
-                        if (typeof navigator !== "undefined" && navigator.vibrate) {
-                          navigator.vibrate(15);
-                        }
-                        setRowMenuConvId(conv.id);
-                      }, 440);
+                        openRowQuickMenu(conv.id);
+                      }, 360);
                     }}
                     onTouchMove={(ev) => {
                       const origin = rowTouchOriginRef.current;
@@ -4639,7 +4928,7 @@ function MessengerWorkspaceInner({
                         setMobileShowThread(true);
                       }
                     }}
-                    className={`group relative flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition ${
+                    className={`group relative flex w-full cursor-pointer select-none items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition ${
                       isSelected
                         ? "bg-primary-container/60 text-on-surface"
                         : "text-on-surface hover:bg-surface-container"
@@ -4760,6 +5049,7 @@ function MessengerWorkspaceInner({
                             onPointerDown={(ev) => ev.stopPropagation()}
                             onClick={(ev) => {
                               ev.stopPropagation();
+                              rowMenuOpenedAtRef.current = Date.now();
                               setRowMenuConvId((cur) =>
                                 cur === conv.id ? null : conv.id
                               );
@@ -4773,12 +5063,14 @@ function MessengerWorkspaceInner({
                       </div>
                     </div>
 
-                    {/* Hover / Long-Press Quick Action Popover */}
+                    {/* Desktop Hover / Context Quick Action Popover (mobile uses bottom sheet) */}
                     {rowMenuConvId === conv.id && (
                       <div
+                        data-row-menu-popover="true"
                         onClick={(ev) => ev.stopPropagation()}
+                        onPointerDown={(ev) => ev.stopPropagation()}
                         onMouseDown={(ev) => ev.stopPropagation()}
-                        className={`absolute right-3 z-40 w-44 rounded-2xl border border-outline-variant/60 bg-surface-container-high p-1 text-xs text-on-surface shadow-2xl ${
+                        className={`hidden md:block absolute right-3 z-40 w-48 rounded-2xl border border-outline-variant/60 bg-surface-container-high p-1 text-xs text-on-surface shadow-2xl ${
                           flipRowMenuUp ? "bottom-12" : "top-12"
                         }`}
                       >
@@ -4820,13 +5112,32 @@ function MessengerWorkspaceInner({
                           type="button"
                           onClick={() => {
                             setRowMenuConvId(null);
-                            void handleTogglePinOrMute(conv, { archived: true });
+                            void handleTogglePinOrMute(conv, {
+                              archived: !conv.isArchived,
+                            });
                           }}
                           className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left hover:bg-surface-container-highest"
                         >
-                          <Archive className="h-3.5 w-3.5" />
-                          <span>Archive Chat</span>
+                          {conv.isArchived ? (
+                            <ArchiveRestore className="h-3.5 w-3.5" />
+                          ) : (
+                            <Archive className="h-3.5 w-3.5" />
+                          )}
+                          <span>{conv.isArchived ? "Unarchive Chat" : "Archive Chat"}</span>
                         </button>
+                        {conv.unreadCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRowMenuConvId(null);
+                              void markConversationRead(conv.id);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left hover:bg-surface-container-highest"
+                          >
+                            <CheckCheck className="h-3.5 w-3.5" />
+                            <span>Mark as Read</span>
+                          </button>
+                        )}
                         {conv.type === "direct" && peer && (
                           <button
                             type="button"
@@ -4845,6 +5156,33 @@ function MessengerWorkspaceInner({
                             </span>
                           </button>
                         )}
+                        {conv.type === "group" && !conv.isWorkspaceChannel && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRowMenuConvId(null);
+                              void handleLeaveGroupRow(conv);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-error hover:bg-surface-container-highest"
+                          >
+                            <LogOut className="h-3.5 w-3.5" />
+                            <span>Leave Group</span>
+                          </button>
+                        )}
+                        {!conv.isWorkspaceChannel &&
+                          (conv.type === "direct" || myEntry?.role === "admin") && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRowMenuConvId(null);
+                                void handleDeleteConversationRow(conv);
+                              }}
+                              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-error hover:bg-surface-container-highest"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Delete Chat</span>
+                            </button>
+                          )}
                       </div>
                     )}
                   </div>
@@ -6119,55 +6457,6 @@ function MessengerWorkspaceInner({
                 </aside>
               )}
             </div>
-
-            {archiveNotice && (
-              <div className="flex items-center justify-between gap-2 border-t border-outline-variant/40 bg-surface-container px-4 py-2 text-xs text-on-surface">
-                <span className="flex items-center gap-2 truncate">
-                  <Archive className="h-3.5 w-3.5 shrink-0 text-stitch-primary" />
-                  <span className="truncate">
-                    {archiveNotice.archived
-                      ? `"${archiveNotice.conv.name}" moved to Archived.`
-                      : `"${archiveNotice.conv.name}" restored to Chats.`}
-                  </span>
-                </span>
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const target = archiveNotice;
-                      setArchiveNotice(null);
-                      void handleTogglePinOrMute(target.conv, {
-                        archived: !target.archived,
-                      });
-                    }}
-                    className="rounded-lg bg-primary-container px-2.5 py-1 font-semibold text-on-primary-container hover:opacity-90"
-                  >
-                    Undo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setArchiveNotice(null)}
-                    className="rounded p-0.5 text-on-surface-variant hover:bg-surface-container-highest"
-                    aria-label="Dismiss notice"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {actionError && (
-              <div className="flex items-center justify-between gap-2 border-t border-error/30 bg-error-container px-4 py-2 text-xs text-on-error-container">
-                <span>{actionError}</span>
-                <button
-                  type="button"
-                  onClick={() => setActionError(null)}
-                  className="rounded p-0.5 hover:bg-surface-container-highest"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
 
             {/* Reply / Edit Strip */}
             {(replyTarget || editingMessage) && (
@@ -8545,9 +8834,14 @@ function MessengerWorkspaceInner({
       {sheetMsg && !sheetMsg.isDeleted && (
         <div
           className="md:hidden fixed inset-0 z-[80] flex flex-col justify-end bg-black/55 backdrop-blur-xs"
-          onClick={() => setActiveBubbleMenuId(null)}
+          onPointerDown={(ev) => ev.stopPropagation()}
+          onClick={() => {
+            if (Date.now() - bubbleSheetOpenedAtRef.current < 350) return;
+            setActiveBubbleMenuId(null);
+          }}
         >
           <div
+            onPointerDown={(ev) => ev.stopPropagation()}
             onClick={(ev) => ev.stopPropagation()}
             className="w-full rounded-t-3xl border-t border-outline-variant/60 bg-surface-container-low p-4 pb-[calc(1rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] shadow-2xl"
           >
@@ -8638,6 +8932,209 @@ function MessengerWorkspaceInner({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Mobile Bottom Action Sheet for Conversation Row Long-Press */}
+      {rowMenuConv && (
+        <div
+          data-row-menu-sheet="true"
+          className="md:hidden fixed inset-0 z-[80] flex flex-col justify-end bg-black/55 backdrop-blur-xs"
+          onPointerDown={(ev) => ev.stopPropagation()}
+          onClick={() => {
+            if (Date.now() - rowMenuOpenedAtRef.current < 350) return;
+            setRowMenuConvId(null);
+          }}
+        >
+          <div
+            data-row-menu-sheet="true"
+            onPointerDown={(ev) => ev.stopPropagation()}
+            onClick={(ev) => ev.stopPropagation()}
+            className="w-full rounded-t-3xl border-t border-outline-variant/60 bg-surface-container-low p-4 pb-[calc(1rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] shadow-2xl"
+          >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-outline-variant/60" />
+            <div className="mb-3 flex items-center gap-3 px-2">
+              <CommAvatar
+                name={rowMenuConv.name}
+                userId={rowMenuPeer?.userId || rowMenuConv.id}
+                avatarUrl={rowMenuPeer?.avatarUrl}
+                isGroup={rowMenuConv.type === "group"}
+                size="sm"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold text-on-surface">
+                  {rowMenuConv.name}
+                </p>
+                <p className="truncate text-xs text-on-surface-variant">
+                  {rowMenuConv.type === "group"
+                    ? `${rowMenuConv.participants.length} members`
+                    : rowMenuPeer?.email || "Direct message"}
+                </p>
+              </div>
+            </div>
+            <div className="space-y-1 text-sm font-medium">
+              <button
+                type="button"
+                onClick={() => {
+                  setRowMenuConvId(null);
+                  void handleTogglePinOrMute(rowMenuConv, {
+                    pinned: !rowMenuMyEntry?.pinned,
+                  });
+                }}
+                className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
+              >
+                {rowMenuMyEntry?.pinned ? (
+                  <PinOff className="h-4 w-4 text-stitch-primary" />
+                ) : (
+                  <Pin className="h-4 w-4 text-on-surface-variant" />
+                )}
+                <span>{rowMenuMyEntry?.pinned ? "Unpin Chat" : "Pin Chat"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRowMenuConvId(null);
+                  void handleTogglePinOrMute(rowMenuConv, {
+                    muted: !rowMenuMyEntry?.muted,
+                  });
+                }}
+                className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
+              >
+                {rowMenuMyEntry?.muted ? (
+                  <Bell className="h-4 w-4 text-stitch-primary" />
+                ) : (
+                  <BellOff className="h-4 w-4 text-on-surface-variant" />
+                )}
+                <span>{rowMenuMyEntry?.muted ? "Unmute Notifications" : "Mute Notifications"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRowMenuConvId(null);
+                  void handleTogglePinOrMute(rowMenuConv, {
+                    archived: !rowMenuConv.isArchived,
+                  });
+                }}
+                className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
+              >
+                {rowMenuConv.isArchived ? (
+                  <ArchiveRestore className="h-4 w-4 text-stitch-primary" />
+                ) : (
+                  <Archive className="h-4 w-4 text-on-surface-variant" />
+                )}
+                <span>{rowMenuConv.isArchived ? "Unarchive Chat" : "Archive Chat"}</span>
+              </button>
+              {rowMenuConv.unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRowMenuConvId(null);
+                    void markConversationRead(rowMenuConv.id);
+                  }}
+                  className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-on-surface hover:bg-surface-container"
+                >
+                  <CheckCheck className="h-4 w-4 text-stitch-primary" />
+                  <span>Mark as Read</span>
+                </button>
+              )}
+              {rowMenuConv.type === "direct" && rowMenuPeer && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRowMenuConvId(null);
+                    void handleBlockOrUnblockPeer(
+                      rowMenuPeer.userId,
+                      !rowMenuConv.isBlockedByMe
+                    );
+                  }}
+                  className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-error hover:bg-error/10"
+                >
+                  <Ban className="h-4 w-4" />
+                  <span>{rowMenuConv.isBlockedByMe ? "Unblock User" : "Block User"}</span>
+                </button>
+              )}
+              {rowMenuCanLeaveGroup && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRowMenuConvId(null);
+                    void handleLeaveGroupRow(rowMenuConv);
+                  }}
+                  className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-error hover:bg-error/10"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Leave Group</span>
+                </button>
+              )}
+              {rowMenuCanDelete && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRowMenuConvId(null);
+                    void handleDeleteConversationRow(rowMenuConv);
+                  }}
+                  className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-error hover:bg-error/10"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  <span>Delete Chat</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Root-level Archive Notice & Action Error Toasts (always visible on mobile & desktop) */}
+      {(archiveNotice || actionError) && (
+        <div className="fixed bottom-[calc(4.5rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-5 left-1/2 z-[75] flex w-[min(94vw,420px)] -translate-x-1/2 flex-col gap-2">
+          {archiveNotice && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-outline-variant/60 bg-surface-container-high px-4 py-2.5 text-xs text-on-surface shadow-2xl">
+              <span className="flex items-center gap-2 truncate">
+                <Archive className="h-3.5 w-3.5 shrink-0 text-stitch-primary" />
+                <span className="truncate">
+                  {archiveNotice.archived
+                    ? `"${archiveNotice.conv.name}" moved to Archived.`
+                    : `"${archiveNotice.conv.name}" restored to Chats.`}
+                </span>
+              </span>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = archiveNotice;
+                    setArchiveNotice(null);
+                    void handleTogglePinOrMute(target.conv, {
+                      archived: !target.archived,
+                    });
+                  }}
+                  className="rounded-lg bg-primary-container px-2.5 py-1 font-semibold text-on-primary-container hover:opacity-90"
+                >
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setArchiveNotice(null)}
+                  className="rounded p-0.5 text-on-surface-variant hover:bg-surface-container-highest"
+                  aria-label="Dismiss notice"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+          {actionError && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-error/40 bg-error-container px-4 py-2.5 text-xs text-on-error-container shadow-2xl">
+              <span className="truncate">{actionError}</span>
+              <button
+                type="button"
+                onClick={() => setActionError(null)}
+                className="rounded p-0.5 hover:bg-surface-container-highest"
+                aria-label="Dismiss error"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
         </div>
       )}
 

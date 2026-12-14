@@ -959,4 +959,71 @@ font {
   html.manageo-bubble-view [data-manageo-floating-pill] {
     display: none !important;
   }
+
+  /* PWA Standalone & Native App: suppress native Chrome/Safari/WebView long-press callouts & menu popups */
+  html.pwa-standalone body,
+  html.manageo-native-app body,
+  html.pwa-standalone a,
+  html.manageo-native-app a,
+  html.pwa-standalone img,
+  html.manageo-native-app img,
+  html.pwa-standalone button,
+  html.manageo-native-app button,
+  html.pwa-standalone [role="button"],
+  html.manageo-native-app [role="button"],
+  html.pwa-standalone header,
+  html.manageo-native-app header,
+  html.pwa-standalone nav,
+  html.manageo-native-app nav,
+  html.pwa-standalone aside,
+  html.manageo-native-app aside {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html.pwa-standalone img,
+  html.manageo-native-app img {
+    -webkit-user-drag: none;
+  }
+
+  @media (display-mode: standalone) {
+    body,
+    a,
+    img,
+    button,
+    [role="button"],
+    header,
+    nav,
+    aside {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    img {
+      -webkit-user-drag: none;
+    }
+  }
+
+  html.pwa-standalone input,
+  html.pwa-standalone textarea,
+  html.pwa-standalone select,
+  html.pwa-standalone [contenteditable="true"],
+  html.pwa-standalone [contenteditable=""],
+  html.pwa-standalone .allow-select,
+  html.pwa-standalone .allow-select *,
+  html.manageo-native-app input,
+  html.manageo-native-app textarea,
+  html.manageo-native-app select,
+  html.manageo-native-app [contenteditable="true"],
+  html.manageo-native-app [contenteditable=""],
+  html.manageo-native-app .allow-select,
+  html.manageo-native-app .allow-select * {
+    -webkit-user-select: text !important;
+    user-select: text !important;
+    -webkit-touch-callout: default !important;
+  }
 }

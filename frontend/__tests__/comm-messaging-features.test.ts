@@ -252,4 +252,46 @@ describe("Messaging Media Classification, Group Permissions, Character Avatars &
       expect(miniSrc).not.toContain("gray-");
     });
   });
+
+  describe("4. PWA / App Long-Press Context Menu Suppression & Archive UX", () => {
+    it("suppresses native browser callouts in globals.css & SafeAreaManager while keeping inputs editable", () => {
+      const rootDir = process.cwd();
+      const cssSrc = fs.readFileSync(
+        path.join(rootDir, "src", "app", "globals.css"),
+        "utf8"
+      );
+      const safeAreaSrc = fs.readFileSync(
+        path.join(rootDir, "src", "components", "pwa", "SafeAreaManager.tsx"),
+        "utf8"
+      );
+
+      expect(cssSrc).toContain("html.pwa-standalone");
+      expect(cssSrc).toContain("-webkit-touch-callout: none");
+      expect(cssSrc).toContain("-webkit-user-select: text !important");
+      expect(safeAreaSrc).toContain('document.addEventListener("contextmenu", handleContextMenu)');
+      expect(safeAreaSrc).toContain("contenteditable");
+    });
+
+    it("MessengerWorkspace handles long-press/contextmenu on active & archived rows, bubbles, and mobile archive notice", () => {
+      const rootDir = process.cwd();
+      const wsSrc = fs.readFileSync(
+        path.join(rootDir, "src", "components", "comm", "MessengerWorkspace.tsx"),
+        "utf8"
+      );
+      const miniSrc = fs.readFileSync(
+        path.join(rootDir, "src", "components", "comm", "MiniMessengerWidget.tsx"),
+        "utf8"
+      );
+
+      expect(wsSrc).toContain('data-row-menu-popover="true"');
+      expect(wsSrc).toContain('data-row-menu-sheet="true"');
+      expect(wsSrc).toContain("openRowQuickMenu(aconv.id)");
+      expect(wsSrc).toContain("openRowQuickMenu(conv.id)");
+      expect(wsSrc).toContain("bubbleSheetOpenedAtRef");
+      expect(wsSrc).toContain("handleLeaveGroupRow");
+      expect(wsSrc).toContain("handleDeleteConversationRow");
+      expect(miniSrc).toContain("archivedMiniConvs");
+      expect(miniSrc).toContain("handleMiniToggleConv");
+    });
+  });
 });

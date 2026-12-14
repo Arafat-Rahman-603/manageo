@@ -104,6 +104,14 @@ class BubbleChatActivity : AppCompatActivity() {
         document.documentElement.classList.add("pwa-standalone", "manageo-native-app", "manageo-bubble-view");
         document.documentElement.style.setProperty("--safe-area-top", "0px");
         document.documentElement.style.setProperty("--safe-area-bottom", "0px");
+        if (!window.__MANAGEO_CTX_GUARD__) {
+          window.__MANAGEO_CTX_GUARD__ = true;
+          document.addEventListener("contextmenu", function(e) {
+            var el = e.target;
+            if (el && el.closest && el.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""], .allow-native-contextmenu')) return;
+            e.preventDefault();
+          });
+        }
       } catch (e) {}
       """.trimIndent(),
       null

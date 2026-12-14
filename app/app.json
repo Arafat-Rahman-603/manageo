@@ -28,7 +28,7 @@
     },
     "android": {
       "package": "app.manageo.messenger",
-      "versionCode": 13,
+      "versionCode": 14,
       "googleServicesFile": "./google-services.json",
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
