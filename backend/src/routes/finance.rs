@@ -5,7 +5,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
-use chrono::{DateTime, Datelike, Duration as ChronoDuration, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration as ChronoDuration, NaiveDate, TimeZone, Utc};
 use futures::TryStreamExt;
 use mongodb::bson::oid::ObjectId;
 use mongodb::bson::{doc, Bson, DateTime as BsonDateTime, Decimal128, Document};
@@ -2757,7 +2757,8 @@ async fn create_reminder(
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    let due_dt = apply_due_time(parsed_due, due_time);
+    let user_tz = get_user_timezone_or_default(&state.db, &user.id).await;
+    let due_dt = apply_due_time(parsed_due, due_time, &user_tz);
 
     let recurrence = body
         .get("recurrence")
@@ -3056,7 +3057,8 @@ async fn update_reminder(
             .get("dueTime")
             .and_then(|v| v.as_str())
             .or_else(|| existing.get_str("dueTime").ok());
-        let dt = apply_due_time(parsed, eff_time);
+        let user_tz = get_user_timezone_or_default(&state.db, &user.id).await;
+        let dt = apply_due_time(parsed, eff_time, &user_tz);
         let bdt = BsonDateTime::from_millis(dt.timestamp_millis());
         set_doc.insert("dueDate", bdt);
         set_doc.insert("nextDueDate", bdt);
