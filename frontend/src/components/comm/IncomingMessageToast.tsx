@@ -72,7 +72,7 @@ export function IncomingMessageToast() {
 
   return (
     <div
-      className={`pointer-events-none fixed left-3 right-3 z-[65] flex flex-col gap-2.5 sm:left-auto sm:right-4 sm:w-[360px] ${
+      className={`pointer-events-none fixed left-3 right-3 z-[90] flex flex-col gap-2.5 sm:left-auto sm:right-4 sm:w-[360px] ${
         incomingCall
           ? "top-[calc(11.5rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] md:top-[196px]"
           : "top-[calc(4rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] md:top-4"

@@ -761,7 +761,7 @@ describe("Manageo Expo Companion Mobile App QA Suite", () => {
       };
       const appTsxSrc = fs.readFileSync(path.join(__dirname, "../App.tsx"), "utf-8");
 
-      expect(appConfig.expo?.android?.versionCode).toBe(14);
+      expect(appConfig.expo?.android?.versionCode).toBe(15);
       expect(appConfig.expo?.android?.softwareKeyboardLayoutMode).toBe("resize");
       expect(appConfig.expo?.android?.googleServicesFile).toBe("./google-services.json");
       expect(fs.existsSync(path.join(__dirname, "../google-services.json"))).toBe(true);
@@ -769,6 +769,8 @@ describe("Manageo Expo Companion Mobile App QA Suite", () => {
       expect(pluginSrc).toContain("openSystemBubbleSettings");
       expect(pluginSrc).toContain("getFcmToken");
       expect(pluginSrc).toContain("getInitialNotificationUrl");
+      expect(pluginSrc).toContain("setCallAudioRoute");
+      expect(pluginSrc).toContain("AudioManager.MODE_IN_COMMUNICATION");
       expect(pluginSrc).toContain("onShowFileChooser");
       expect(pluginSrc).toContain("onPermissionRequest");
       expect(pluginSrc).toContain("ManageoFirebaseMessagingService");
@@ -779,12 +781,14 @@ describe("Manageo Expo Companion Mobile App QA Suite", () => {
       expect(pluginSrc).not.toContain('Regex("\\s+")');
       expect(bubblesPlugin.MANAGEO_BUBBLES_MODULE_KT).not.toContain('promise.resolve("{"');
       expect(bubblesPlugin.MANAGEO_BUBBLES_MODULE_KT).toContain("JSONObject().apply");
+      expect(bubblesPlugin.MANAGEO_BUBBLES_MODULE_KT).toContain("fun setCallAudioRoute");
       expect(bubblesPlugin.MANAGEO_FIREBASE_MESSAGING_SERVICE_KT).toContain("onMessageReceived");
       expect(bubblesPlugin.MANAGEO_FIREBASE_MESSAGING_SERVICE_KT).toContain("postChatBubble");
       expect(bubblesPlugin.MANAGEO_FIREBASE_MESSAGING_SERVICE_KT).toContain("emitFcmToken");
       expect(appTsxSrc).toContain("onRenderProcessGone");
       expect(appTsxSrc).toContain("isTopFrame");
       expect(appTsxSrc).toContain("__MANAGEO_CTX_GUARD__");
+      expect(appTsxSrc).toContain("manageo_set_audio_route");
     });
   });
 });

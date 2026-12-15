@@ -1,7 +1,7 @@
 // Manageo Service Worker - v2.0
 
 // PWA CACHING
-const CACHE_VERSION = "manageo-v7";
+const CACHE_VERSION = "manageo-v8";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DYNAMIC_CACHE = `${CACHE_VERSION}-dynamic`;
 
@@ -184,19 +184,27 @@ self.addEventListener("push", (event) => {
     const notification = payload.notification || payload.webpush?.notification || {};
     const isCallPush = data.type === "comm_call" || data.type === "ai_incident";
 
-    // Broadcast refresh to any open windows/tabs & check if user has focused tab for chat dedupe
+    // Broadcast refresh to any open windows/tabs & check if user has focused tab for active-thread chat dedupe
     const pushWorkPromise = clients
       .matchAll({ type: "window", includeUncontrolled: true })
       .then((windowClients) => {
-        let hasFocusedVisibleClient = false;
-        for (let client of windowClients) {
-          if (client.focused || client.visibilityState === "visible") {
-            hasFocusedVisibleClient = true;
+        let isViewingSameActiveThread = false;
+        const threadId = (data.entityId || "").trim();
+        for (const client of windowClients) {
+          if (
+            client.focused &&
+            client.visibilityState === "visible" &&
+            data.type === "comm_message" &&
+            threadId &&
+            typeof client.url === "string" &&
+            client.url.includes(threadId)
+          ) {
+            isViewingSameActiveThread = true;
           }
           client.postMessage({ type: "notification-refresh" });
         }
 
-        if (hasFocusedVisibleClient && data.type === "comm_message") {
+        if (isViewingSameActiveThread) {
           return;
         }
 
@@ -210,18 +218,28 @@ self.addEventListener("push", (event) => {
           payload.webpush?.notification?.data?.url ||
           "/dashboard";
 
+        const rawTag = String(data.notificationId || data.entityId || "").trim();
+        const tag = rawTag || `manageo-${Date.now()}`;
         const options = {
           body: notification.body || data.body || "",
           icon: notification.icon || data.icon || "/icon-192x192.png",
           badge: notification.badge || data.badge || "/monochrome-icon.png",
-          tag: data.notificationId || data.entityId || `manageo-${Date.now()}`,
+          tag,
+          timestamp: Date.now(),
           renotify: true,
           requireInteraction: isCallPush,
           vibrate: isCallPush ? [300, 120, 300, 120, 300] : [200, 100, 200],
           data: { url: targetUrl },
         };
 
-        return self.registration.showNotification(title, options);
+        return self.registration.showNotification(title, options).catch(() =>
+          self.registration.showNotification(title, {
+            body: options.body,
+            icon: "/icon-192x192.png",
+            tag,
+            data: { url: targetUrl },
+          })
+        );
       })
       .catch(() => {});
 

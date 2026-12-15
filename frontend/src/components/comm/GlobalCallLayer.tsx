@@ -12,11 +12,11 @@ import { MiniMessengerWidget } from "./MiniMessengerWidget";
 export function GlobalCallLayer() {
   return (
     <CommErrorBoundary contextLabel="Call & AI Alert Overlay">
-      <IncomingCallModal />
-      <IncomingMessageToast />
-      <ReminderToastLayer />
       <MiniMessengerWidget />
+      <ReminderToastLayer />
+      <IncomingMessageToast />
       <CallStageModal />
+      <IncomingCallModal />
       <AiIncidentCallModal />
     </CommErrorBoundary>
   );

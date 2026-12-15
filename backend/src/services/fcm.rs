@@ -213,10 +213,7 @@ pub async fn send_fcm_push_to_tokens(
             let url = url.clone();
             let access_token = access_token.clone();
             let string_data = string_data.clone();
-            let title = title.to_string();
-            let body_text = body_text.to_string();
             let link = link.map(|s| s.to_string());
-            let channel_id = channel_id.to_string();
             async move {
                 let payload = if target.is_android_native {
                     // Data-only high-priority message so Android invokes FirebaseMessagingService.onMessageReceived even when app is closed
@@ -231,17 +228,11 @@ pub async fn send_fcm_push_to_tokens(
                         }
                     })
                 } else {
+                    // Clean WebPush data payload so Desktop & Android Mobile PWA /sw.js handles rendering consistently without duplicate/suppressed browser alerts
                     let mut webpush = json!({
                         "headers": {
                             "Urgency": "high",
                             "TTL": webpush_ttl
-                        },
-                        "notification": {
-                            "title": title,
-                            "body": body_text,
-                            "icon": "/icon-192x192.png",
-                            "badge": "/monochrome-icon.png",
-                            "requireInteraction": is_call
                         }
                     });
                     if let Some(l) = link.as_deref() {
@@ -251,18 +242,7 @@ pub async fn send_fcm_push_to_tokens(
                     json!({
                         "message": {
                             "token": target.token,
-                            "notification": {
-                                "title": title,
-                                "body": body_text
-                            },
                             "data": Value::Object(string_data),
-                            "android": {
-                                "priority": "high",
-                                "notification": {
-                                    "channel_id": channel_id,
-                                    "sound": "default"
-                                }
-                            },
                             "webpush": webpush
                         }
                     })

@@ -2,17 +2,52 @@ import {
   applyAudioOutputSink,
   clampSpeakerVolume,
   classifyAudioOutputDevice,
+  configureWebAudioSessionForCall,
   pickPreferredOutputDevice,
+  setNativeCallAudioRoute,
   toAudioOutputDeviceList,
 } from "@/lib/comm/audio-output";
 
 describe("Audio Output & Speaker Selection", () => {
   it("classifies speaker, earpiece, headset, and bluetooth devices accurately", () => {
     expect(classifyAudioOutputDevice("Phone Earpiece (Internal)", "ear-1")).toBe("earpiece");
+    expect(classifyAudioOutputDevice("Communications Default", "communications")).toBe("earpiece");
     expect(classifyAudioOutputDevice("AirPods Pro Hands-Free", "bt-1")).toBe("bluetooth");
     expect(classifyAudioOutputDevice("Wired USB-C Headset", "hs-1")).toBe("headphones");
     expect(classifyAudioOutputDevice("Realtek High Definition Speaker", "spk-1")).toBe("speaker");
     expect(classifyAudioOutputDevice("Unknown DAC", "xyz-1")).toBe("custom");
+  });
+
+  it("bridges native call audio route via ReactNativeWebView and configures navigator.audioSession", () => {
+    const postMessage = jest.fn();
+    const g = globalThis as unknown as {
+      window?: {
+        __MANAGEO_NATIVE_APP__?: boolean;
+        ReactNativeWebView?: { postMessage: (msg: string) => void };
+      };
+      navigator?: { audioSession?: { type: string } };
+    };
+    const origWindow = g.window;
+    const origNavigator = g.navigator;
+
+    g.window = {
+      __MANAGEO_NATIVE_APP__: true,
+      ReactNativeWebView: { postMessage },
+    };
+
+    expect(setNativeCallAudioRoute("earpiece")).toBe(true);
+    expect(postMessage).toHaveBeenCalledWith(
+      JSON.stringify({ type: "manageo_set_audio_route", mode: "earpiece" })
+    );
+
+    g.navigator = { audioSession: { type: "auto" } };
+    configureWebAudioSessionForCall(true);
+    expect(g.navigator.audioSession?.type).toBe("play-and-record");
+    configureWebAudioSessionForCall(false);
+    expect(g.navigator.audioSession?.type).toBe("auto");
+
+    g.window = origWindow;
+    g.navigator = origNavigator;
   });
 
   it("picks preferred loudspeaker vs earpiece output route", () => {

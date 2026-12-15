@@ -326,6 +326,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
@@ -865,6 +867,86 @@ class ManageoBubblesModule(reactContext: ReactApplicationContext) :
       autoExpand
     )
     promise.resolve(ok)
+  }
+
+  @Suppress("DEPRECATION")
+  @ReactMethod
+  fun setCallAudioRoute(mode: String, promise: Promise) {
+    try {
+      val am = reactApplicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+      if (am == null) {
+        promise.resolve(false)
+        return
+      }
+      val normalized = mode.trim().lowercase()
+      if (normalized == "reset") {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+          try {
+            am.clearCommunicationDevice()
+          } catch (_: Throwable) {}
+        }
+        try {
+          am.isSpeakerphoneOn = false
+          am.stopBluetoothSco()
+          am.isBluetoothScoOn = false
+          am.mode = AudioManager.MODE_NORMAL
+        } catch (_: Throwable) {}
+        promise.resolve(true)
+        return
+      }
+
+      am.mode = AudioManager.MODE_IN_COMMUNICATION
+
+      var routed = false
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        try {
+          val devices = am.availableCommunicationDevices
+          val target: AudioDeviceInfo? = when (normalized) {
+            "loudspeaker" -> devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            "bluetooth" ->
+              devices.firstOrNull {
+                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                  it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+              }
+            else ->
+              devices.firstOrNull {
+                it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                  it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                  it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+              } ?: devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+          }
+          if (target != null) {
+            routed = am.setCommunicationDevice(target)
+          }
+          am.isSpeakerphoneOn = (normalized == "loudspeaker")
+        } catch (_: Throwable) {
+          routed = false
+        }
+      }
+
+      if (!routed) {
+        when (normalized) {
+          "loudspeaker" -> {
+            am.stopBluetoothSco()
+            am.isBluetoothScoOn = false
+            am.isSpeakerphoneOn = true
+          }
+          "bluetooth" -> {
+            am.isSpeakerphoneOn = false
+            am.startBluetoothSco()
+            am.isBluetoothScoOn = true
+          }
+          else -> {
+            am.stopBluetoothSco()
+            am.isBluetoothScoOn = false
+            am.isSpeakerphoneOn = false
+          }
+        }
+      }
+      promise.resolve(true)
+    } catch (_: Throwable) {
+      promise.resolve(false)
+    }
   }
 }
 `;

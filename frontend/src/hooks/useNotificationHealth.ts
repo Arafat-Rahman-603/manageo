@@ -5,6 +5,10 @@ import {
   getEffectiveNotificationPermission,
   isNativeManageoApp,
 } from "@/lib/notifications/dispatch-client-notification";
+import {
+  getStoredWebFcmToken,
+  initFirebasePush,
+} from "@/lib/notifications/firebase-client";
 
 export type NotificationHealthStatus = 
   | "UNKNOWN_ERROR"
@@ -42,6 +46,8 @@ export interface NotificationHealth {
     browserSupport: boolean;
     serverStatus?: string;
     serverSubscribed?: boolean;
+    activeDeviceCount?: number;
+    currentDeviceSubscribed?: boolean;
     serverIdentitySynced?: boolean;
     serverSyncStale?: boolean;
   };
@@ -205,16 +211,39 @@ export function useNotificationHealth() {
         }
       }
 
-      // Server health
+      // Server health (query THIS device's synced token so laptop vs mobile PWA never mask each other)
       let serverStatus: string | undefined;
       let serverSubscribed: boolean | undefined;
+      let activeDeviceCount: number | undefined;
+      let currentDeviceSubscribed: boolean | undefined;
+
+      let localWebToken = getStoredWebFcmToken();
+      if (permission === "granted" && !localWebToken) {
+        // Attempt automatic registration sync on this device before checking
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const uid = (session?.user as any)?.id as string | undefined;
+        await initFirebasePush(uid).catch(() => false);
+        localWebToken = getStoredWebFcmToken();
+      }
 
       try {
-        const healthRes = await fetch("/api/notifications/health");
+        const tokenParam = localWebToken || "__missing_local_token__";
+        const healthRes = await fetch(
+          `/api/notifications/health?token=${encodeURIComponent(tokenParam)}`,
+          { cache: "no-store" }
+        );
         if (healthRes.ok) {
           const healthData = await healthRes.json();
           serverStatus = healthData.status;
           serverSubscribed = healthData.subscribed;
+          activeDeviceCount =
+            typeof healthData.activeDeviceCount === "number"
+              ? healthData.activeDeviceCount
+              : undefined;
+          currentDeviceSubscribed =
+            typeof healthData.currentDeviceSubscribed === "boolean"
+              ? healthData.currentDeviceSubscribed
+              : undefined;
         }
       } catch (e) {
         console.warn("Server health check failed:", e);
@@ -238,12 +267,12 @@ export function useNotificationHealth() {
       } else if (serverStatus === "DISABLED") {
         status = "DISABLED";
         message = "Push notifications are disabled in settings";
-      } else if (!serverSubscribed) {
+      } else if (!localWebToken || !serverSubscribed || currentDeviceSubscribed === false) {
         status = "NOT_SUBSCRIBED";
-        message = "This device is not subscribed to Manageo notifications";
+        message = "This device is not yet synced for push notifications — tap Reconnect Notifications";
       } else if (permission === "granted" && serverStatus === "HEALTHY") {
         status = "HEALTHY";
-        message = "Notifications are enabled and working";
+        message = "Notifications are enabled and synced on this device";
       } else {
         status = "UNKNOWN_ERROR";
         message = "Unable to determine notification status";
@@ -252,7 +281,7 @@ export function useNotificationHealth() {
       const computedHealth: NotificationHealth = {
         status,
         canRequestPermission: permission === "default",
-        canReconnect: permission === "granted" && !serverSubscribed,
+        canReconnect: permission === "granted" && (!localWebToken || !serverSubscribed),
         needsManualSettings: permission === "denied",
         isPWA,
         isIOS,
@@ -260,7 +289,7 @@ export function useNotificationHealth() {
         message,
         details: {
           permission,
-          hasSubscription: serverSubscribed || false,
+          hasSubscription: Boolean(serverSubscribed && localWebToken),
           isOptedIn: permission === "granted",
           hasExternalId: true,
           externalIdMatches: true,
@@ -269,6 +298,8 @@ export function useNotificationHealth() {
           browserSupport,
           serverStatus,
           serverSubscribed,
+          activeDeviceCount,
+          currentDeviceSubscribed,
         },
       };
 
@@ -279,7 +310,7 @@ export function useNotificationHealth() {
       console.error("Error checking notification health:", error);
       setIsChecking(false);
     }
-  }, []);
+  }, [session]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -290,9 +321,11 @@ export function useNotificationHealth() {
         void checkHealth();
       };
       window.addEventListener("manageo-native-perm-change", onPermChange);
+      window.addEventListener("manageo-push-sync-change", onPermChange);
       return () => {
         clearTimeout(timer);
         window.removeEventListener("manageo-native-perm-change", onPermChange);
+        window.removeEventListener("manageo-push-sync-change", onPermChange);
       };
     }
     return () => clearTimeout(timer);

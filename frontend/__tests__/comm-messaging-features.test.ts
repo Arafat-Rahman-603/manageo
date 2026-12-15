@@ -294,4 +294,75 @@ describe("Messaging Media Classification, Group Permissions, Character Avatars &
       expect(miniSrc).toContain("handleMiniToggleConv");
     });
   });
+
+  describe("5. WhatsApp Swipe-to-Reply, Composer Collapse, Call Z-Index & Multi-Device Push", () => {
+    it("enforces axis-locked swipe-to-reply, composer collapse while typing, and latest-message scroll pin", () => {
+      const rootDir = process.cwd();
+      const wsSrc = fs.readFileSync(
+        path.join(rootDir, "src", "components", "comm", "MessengerWorkspace.tsx"),
+        "utf8"
+      );
+      const miniSrc = fs.readFileSync(
+        path.join(rootDir, "src", "components", "comm", "MiniMessengerWidget.tsx"),
+        "utf8"
+      );
+
+      expect(wsSrc).toContain("swipeAxisRef");
+      expect(wsSrc).toContain("overflow-x-hidden overflow-y-auto");
+      expect(wsSrc).toContain("touch-pan-y");
+      expect(wsSrc).toContain("composerToolsExpanded");
+      expect(wsSrc).toContain('aria-label="Show emoji and attachments"');
+      expect(wsSrc).toContain("pendingInitialScrollConvRef");
+      expect(wsSrc).toContain("ResizeObserver");
+      expect(wsSrc).toContain("showScrollToBottom");
+
+      expect(miniSrc).toContain("miniSwipeAxisRef");
+      expect(miniSrc).toContain("composerToolsExpanded");
+      expect(miniSrc).toContain('aria-label="Show emoji and attachments"');
+      expect(miniSrc).toContain("pendingInitialScrollRef");
+      expect(miniSrc).toContain("closeMiniChat()");
+    });
+
+    it("mounts CallStageModal & IncomingCallModal via React Portal above all chat/nav layers", () => {
+      const rootDir = process.cwd();
+      const callStageSrc = fs.readFileSync(
+        path.join(rootDir, "src", "components", "comm", "CallStageModal.tsx"),
+        "utf8"
+      );
+      const incomingSrc = fs.readFileSync(
+        path.join(rootDir, "src", "components", "comm", "IncomingCallModal.tsx"),
+        "utf8"
+      );
+
+      expect(callStageSrc).toContain("createPortal");
+      expect(callStageSrc).toContain("z-[200]");
+      expect(callStageSrc).toContain("z-[190]");
+      expect(callStageSrc).toContain("setNativeCallAudioRoute");
+      expect(callStageSrc).toContain("configureWebAudioSessionForCall");
+      expect(callStageSrc).toContain('aria-label="Toggle earpiece or loudspeaker"');
+      expect(incomingSrc).toContain("createPortal");
+      expect(incomingSrc).toContain("z-[210]");
+    });
+
+    it("enforces per-device web/PWA push sync & updated Service Worker push handling", () => {
+      const rootDir = process.cwd();
+      const swSrc = fs.readFileSync(path.join(rootDir, "public", "sw.js"), "utf8");
+      const fbClientSrc = fs.readFileSync(
+        path.join(rootDir, "src", "lib", "notifications", "firebase-client.ts"),
+        "utf8"
+      );
+      const healthHookSrc = fs.readFileSync(
+        path.join(rootDir, "src", "hooks", "useNotificationHealth.ts"),
+        "utf8"
+      );
+
+      expect(swSrc).toContain('const CACHE_VERSION = "manageo-v8";');
+      expect(swSrc).toContain("client.focused &&");
+      expect(swSrc).toContain('client.visibilityState === "visible"');
+      expect(fbClientSrc).toContain("manageo_web_fcm_token");
+      expect(fbClientSrc).toContain("waitForActiveServiceWorker");
+      expect(healthHookSrc).toContain("/api/notifications/health?token=");
+      expect(healthHookSrc).toContain("currentDeviceSubscribed");
+    });
+  });
 });

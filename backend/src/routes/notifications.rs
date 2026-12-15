@@ -826,9 +826,15 @@ async fn sync_subscription(
     })))
 }
 
+#[derive(Deserialize, Default)]
+struct HealthQuery {
+    token: Option<String>,
+}
+
 async fn notifications_health(
     State(state): State<AppState>,
     user: AuthUser,
+    Query(query): Query<HealthQuery>,
 ) -> AppResult<Json<Value>> {
     let user_oid =
         parse_oid(&user.id).ok_or_else(|| AppError::bad_request("Invalid user ID"))?;
@@ -845,12 +851,20 @@ async fn notifications_health(
         .find(doc! { "userId": user_oid, "isActive": true })
         .await?;
     let registrations: Vec<Document> = cursor.try_collect().await?;
+    let active_device_count = registrations.len();
+    let queried_token = query
+        .token
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
 
     let Some(pref_doc) = pref else {
         return Ok(Json(json!({
             "status": "NOT_CONFIGURED",
             "permission": "unknown",
             "subscribed": false,
+            "activeDeviceCount": active_device_count,
+            "currentDeviceSubscribed": false,
             "identitySynced": false,
             "serviceWorkerReady": false,
             "message": "Notification preferences not set up"
@@ -859,17 +873,41 @@ async fn notifications_health(
 
     let push_enabled = pref_doc.get_bool("pushEnabled").unwrap_or(false);
     let has_sub = !registrations.is_empty();
+    let current_device_subscribed = match queried_token {
+        Some(tok) if tok != "__missing_local_token__" => registrations
+            .iter()
+            .any(|r| r.get_str("fcmToken").ok() == Some(tok)),
+        Some(_) => false,
+        None => has_sub,
+    };
+
     let thirty_days_ms = 30i64 * 24 * 60 * 60 * 1000;
     let now_ms = Utc::now().timestamp_millis();
 
-    let is_recent_sync = registrations.iter().any(|r| {
-        r.get_datetime("lastSeenAt")
-            .map(|dt| now_ms - dt.timestamp_millis() < thirty_days_ms)
-            .unwrap_or(false)
-    });
+    let is_recent_sync = match queried_token {
+        Some(tok) if tok != "__missing_local_token__" => registrations
+            .iter()
+            .filter(|r| r.get_str("fcmToken").ok() == Some(tok))
+            .any(|r| {
+                r.get_datetime("lastSeenAt")
+                    .map(|dt| now_ms - dt.timestamp_millis() < thirty_days_ms)
+                    .unwrap_or(false)
+            }),
+        Some(_) => false,
+        None => registrations.iter().any(|r| {
+            r.get_datetime("lastSeenAt")
+                .map(|dt| now_ms - dt.timestamp_millis() < thirty_days_ms)
+                .unwrap_or(false)
+        }),
+    };
 
     let (status, message) = if !push_enabled {
         ("DISABLED", "Push notifications are disabled in settings")
+    } else if queried_token.is_some() && !current_device_subscribed {
+        (
+            "NOT_SUBSCRIBED",
+            "This device is not yet registered for push notifications",
+        )
     } else if !has_sub {
         (
             "SERVER_SYNC_PROBLEM",
@@ -896,12 +934,16 @@ async fn notifications_health(
     Ok(Json(json!({
         "status": status,
         "permission": "unknown",
-        "subscribed": has_sub,
+        "subscribed": if queried_token.is_some() { current_device_subscribed } else { has_sub },
+        "activeDeviceCount": active_device_count,
+        "currentDeviceSubscribed": current_device_subscribed,
         "identitySynced": true,
         "serviceWorkerReady": true,
         "message": message,
         "metadata": {
             "hasSubscriptionMetadata": has_sub,
+            "activeDeviceCount": active_device_count,
+            "currentDeviceSubscribed": current_device_subscribed,
             "hasExternalId": true,
             "lastSyncAt": last_sync_at,
             "isRecentSync": is_recent_sync,

@@ -16,6 +16,8 @@ import {
   Check,
   CheckCheck,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Crop,
   Edit3,
@@ -385,6 +387,7 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
   const longPressResetTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
   const touchOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const swipeAxisRef = useRef<"pending" | "horizontal" | "vertical">("pending");
   const swipeTriggeredRef = useRef(false);
   const [swipeOffsetX, setSwipeOffsetX] = useState(0);
   const bubbleContainerRef = useRef<HTMLDivElement | null>(null);
@@ -566,16 +569,26 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                     transform: `translateX(${swipeOffsetX}px)`,
                     transition: "none",
                   }
-                : { transition: "transform 160ms ease-out" }
+                : { transition: "transform 180ms cubic-bezier(0.22, 1, 0.36, 1)" }
             }
-            className={`relative flex max-w-[82%] flex-col sm:max-w-[68%] ${
+            className={`relative flex max-w-[82%] touch-pan-y flex-col sm:max-w-[68%] ${
               isMine ? "items-end" : "items-start"
             }`}
           >
-            {swipeOffsetX > 12 && (
+            {swipeOffsetX > 4 && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -left-8 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-surface-container-high text-stitch-primary shadow-sm"
+                style={{
+                  opacity: Math.min(1, swipeOffsetX / 44),
+                  transform: `translateY(-50%) scale(${
+                    swipeOffsetX >= 48 ? 1.12 : 0.65 + 0.35 * Math.min(1, swipeOffsetX / 48)
+                  })`,
+                }}
+                className={`pointer-events-none absolute -left-9 top-1/2 flex h-7 w-7 items-center justify-center rounded-full shadow-sm transition-colors ${
+                  swipeOffsetX >= 48
+                    ? "bg-stitch-primary text-on-primary"
+                    : "bg-surface-container-high text-stitch-primary"
+                }`}
               >
                 <Reply className="h-3.5 w-3.5" />
               </div>
@@ -600,6 +613,7 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                 if (msg.isDeleted) return;
                 clearLongPress();
                 longPressTriggeredRef.current = false;
+                swipeAxisRef.current = "pending";
                 const t = ev.touches[0];
                 if (t) {
                   touchOriginRef.current = { x: t.clientX, y: t.clientY };
@@ -618,25 +632,26 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                 }
                 const dx = t.clientX - origin.x;
                 const dy = t.clientY - origin.y;
-                if (Math.hypot(dx, dy) > 12) {
+                if (Math.hypot(dx, dy) > 10) {
                   clearLongPress();
                 }
-                if (
-                  !msg.isDeleted &&
-                  dx > 12 &&
-                  Math.abs(dy) < 16 &&
-                  dx > Math.abs(dy) * 1.4
-                ) {
-                  const clamped = Math.min(64, dx);
+                if (swipeAxisRef.current === "pending" && Math.hypot(dx, dy) >= 10) {
+                  swipeAxisRef.current =
+                    dx > 8 && dx > Math.abs(dy) * 1.25 ? "horizontal" : "vertical";
+                }
+                if (swipeAxisRef.current === "horizontal" && !msg.isDeleted) {
+                  const raw = Math.max(0, dx);
+                  const damped = raw <= 52 ? raw : 52 + (raw - 52) * 0.35;
+                  const clamped = Math.min(72, Math.round(damped));
                   setSwipeOffsetX(clamped);
                   if (clamped >= 48 && !swipeTriggeredRef.current) {
                     swipeTriggeredRef.current = true;
                     if (typeof navigator !== "undefined" && navigator.vibrate) {
-                      navigator.vibrate(12);
+                      navigator.vibrate(15);
                     }
+                  } else if (clamped < 36 && swipeTriggeredRef.current) {
+                    swipeTriggeredRef.current = false;
                   }
-                } else if (swipeOffsetX > 0) {
-                  setSwipeOffsetX(0);
                 }
               }}
               onTouchEnd={() => {
@@ -644,6 +659,7 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
                 if (swipeTriggeredRef.current && !msg.isDeleted) {
                   onReply(msg);
                 }
+                swipeAxisRef.current = "pending";
                 swipeTriggeredRef.current = false;
                 touchOriginRef.current = null;
                 setSwipeOffsetX(0);
@@ -651,6 +667,7 @@ const MemoMessageBubble = memo(function MemoMessageBubble({
               onTouchCancel={() => {
                 clearLongPress();
                 longPressTriggeredRef.current = false;
+                swipeAxisRef.current = "pending";
                 swipeTriggeredRef.current = false;
                 touchOriginRef.current = null;
                 setSwipeOffsetX(0);
@@ -1357,6 +1374,7 @@ function MessengerWorkspaceInner({
 
   // Composer state
   const [draft, setDraft] = useState("");
+  const [composerToolsExpanded, setComposerToolsExpanded] = useState(false);
   const composerTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [viewOnceDraft, setViewOnceDraft] = useState(false);
@@ -1463,7 +1481,11 @@ function MessengerWorkspaceInner({
 
   const threadEndRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const messagesContentRef = useRef<HTMLDivElement | null>(null);
   const initialScrollDoneRef = useRef(false);
+  const pendingInitialScrollConvRef = useRef<string | null>(null);
+  const isNearBottomRef = useRef(true);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const loadingOlderLockRef = useRef(false);
   const rowLongPressTimerRef = useRef<number | null>(null);
   const rowLongPressResetTimerRef = useRef<number | null>(null);
@@ -1759,6 +1781,8 @@ function MessengerWorkspaceInner({
   // Load initial messages when selected conversation changes
   useEffect(() => {
     initialScrollDoneRef.current = false;
+    pendingInitialScrollConvRef.current = selectedId || null;
+    isNearBottomRef.current = true;
     loadingOlderLockRef.current = false;
     if (!selectedId) {
       const clearTimer = window.setTimeout(() => {
@@ -1768,6 +1792,7 @@ function MessengerWorkspaceInner({
         setPinnedActiveIdx(0);
         setHasMoreMessages(false);
         setNextCursor(null);
+        setShowScrollToBottom(false);
       }, 0);
       return () => window.clearTimeout(clearTimer);
     }
@@ -1775,10 +1800,12 @@ function MessengerWorkspaceInner({
     let cancelled = false;
     const loadingTimer = window.setTimeout(() => {
       if (!cancelled) {
+        setShowScrollToBottom(false);
         setLoadingMessages(true);
         setTypingUsers({});
         setReplyTarget(null);
         setEditingMessage(null);
+        setComposerToolsExpanded(false);
         setOpenReactionMsgId(null);
         setActiveBubbleMenuId(null);
         setHeaderMenuOpen(false);
@@ -1810,20 +1837,9 @@ function MessengerWorkspaceInner({
             setMessages(data.messages);
             setHasMoreMessages(Boolean(data.hasMore));
             setNextCursor(data.nextCursor || null);
-            if (typeof window === "undefined" || window.innerWidth >= 1024 || mobileShowThread) {
+            if (typeof window === "undefined" || window.innerWidth >= 1024) {
               void markConversationRead(selectedId);
             }
-            window.requestAnimationFrame(() => {
-              const container = scrollContainerRef.current;
-              if (container) {
-                container.scrollTop = container.scrollHeight;
-              } else {
-                threadEndRef.current?.scrollIntoView({ behavior: "auto" });
-              }
-              window.setTimeout(() => {
-                if (!cancelled) initialScrollDoneRef.current = true;
-              }, 120);
-            });
           }
         }
       )
@@ -1848,15 +1864,86 @@ function MessengerWorkspaceInner({
       cancelled = true;
       window.clearTimeout(loadingTimer);
     };
-  }, [selectedId, markConversationRead, mobileShowThread]);
+  }, [selectedId, markConversationRead]);
 
+  // Reset initial scroll pin when mobile opens thread view from list
   useEffect(() => {
-    if (!selectedId || !mobileShowThread) return;
+    if (!mobileShowThread || !selectedId) return;
+    initialScrollDoneRef.current = false;
+    pendingInitialScrollConvRef.current = selectedId;
+    isNearBottomRef.current = true;
     const t = window.setTimeout(() => {
+      setShowScrollToBottom(false);
       void markConversationRead(selectedId);
     }, 0);
     return () => window.clearTimeout(t);
   }, [markConversationRead, mobileShowThread, selectedId]);
+
+  // Deterministically pin viewport to the latest message whenever a thread opens or finishes laying out
+  useEffect(() => {
+    if (!selectedId || loadingMessages) return;
+    if (pendingInitialScrollConvRef.current !== selectedId) return;
+    const threadVisible =
+      typeof window === "undefined" || window.innerWidth >= 1024 || mobileShowThread;
+    if (!threadVisible) return;
+
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    let cancelled = false;
+    let userScrolledUp = false;
+    const snapToBottom = () => {
+      if (cancelled || userScrolledUp || !scrollContainerRef.current) return;
+      scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+    };
+
+    const onUserInteract = () => {
+      userScrolledUp = true;
+    };
+    container.addEventListener("touchstart", onUserInteract, { passive: true });
+    container.addEventListener("wheel", onUserInteract, { passive: true });
+
+    snapToBottom();
+    let raf2 = 0;
+    let settleTimer = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      snapToBottom();
+      raf2 = window.requestAnimationFrame(() => {
+        snapToBottom();
+        settleTimer = window.setTimeout(() => {
+          if (!cancelled && pendingInitialScrollConvRef.current === selectedId) {
+            initialScrollDoneRef.current = true;
+            pendingInitialScrollConvRef.current = null;
+          }
+        }, 180);
+      });
+    });
+
+    const contentEl = messagesContentRef.current;
+    let ro: ResizeObserver | null = null;
+    let roTimer = 0;
+    if (contentEl && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => {
+        snapToBottom();
+      });
+      ro.observe(contentEl);
+      roTimer = window.setTimeout(() => {
+        ro?.disconnect();
+        ro = null;
+      }, 450);
+    }
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+      if (settleTimer) window.clearTimeout(settleTimer);
+      if (roTimer) window.clearTimeout(roTimer);
+      ro?.disconnect();
+      container.removeEventListener("touchstart", onUserInteract);
+      container.removeEventListener("wheel", onUserInteract);
+    };
+  }, [selectedId, loadingMessages, messages.length, mobileShowThread]);
 
   useEffect(() => {
     if (!archiveNotice) return;
@@ -2677,6 +2764,7 @@ function MessengerWorkspaceInner({
     // Clear draft & restore focus synchronously inside the user gesture so mobile IME never closes
     sendingRef.current = true;
     setDraft("");
+    setComposerToolsExpanded(false);
     setAttachments([]);
     setViewOnceDraft(false);
     setShowAttachmentBox(false);
@@ -6120,9 +6208,14 @@ function MessengerWorkspaceInner({
                 translate="no"
                 onScroll={(e) => {
                   const el = e.currentTarget;
+                  const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+                  isNearBottomRef.current = distFromBottom < 140;
+                  setShowScrollToBottom(distFromBottom > 360);
                   if (
                     initialScrollDoneRef.current &&
-                    el.scrollTop < 120 &&
+                    pendingInitialScrollConvRef.current === null &&
+                    el.scrollTop < 100 &&
+                    el.scrollHeight > el.clientHeight + 80 &&
                     hasMoreMessages &&
                     !loadingOlder &&
                     !loadingOlderLockRef.current
@@ -6130,8 +6223,9 @@ function MessengerWorkspaceInner({
                     void handleLoadOlderMessages();
                   }
                 }}
-                className="notranslate relative z-10 flex-1 overflow-y-auto px-3 py-4 sm:px-4"
+                className="notranslate relative z-10 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 sm:px-4"
               >
+                <div ref={messagesContentRef}>
                 {hasMoreMessages && (
                   <div className="mb-3 flex justify-center">
                     <button
@@ -6208,7 +6302,28 @@ function MessengerWorkspaceInner({
                   })
                 )}
                 <div ref={threadEndRef} />
+                </div>
               </div>
+
+              {showScrollToBottom && !loadingMessages && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const container = scrollContainerRef.current;
+                    if (container) {
+                      container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
+                    } else {
+                      threadEndRef.current?.scrollIntoView({ behavior: "smooth" });
+                    }
+                    setShowScrollToBottom(false);
+                  }}
+                  aria-label="Scroll to latest messages"
+                  title="Jump to latest message"
+                  className="absolute bottom-4 right-4 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container-high/95 text-on-surface shadow-lg backdrop-blur-md transition hover:bg-surface-container-highest"
+                >
+                  <ChevronDown className="h-5 w-5 text-stitch-primary" />
+                </button>
+              )}
 
               {/* Shared Media, Voice & Files Slide-Over Drawer */}
               {mediaDrawerOpen && (
@@ -6649,38 +6764,63 @@ function MessengerWorkspaceInner({
                       onClose={() => setComposerEmojiOpen(false)}
                     />
                   )}
-                  <button
-                    ref={composerEmojiBtnRef}
-                    type="button"
-                    onClick={() => setComposerEmojiOpen((v) => !v)}
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
-                      composerEmojiOpen
-                        ? "bg-primary-container/70 text-stitch-primary"
-                        : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
-                    }`}
-                    title="Insert emoji"
-                    aria-label="Choose emoji"
-                  >
-                    <Smile className="h-4 w-4" />
-                  </button>
-                  {!editingMessage && (
+                  {draft.trim().length > 0 &&
+                  !composerToolsExpanded &&
+                  !composerEmojiOpen &&
+                  !showAttachmentBox &&
+                  attachments.length === 0 &&
+                  !editingMessage ? (
                     <button
                       type="button"
-                      onClick={() => setShowAttachmentBox((v) => !v)}
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
-                        showAttachmentBox || attachments.length > 0
-                          ? "bg-primary-container/70 text-stitch-primary"
-                          : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
-                      }`}
-                      title="Attach photos, videos or files"
-                      aria-label="Attach files"
+                      onPointerDown={(e) => e.preventDefault()}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setComposerToolsExpanded(true)}
+                      className="flex h-9 w-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant transition hover:bg-surface-container-high hover:text-on-surface"
+                      title="Show emoji and attachments"
+                      aria-label="Show emoji and attachments"
                     >
-                      {pastingImage ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Paperclip className="h-4 w-4" />
-                      )}
+                      <ChevronRight className="h-4 w-4" />
                     </button>
+                  ) : (
+                    <>
+                      <button
+                        ref={composerEmojiBtnRef}
+                        type="button"
+                        onPointerDown={(e) => e.preventDefault()}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => setComposerEmojiOpen((v) => !v)}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+                          composerEmojiOpen
+                            ? "bg-primary-container/70 text-stitch-primary"
+                            : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                        }`}
+                        title="Insert emoji"
+                        aria-label="Choose emoji"
+                      >
+                        <Smile className="h-4 w-4" />
+                      </button>
+                      {!editingMessage && (
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.preventDefault()}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setShowAttachmentBox((v) => !v)}
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+                            showAttachmentBox || attachments.length > 0
+                              ? "bg-primary-container/70 text-stitch-primary"
+                              : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                          }`}
+                          title="Attach photos, videos or files"
+                          aria-label="Attach files"
+                        >
+                          {pastingImage ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Paperclip className="h-4 w-4" />
+                          )}
+                        </button>
+                      )}
+                    </>
                   )}
 
                   <textarea
@@ -6690,8 +6830,12 @@ function MessengerWorkspaceInner({
                     rows={1}
                     value={draft}
                     onChange={(e) => {
-                      setDraft(e.target.value);
-                      if (e.target.value.trim()) emitTypingStatus(true);
+                      const nextVal = e.target.value;
+                      setDraft(nextVal);
+                      if (nextVal.trim().length > 0) {
+                        setComposerToolsExpanded(false);
+                        emitTypingStatus(true);
+                      }
                     }}
                     onPaste={(e) => void handleComposerPaste(e)}
                     onBlur={() => emitTypingStatus(false)}

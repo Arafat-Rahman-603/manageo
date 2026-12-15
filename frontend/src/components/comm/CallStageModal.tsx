@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Bluetooth,
   Briefcase,
@@ -41,8 +42,11 @@ import { CommAvatar } from "@/components/comm/CommAvatar";
 import {
   applyAudioOutputSink,
   clampSpeakerVolume,
+  configureWebAudioSessionForCall,
+  isLikelyMobileDevice,
   pickPreferredOutputDevice,
   promptNativeAudioOutputPicker,
+  setNativeCallAudioRoute,
   supportsSelectAudioOutput,
   supportsSetSinkId,
   toAudioOutputDeviceList,
@@ -50,6 +54,7 @@ import {
   type SinkCapableMediaElement,
   type SpeakerMode,
 } from "@/lib/comm/audio-output";
+import { commRingtone } from "@/lib/comm/ringtone";
 import { normalizeCallParticipantMedia } from "@/lib/comm/call-normalize";
 import { deriveCallStatusInfo, formatCallDuration } from "@/lib/comm/call-status";
 import type {
@@ -459,8 +464,12 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
   const [selectedAudioId, setSelectedAudioId] = useState("");
   const [selectedOutputId, setSelectedOutputId] = useState("");
   const [selectedVideoId, setSelectedVideoId] = useState("");
-  const [speakerMode, setSpeakerMode] = useState<SpeakerMode>("loudspeaker");
-  const [speakerVolume, setSpeakerVolume] = useState(1);
+  const [speakerMode, setSpeakerMode] = useState<SpeakerMode>(() =>
+    activeCall.mode === "audio" && isLikelyMobileDevice() ? "earpiece" : "loudspeaker"
+  );
+  const [speakerVolume, setSpeakerVolume] = useState<number>(() =>
+    activeCall.mode === "audio" && isLikelyMobileDevice() ? 0.85 : 1
+  );
   const [speakerMuted, setSpeakerMuted] = useState(false);
   const [speakerNotice, setSpeakerNotice] = useState<string | null>(null);
 
@@ -519,6 +528,24 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
     ? formatCallDuration(displayElapsed)
     : callStatus.compactLabel;
 
+  // Configure OS communication audio session (earpiece vs loudspeaker) for the lifetime of the call
+  useEffect(() => {
+    configureWebAudioSessionForCall(true);
+    setNativeCallAudioRoute(speakerMode);
+    return () => {
+      configureWebAudioSessionForCall(false);
+      setNativeCallAudioRoute("reset");
+    };
+  }, [speakerMode]);
+
+  // Drop lingering ringtone Web AudioContext as soon as remote peer audio connects so mobile OS enters communication mode cleanly
+  const remoteStreamCount = Object.keys(remoteStreams).length;
+  useEffect(() => {
+    if (remoteStreamCount > 0) {
+      commRingtone.stopAllTones();
+    }
+  }, [remoteStreamCount]);
+
   // Enumerate audio/video input and audio output devices
   useEffect(() => {
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.enumerateDevices) {
@@ -528,9 +555,16 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
     const refreshDevices = () => {
       void navigator.mediaDevices.enumerateDevices().then((devices) => {
         if (cancelled) return;
+        const outputs = toAudioOutputDeviceList(devices);
         setAudioDevices(devices.filter((d) => d.kind === "audioinput"));
-        setAudioOutputDevices(toAudioOutputDeviceList(devices));
+        setAudioOutputDevices(outputs);
         setVideoDevices(devices.filter((d) => d.kind === "videoinput"));
+        if (speakerMode === "earpiece" && supportsSetSinkId() && !selectedOutputId) {
+          const matched = pickPreferredOutputDevice(outputs, "earpiece");
+          if (matched) {
+            setSelectedOutputId(matched.deviceId);
+          }
+        }
       });
     };
     refreshDevices();
@@ -539,12 +573,20 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
       cancelled = true;
       navigator.mediaDevices.removeEventListener?.("devicechange", refreshDevices);
     };
-  }, [showDeviceMenu, showSpeakerMenu]);
+  }, [localStream, showDeviceMenu, showSpeakerMenu, speakerMode, selectedOutputId]);
 
   const handleSelectSpeakerMode = (mode: SpeakerMode) => {
     setSpeakerMode(mode);
     setSpeakerMuted(false);
     setSpeakerNotice(null);
+    configureWebAudioSessionForCall(true);
+
+    if (setNativeCallAudioRoute(mode)) {
+      setSpeakerVolume(1);
+      setSelectedOutputId("");
+      return;
+    }
+
     const matched = pickPreferredOutputDevice(audioOutputDevices, mode);
     if (mode === "loudspeaker") {
       setSpeakerVolume(1);
@@ -558,11 +600,11 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
     // Earpiece (small speaker) mode
     if (matched && supportsSetSinkId()) {
       setSelectedOutputId(matched.deviceId);
-      setSpeakerVolume(0.8);
+      setSpeakerVolume(0.85);
     } else {
-      setSpeakerVolume(0.45);
+      setSpeakerVolume(0.55);
       setSpeakerNotice(
-        "Browser OS did not expose a separate hardware earpiece; switched to soft earpiece volume (45%). Use system Bluetooth/headset or Manageo Android app for hardware earpiece routing."
+        "Browser OS handles hardware earpiece switching in PWA; soft earpiece volume (55%) is active. Connect Bluetooth/headset or use Manageo Android app for instant hardware earpiece control."
       );
     }
   };
@@ -574,11 +616,16 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
       setSelectedOutputId("");
       setSpeakerMode("loudspeaker");
       setSpeakerVolume(1);
+      setNativeCallAudioRoute("loudspeaker");
       return;
     }
     setSelectedOutputId(device.deviceId);
-    setSpeakerMode(device.route === "earpiece" ? "earpiece" : "loudspeaker");
-    setSpeakerVolume(device.route === "earpiece" ? 0.8 : 1);
+    const nextMode: SpeakerMode = device.route === "earpiece" ? "earpiece" : "loudspeaker";
+    setSpeakerMode(nextMode);
+    setSpeakerVolume(device.route === "earpiece" ? 0.85 : 1);
+    setNativeCallAudioRoute(
+      device.route === "bluetooth" ? "bluetooth" : nextMode
+    );
   };
 
   const handlePickSystemSpeaker = async () => {
@@ -935,7 +982,7 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
       }
     };
 
-    return (
+    const minimizedMarkup = (
       <>
         {remoteAudioEntries.map(([uid, stream]) => (
           <RemoteAudioSink
@@ -948,6 +995,7 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
           />
         ))}
         <div
+          data-call-stage-head="true"
           style={{
             left: resolvedPos.x,
             top: resolvedPos.y,
@@ -967,7 +1015,7 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
           }}
           aria-label={`Floating call with ${headTitle}, ${compactStatusText}. Drag to move or click to expand.`}
           title={`${headTitle} (${compactStatusText}) — Drag to move or tap to expand`}
-          className={`group fixed z-[60] flex select-none flex-col items-center ${
+          className={`group fixed z-[190] flex select-none flex-col items-center ${
             isDraggingHead
               ? "cursor-grabbing scale-105"
               : "cursor-grab transition-[left,top,transform] duration-200 ease-out"
@@ -1067,12 +1115,20 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
         </div>
       </>
     );
+
+    if (typeof document !== "undefined" && document.body) {
+      return createPortal(minimizedMarkup, document.body);
+    }
+    return minimizedMarkup;
   }
 
   const expandedRemoteAudioEntries = Object.entries(remoteStreams);
 
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-stitch-surface text-on-surface">
+  const stageMarkup = (
+    <div
+      data-call-stage-overlay="true"
+      className="fixed inset-0 z-[200] flex flex-col bg-stitch-surface text-on-surface"
+    >
       {expandedRemoteAudioEntries.map(([uid, stream]) => (
         <RemoteAudioSink
           key={uid}
@@ -2299,46 +2355,69 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setShowSpeakerMenu((v) => !v);
-              setShowDeviceMenu(false);
-              setShowEmojiPicker(false);
-            }}
-            className={`flex h-11 items-center justify-center gap-2 rounded-full px-3.5 text-xs font-semibold transition ${
-              speakerMuted
-                ? "bg-error text-on-error"
-                : showSpeakerMenu || speakerMode === "earpiece"
-                  ? "bg-primary-container text-on-primary-container"
-                  : "bg-surface-container text-on-surface hover:bg-surface-container-highest"
-            }`}
-            title="Select call speaker output (Loudspeaker, Earpiece, Bluetooth)"
-            aria-label="Speaker & audio output"
-          >
-            {speakerMuted ? (
-              <VolumeX className="h-4 w-4" />
-            ) : selectedOutputDevice?.route === "bluetooth" ? (
-              <Bluetooth className="h-4 w-4" />
-            ) : selectedOutputDevice?.route === "headphones" ? (
-              <Headphones className="h-4 w-4" />
-            ) : speakerMode === "earpiece" ? (
-              <Volume1 className="h-4 w-4" />
-            ) : (
-              <Volume2 className="h-4 w-4" />
-            )}
-            <span className="hidden md:inline">
-              {speakerMuted
-                ? "Muted"
-                : selectedOutputDevice?.route === "bluetooth"
-                  ? "Bluetooth"
-                  : selectedOutputDevice?.route === "headphones"
-                    ? "Headset"
-                    : speakerMode === "earpiece"
-                      ? "Earpiece"
-                      : "Speaker"}
-            </span>
-          </button>
+          <div className="inline-flex h-11 items-center overflow-hidden rounded-full border border-outline-variant/50 bg-surface-container">
+            <button
+              type="button"
+              onClick={() =>
+                handleSelectSpeakerMode(
+                  speakerMode === "earpiece" ? "loudspeaker" : "earpiece"
+                )
+              }
+              className={`flex h-full items-center justify-center gap-2 px-3 text-xs font-semibold transition ${
+                speakerMuted
+                  ? "bg-error text-on-error"
+                  : speakerMode === "earpiece"
+                    ? "bg-primary-container text-on-primary-container"
+                    : "text-on-surface hover:bg-surface-container-highest"
+              }`}
+              title={
+                speakerMode === "earpiece"
+                  ? "Switch to Loudspeaker"
+                  : "Switch to Earpiece (small ear speaker)"
+              }
+              aria-label="Toggle earpiece or loudspeaker"
+            >
+              {speakerMuted ? (
+                <VolumeX className="h-4 w-4" />
+              ) : selectedOutputDevice?.route === "bluetooth" ? (
+                <Bluetooth className="h-4 w-4" />
+              ) : selectedOutputDevice?.route === "headphones" ? (
+                <Headphones className="h-4 w-4" />
+              ) : speakerMode === "earpiece" ? (
+                <Volume1 className="h-4 w-4" />
+              ) : (
+                <Volume2 className="h-4 w-4" />
+              )}
+              <span className="hidden md:inline">
+                {speakerMuted
+                  ? "Muted"
+                  : selectedOutputDevice?.route === "bluetooth"
+                    ? "Bluetooth"
+                    : selectedOutputDevice?.route === "headphones"
+                      ? "Headset"
+                      : speakerMode === "earpiece"
+                        ? "Earpiece"
+                        : "Speaker"}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowSpeakerMenu((v) => !v);
+                setShowDeviceMenu(false);
+                setShowEmojiPicker(false);
+              }}
+              className={`flex h-full items-center justify-center border-l border-outline-variant/50 px-2 transition ${
+                showSpeakerMenu
+                  ? "bg-stitch-primary text-on-primary"
+                  : "text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
+              }`}
+              title="Select call speaker output (Loudspeaker, Earpiece, Bluetooth)"
+              aria-label="Speaker & audio output"
+            >
+              <ChevronUp className="h-3.5 w-3.5" />
+            </button>
+          </div>
 
           <button
             type="button"
@@ -2484,6 +2563,11 @@ function CallStageModalInner({ activeCall }: { activeCall: ActiveCallDTO }) {
       </footer>
     </div>
   );
+
+  if (typeof document !== "undefined" && document.body) {
+    return createPortal(stageMarkup, document.body);
+  }
+  return stageMarkup;
 }
 
 export function CallStageModal() {

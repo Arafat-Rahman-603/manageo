@@ -45,6 +45,7 @@ interface ManageoBubblesNativeModule {
   getInitialNotificationUrl?: () => Promise<string>;
   openBubbleSettings?: () => Promise<boolean>;
   openSystemBubbleSettings?: () => Promise<boolean>;
+  setCallAudioRoute?: (mode: string) => Promise<boolean>;
   showChatBubble?: (
     conversationId: string,
     senderName: string,
@@ -474,6 +475,7 @@ function PwaShell() {
           tag?: string;
           conversationId?: string;
           channel?: string;
+          mode?: string;
           silent?: boolean;
           handled?: boolean;
           canGoBack?: boolean;
@@ -562,6 +564,19 @@ function PwaShell() {
             },
             trigger: Platform.OS === "android" ? { channelId } : null,
           }).catch(() => {});
+          return;
+        }
+        if (parsed.type === "manageo_set_audio_route") {
+          const routeMode =
+            parsed.mode === "earpiece" ||
+            parsed.mode === "loudspeaker" ||
+            parsed.mode === "bluetooth" ||
+            parsed.mode === "reset"
+              ? parsed.mode
+              : "earpiece";
+          await getNativeBubblesModule()
+            ?.setCallAudioRoute?.(routeMode)
+            .catch(() => false);
           return;
         }
         if (parsed.type === "manageo_open_bubble_settings") {

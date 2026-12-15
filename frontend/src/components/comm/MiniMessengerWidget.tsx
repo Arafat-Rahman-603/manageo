@@ -11,6 +11,7 @@ import {
   BellOff,
   Check,
   CheckCheck,
+  ChevronRight,
   Copy,
   FileText,
   Loader2,
@@ -59,6 +60,7 @@ export function MiniMessengerWidget() {
   const {
     currentUser,
     activeCall,
+    isMinimized,
     isJoiningCall,
     presenceOverrides,
     unreadMessagesCount,
@@ -86,6 +88,8 @@ export function MiniMessengerWidget() {
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const [msgLoadError, setMsgLoadError] = useState(false);
   const [draft, setDraft] = useState("");
+  const [composerToolsExpanded, setComposerToolsExpanded] = useState(false);
+  const [swipeMsgState, setSwipeMsgState] = useState<{ id: string; offset: number } | null>(null);
   const [sending, setSending] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [recordingVoice, setRecordingVoice] = useState(false);
@@ -102,6 +106,11 @@ export function MiniMessengerWidget() {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const threadListRef = useRef<HTMLDivElement | null>(null);
   const threadBottomRef = useRef<HTMLDivElement | null>(null);
+  const pendingInitialScrollRef = useRef(true);
+  const isNearBottomRef = useRef(true);
+  const miniSwipeAxisRef = useRef<"pending" | "horizontal" | "vertical">("pending");
+  const miniSwipeTriggeredRef = useRef(false);
+  const miniSwipeMsgIdRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const emojiBtnRef = useRef<HTMLButtonElement | null>(null);
   const typingTimerRef = useRef<number | null>(null);
@@ -231,6 +240,13 @@ export function MiniMessengerWidget() {
   );
 
   useEffect(() => {
+    if (activeCall && !isMinimized && miniChatOpen) {
+      const t = window.setTimeout(() => closeMiniChat(), 0);
+      return () => window.clearTimeout(t);
+    }
+  }, [activeCall, isMinimized, miniChatOpen, closeMiniChat]);
+
+  useEffect(() => {
     if (!miniChatOpen || isOnMessagesPage || !selectedId) {
       if (!isOnMessagesPage) {
         setActiveConversationId(null);
@@ -238,11 +254,14 @@ export function MiniMessengerWidget() {
       return;
     }
     let cancelled = false;
+    pendingInitialScrollRef.current = true;
+    isNearBottomRef.current = true;
     setActiveConversationId(selectedId);
     const resetTimer = window.setTimeout(() => {
       if (cancelled) return;
       setMessages([]);
       setReplyTarget(null);
+      setComposerToolsExpanded(false);
       setActiveMsgActionId(null);
       void fetchThreadMessages(selectedId, () => cancelled);
     }, 0);
@@ -345,12 +364,35 @@ export function MiniMessengerWidget() {
   }, [draft, selectedId]);
 
   useEffect(() => {
-    if (!miniChatOpen || !selectedId) return;
+    if (!miniChatOpen || !selectedId || loadingMsgs) return;
     const listEl = threadListRef.current;
-    if (listEl) {
+    if (!listEl) return;
+
+    if (pendingInitialScrollRef.current) {
+      pendingInitialScrollRef.current = false;
+      listEl.scrollTop = listEl.scrollHeight;
+      let raf2 = 0;
+      const raf1 = window.requestAnimationFrame(() => {
+        if (threadListRef.current) {
+          threadListRef.current.scrollTop = threadListRef.current.scrollHeight;
+        }
+        raf2 = window.requestAnimationFrame(() => {
+          if (threadListRef.current) {
+            threadListRef.current.scrollTop = threadListRef.current.scrollHeight;
+          }
+        });
+      });
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        if (raf2) window.cancelAnimationFrame(raf2);
+      };
+    }
+
+    const lastMsg = messages[messages.length - 1];
+    if (isNearBottomRef.current || lastMsg?.senderId === currentUser.id) {
       listEl.scrollTo({ top: listEl.scrollHeight, behavior: "smooth" });
     }
-  }, [messages.length, miniChatOpen, selectedId]);
+  }, [loadingMsgs, messages, miniChatOpen, selectedId, currentUser.id]);
 
   useEffect(() => {
     if (!miniChatOpen || !selectedId || isOnMessagesPage) return;
@@ -640,6 +682,7 @@ export function MiniMessengerWidget() {
 
     // Synchronously clear & refocus inside user gesture so Android/iOS keyboard NEVER dismisses
     setDraft("");
+    setComposerToolsExpanded(false);
     setReplyTarget(null);
     setEmojiPickerOpen(false);
     textareaRef.current?.focus({ preventScroll: true });
@@ -789,7 +832,7 @@ export function MiniMessengerWidget() {
       {!miniChatOpen && chatHeadPeer ? (
         <div
           data-manageo-floating-pill="true"
-          className={`fixed bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-6 ${anchorSideClass} ${mobileVisClass} z-40 items-center gap-1.5 max-w-[calc(100vw-120px)] md:max-w-[310px] ${
+          className={`fixed bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-6 ${anchorSideClass} ${mobileVisClass} z-[55] items-center gap-1.5 max-w-[calc(100vw-120px)] md:max-w-[310px] ${
             floatingChatPosition === "left" ? "flex-row-reverse" : "flex-row"
           }`}
         >
@@ -852,7 +895,7 @@ export function MiniMessengerWidget() {
           }}
           aria-label="Toggle Quick Messenger"
           title="Quick Messenger"
-          className={`fixed bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-6 ${anchorSideClass} z-40 h-11 items-center justify-center gap-2 rounded-full border border-outline-variant/60 bg-surface-container-high px-3.5 sm:px-4 text-on-surface font-bold leading-none shadow-[0_8px_24px_rgba(0,0,0,0.28)] ring-1 ring-outline-variant/40 hover:bg-surface-container-highest active:scale-95 transition-all ${
+          className={`fixed bottom-[calc(4.75rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:bottom-6 ${anchorSideClass} z-[55] h-11 items-center justify-center gap-2 rounded-full border border-outline-variant/60 bg-surface-container-high px-3.5 sm:px-4 text-on-surface font-bold leading-none shadow-[0_8px_24px_rgba(0,0,0,0.28)] ring-1 ring-outline-variant/40 hover:bg-surface-container-highest active:scale-95 transition-all ${
             miniChatOpen
               ? "hidden md:flex"
               : floatingChatHideOnMobile
@@ -879,7 +922,7 @@ export function MiniMessengerWidget() {
       {miniChatOpen && (
         <aside
           aria-label="Quick Messenger Window"
-          className={`fixed inset-x-2 top-[calc(0.5rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] bottom-auto h-[calc(var(--manageo-vvh,100dvh)-1rem-var(--safe-area-top,env(safe-area-inset-top,0px))-var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:inset-auto md:top-auto md:bottom-20 ${windowSideClass} z-[60] flex md:h-[min(560px,calc(100dvh-6.5rem))] md:min-h-[220px] w-auto md:w-[min(360px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-low text-on-surface shadow-2xl animate-manageo-page-enter`}
+          className={`fixed inset-x-2 top-[calc(0.5rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] bottom-auto h-[calc(var(--manageo-vvh,100dvh)-1rem-var(--safe-area-top,env(safe-area-inset-top,0px))-var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:inset-auto md:top-auto md:bottom-20 ${windowSideClass} z-[70] flex md:h-[min(560px,calc(100dvh-6.5rem))] md:min-h-[220px] w-auto md:w-[min(360px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-low text-on-surface shadow-2xl animate-manageo-page-enter`}
         >
           {/* Window Header */}
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-outline-variant/40 bg-surface-container px-3 py-2.5">
@@ -1430,7 +1473,12 @@ export function MiniMessengerWidget() {
                 <div
                   ref={threadListRef}
                   translate="no"
-                  className="notranslate relative z-10 h-full space-y-2 overflow-y-auto px-3 py-2.5"
+                  onScroll={(e) => {
+                    const el = e.currentTarget;
+                    isNearBottomRef.current =
+                      el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+                  }}
+                  className="notranslate relative z-10 h-full space-y-2 overflow-x-hidden overflow-y-auto px-3 py-2.5"
                 >
                 {loadingMsgs && messages.length === 0 ? (
                   <div className="flex h-full items-center justify-center">
@@ -1460,11 +1508,41 @@ export function MiniMessengerWidget() {
                     );
                     const isLatestSeen = isMine && lastSeenOutgoingMsgId === msg.id;
                     const actionsOpen = activeMsgActionId === msg.id;
+                    const swipeOffset =
+                      swipeMsgState && swipeMsgState.id === msg.id ? swipeMsgState.offset : 0;
                     return (
                       <div
                         key={msg.id}
-                        className={`group flex flex-col ${isMine ? "items-end" : "items-start"}`}
+                        style={
+                          swipeOffset > 0
+                            ? {
+                                transform: `translateX(${swipeOffset}px)`,
+                                transition: "none",
+                              }
+                            : { transition: "transform 180ms cubic-bezier(0.22, 1, 0.36, 1)" }
+                        }
+                        className={`group relative flex touch-pan-y flex-col ${isMine ? "items-end" : "items-start"}`}
                       >
+                        {swipeOffset > 4 && (
+                          <div
+                            aria-hidden="true"
+                            style={{
+                              opacity: Math.min(1, swipeOffset / 44),
+                              transform: `translateY(-50%) scale(${
+                                swipeOffset >= 48
+                                  ? 1.1
+                                  : 0.65 + 0.35 * Math.min(1, swipeOffset / 48)
+                              })`,
+                            }}
+                            className={`pointer-events-none absolute -left-8 top-1/2 flex h-6 w-6 items-center justify-center rounded-full shadow-xs ${
+                              swipeOffset >= 48
+                                ? "bg-stitch-primary text-on-primary"
+                                : "bg-surface-container-high text-stitch-primary"
+                            }`}
+                          >
+                            <Reply className="h-3 w-3" />
+                          </div>
+                        )}
                         {!isMine && selectedConversation?.type === "group" && (
                           <span className="mb-0.5 px-1 text-[10px] font-semibold text-on-surface-variant">
                             {msg.senderName}
@@ -1498,6 +1576,9 @@ export function MiniMessengerWidget() {
                               window.clearTimeout(miniMsgLongPressTimerRef.current);
                             }
                             miniMsgLongPressTriggeredRef.current = false;
+                            miniSwipeAxisRef.current = "pending";
+                            miniSwipeTriggeredRef.current = false;
+                            miniSwipeMsgIdRef.current = msg.id;
                             const t = ev.touches[0];
                             miniMsgOriginRef.current = t ? { x: t.clientX, y: t.clientY } : null;
                             miniMsgLongPressTimerRef.current = window.setTimeout(() => {
@@ -1511,12 +1592,40 @@ export function MiniMessengerWidget() {
                           onTouchMove={(ev) => {
                             const o = miniMsgOriginRef.current;
                             const t = ev.touches[0];
-                            if (o && t && Math.hypot(t.clientX - o.x, t.clientY - o.y) < 12) {
+                            if (!o || !t) {
+                              if (miniMsgLongPressTimerRef.current !== null) {
+                                window.clearTimeout(miniMsgLongPressTimerRef.current);
+                                miniMsgLongPressTimerRef.current = null;
+                              }
                               return;
                             }
-                            if (miniMsgLongPressTimerRef.current !== null) {
+                            const dx = t.clientX - o.x;
+                            const dy = t.clientY - o.y;
+                            if (Math.hypot(dx, dy) > 10 && miniMsgLongPressTimerRef.current !== null) {
                               window.clearTimeout(miniMsgLongPressTimerRef.current);
                               miniMsgLongPressTimerRef.current = null;
+                            }
+                            if (miniSwipeAxisRef.current === "pending" && Math.hypot(dx, dy) >= 10) {
+                              miniSwipeAxisRef.current =
+                                dx > 8 && dx > Math.abs(dy) * 1.25 ? "horizontal" : "vertical";
+                            }
+                            if (
+                              miniSwipeAxisRef.current === "horizontal" &&
+                              miniSwipeMsgIdRef.current === msg.id &&
+                              !msg.isDeleted
+                            ) {
+                              const raw = Math.max(0, dx);
+                              const damped = raw <= 48 ? raw : 48 + (raw - 48) * 0.35;
+                              const clamped = Math.min(64, Math.round(damped));
+                              setSwipeMsgState({ id: msg.id, offset: clamped });
+                              if (clamped >= 48 && !miniSwipeTriggeredRef.current) {
+                                miniSwipeTriggeredRef.current = true;
+                                if (typeof navigator !== "undefined" && navigator.vibrate) {
+                                  navigator.vibrate(15);
+                                }
+                              } else if (clamped < 36 && miniSwipeTriggeredRef.current) {
+                                miniSwipeTriggeredRef.current = false;
+                              }
                             }
                           }}
                           onTouchEnd={() => {
@@ -1524,7 +1633,20 @@ export function MiniMessengerWidget() {
                               window.clearTimeout(miniMsgLongPressTimerRef.current);
                               miniMsgLongPressTimerRef.current = null;
                             }
+                            if (
+                              miniSwipeTriggeredRef.current &&
+                              miniSwipeMsgIdRef.current === msg.id &&
+                              !msg.isDeleted
+                            ) {
+                              setReplyTarget(msg);
+                              setActiveMsgActionId(null);
+                              textareaRef.current?.focus({ preventScroll: true });
+                            }
+                            miniSwipeAxisRef.current = "pending";
+                            miniSwipeTriggeredRef.current = false;
+                            miniSwipeMsgIdRef.current = null;
                             miniMsgOriginRef.current = null;
+                            setSwipeMsgState(null);
                           }}
                           onTouchCancel={() => {
                             if (miniMsgLongPressTimerRef.current !== null) {
@@ -1532,7 +1654,11 @@ export function MiniMessengerWidget() {
                               miniMsgLongPressTimerRef.current = null;
                             }
                             miniMsgLongPressTriggeredRef.current = false;
+                            miniSwipeAxisRef.current = "pending";
+                            miniSwipeTriggeredRef.current = false;
+                            miniSwipeMsgIdRef.current = null;
                             miniMsgOriginRef.current = null;
+                            setSwipeMsgState(null);
                           }}
                           onClick={() => {
                             if (miniMsgLongPressTriggeredRef.current) {
@@ -1791,36 +1917,56 @@ export function MiniMessengerWidget() {
                           onClose={() => setEmojiPickerOpen(false)}
                         />
                       )}
-                      <button
-                        ref={emojiBtnRef}
-                        type="button"
-                        onPointerDown={(e) => e.preventDefault()}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setEmojiPickerOpen((v) => !v)}
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
-                          emojiPickerOpen
-                            ? "bg-primary-container/70 text-stitch-primary"
-                            : "text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
-                        }`}
-                        title="Insert emoji"
-                        aria-label="Choose emoji"
-                      >
-                        <Smile className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={uploadingImage || uploadingVoice}
-                        onClick={() => fileInputRef.current?.click()}
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface disabled:opacity-40"
-                        title="Attach file"
-                        aria-label="Attach file"
-                      >
-                        {uploadingImage ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Paperclip className="h-4 w-4" />
-                        )}
-                      </button>
+                      {draft.trim().length > 0 &&
+                      !composerToolsExpanded &&
+                      !emojiPickerOpen ? (
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.preventDefault()}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setComposerToolsExpanded(true)}
+                          className="flex h-8 w-7 shrink-0 items-center justify-center rounded-full text-on-surface-variant transition hover:bg-surface-container-highest hover:text-on-surface"
+                          title="Show emoji and attachments"
+                          aria-label="Show emoji and attachments"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            ref={emojiBtnRef}
+                            type="button"
+                            onPointerDown={(e) => e.preventDefault()}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => setEmojiPickerOpen((v) => !v)}
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
+                              emojiPickerOpen
+                                ? "bg-primary-container/70 text-stitch-primary"
+                                : "text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
+                            }`}
+                            title="Insert emoji"
+                            aria-label="Choose emoji"
+                          >
+                            <Smile className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={uploadingImage || uploadingVoice}
+                            onPointerDown={(e) => e.preventDefault()}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => fileInputRef.current?.click()}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface disabled:opacity-40"
+                            title="Attach file"
+                            aria-label="Attach file"
+                          >
+                            {uploadingImage ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Paperclip className="h-4 w-4" />
+                            )}
+                          </button>
+                        </>
+                      )}
                       <textarea
                         ref={textareaRef}
                         translate="no"
@@ -1828,9 +1974,13 @@ export function MiniMessengerWidget() {
                         rows={1}
                         value={draft}
                         onChange={(e) => {
-                          setDraft(e.target.value);
-                          if (selectedId && e.target.value.trim()) {
-                            emitTyping(selectedId, true);
+                          const nextVal = e.target.value;
+                          setDraft(nextVal);
+                          if (nextVal.trim().length > 0) {
+                            setComposerToolsExpanded(false);
+                            if (selectedId) {
+                              emitTyping(selectedId, true);
+                            }
                           }
                         }}
                         onPaste={(e) => {

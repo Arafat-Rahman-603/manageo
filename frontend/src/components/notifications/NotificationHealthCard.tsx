@@ -4,7 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCircle, AlertTriangle, Info, Loader2, RefreshCw, X } from "lucide-react";
 import { useNotificationHealth } from "@/hooks/useNotificationHealth";
-import { requestPushPermission, initFirebasePush } from "@/lib/notifications/firebase-client";
+import {
+  getLastPushSyncError,
+  initFirebasePush,
+  requestPushPermission,
+} from "@/lib/notifications/firebase-client";
 import { useSession } from "next-auth/react";
 import { isActualIOS } from "@/lib/device";
 import {
@@ -44,16 +48,20 @@ export function NotificationHealthCard({ compact = false }: NotificationHealthCa
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const userId = (session?.user as any)?.id;
-      
-      // Initialize Firebase Push and request permission
-      await initFirebasePush(userId);
-      const granted = await requestPushPermission();
-      
+
+      // Initialize Firebase Push and request permission on THIS device
+      const granted = await requestPushPermission(userId);
+
       if (granted) {
-        // Wait a moment for subscription to be created
-        await new Promise(resolve => setTimeout(resolve, 2000));
+        const synced = await initFirebasePush(userId);
         await refresh();
-        setTestResult({ success: true, message: "Notifications enabled successfully" });
+        setTestResult({
+          success: synced,
+          message: synced
+            ? "Notifications enabled and synced on this device"
+            : getLastPushSyncError() ||
+              "Permission granted — waiting for background push service sync",
+        });
       } else {
         setTestResult({ success: false, message: "Permission was denied" });
       }
@@ -72,14 +80,16 @@ export function NotificationHealthCard({ compact = false }: NotificationHealthCa
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const userId = (session?.user as any)?.id;
-      
-      // Re-initialize OneSignal with current user
-      await initFirebasePush(userId);
-      
-      // Wait for subscription sync
-      await new Promise(resolve => setTimeout(resolve, 2000));
+
+      const synced = await initFirebasePush(userId);
       await refresh();
-      setTestResult({ success: true, message: "Notifications reconnected" });
+      setTestResult({
+        success: synced,
+        message: synced
+          ? "Notifications synced for this device"
+          : getLastPushSyncError() ||
+            "Could not register push token on this browser — check browser push/Firebase permissions",
+      });
     } catch (error) {
       console.error("Failed to reconnect notifications:", error);
       setTestResult({ success: false, message: "Failed to reconnect notifications" });
@@ -368,6 +378,14 @@ export function NotificationHealthCard({ compact = false }: NotificationHealthCa
               {getStatusIcon()}
             </h3>
             <p className="text-xs text-on-surface-variant mt-1">{health.message}</p>
+            {typeof health.details.activeDeviceCount === "number" && (
+              <p className="text-[11px] text-on-surface-variant/85 mt-1">
+                Registered devices: {health.details.activeDeviceCount} · This device:{" "}
+                <span className="font-semibold text-on-surface">
+                  {health.details.currentDeviceSubscribed ? "Synced" : "Not synced"}
+                </span>
+              </p>
+            )}
           </div>
         </div>
 

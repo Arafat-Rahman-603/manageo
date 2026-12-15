@@ -12,6 +12,7 @@ export interface AudioOutputDeviceInfo {
 }
 
 export type SpeakerMode = "loudspeaker" | "earpiece";
+export type NativeCallAudioRouteMode = "earpiece" | "loudspeaker" | "bluetooth" | "reset";
 
 export type SinkCapableMediaElement = HTMLMediaElement;
 
@@ -29,7 +30,8 @@ export function classifyAudioOutputDevice(
 ): AudioOutputRoute {
   const raw = `${label} ${deviceId}`.toLowerCase();
   if (
-    /\b(earpiece|receiver|handset|phone earpiece|voice call)\b/.test(raw)
+    deviceId === "communications" ||
+    /\b(earpiece|receiver|handset|phone earpiece|voice call|communications)\b/.test(raw)
   ) {
     return "earpiece";
   }
@@ -45,7 +47,6 @@ export function classifyAudioOutputDevice(
   }
   if (
     deviceId === "default" ||
-    deviceId === "communications" ||
     /\b(speaker|speakerphone|loudspeaker|built-in|internal|default|realtek|hdmi|display)\b/.test(
       raw
     )
@@ -157,4 +158,55 @@ export async function promptNativeAudioOutputPicker(): Promise<AudioOutputDevice
     label,
     route: classifyAudioOutputDevice(label, chosen.deviceId),
   };
+}
+
+export function isLikelyMobileDevice(): boolean {
+  if (typeof window === "undefined") return false;
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  const coarse =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(pointer: coarse)").matches
+      : false;
+  return coarse || /Android|iPhone|iPad|iPod/i.test(ua);
+}
+
+/**
+ * Bridges call audio routing to Manageo's native Android AudioManager
+ * (hardware earpiece / loudspeaker / Bluetooth SCO) when running inside the app wrapper.
+ */
+export function setNativeCallAudioRoute(mode: NativeCallAudioRouteMode): boolean {
+  if (typeof window === "undefined") return false;
+  const win = window as unknown as {
+    __MANAGEO_NATIVE_APP__?: boolean;
+    ReactNativeWebView?: { postMessage: (msg: string) => void };
+  };
+  if (!win.__MANAGEO_NATIVE_APP__ && !win.ReactNativeWebView) {
+    return false;
+  }
+  try {
+    win.ReactNativeWebView?.postMessage(
+      JSON.stringify({ type: "manageo_set_audio_route", mode })
+    );
+    return Boolean(win.ReactNativeWebView);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Configures navigator.audioSession ("play-and-record" vs "auto") on browsers that
+ * expose the Web Audio Session API (Safari 17+ / modern Chromium) so mobile WebRTC calls
+ * use the OS communication/earpiece audio pipeline instead of media loudness mode.
+ */
+export function configureWebAudioSessionForCall(active: boolean): void {
+  if (typeof navigator === "undefined") return;
+  const nav = navigator as Navigator & {
+    audioSession?: { type: string };
+  };
+  if (!nav.audioSession) return;
+  try {
+    nav.audioSession.type = active ? "play-and-record" : "auto";
+  } catch {
+    // Ignore unsupported audioSession type assignment
+  }
 }
