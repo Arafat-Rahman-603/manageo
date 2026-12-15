@@ -95,19 +95,22 @@ export default function SafeAreaManager() {
     updateInsets();
 
     const handleContextMenu = (ev: MouseEvent) => {
-      const root = document.documentElement;
-      const isAppMode =
-        root.classList.contains("pwa-standalone") ||
-        root.classList.contains("manageo-native-app") ||
-        window.matchMedia("(display-mode: standalone)").matches;
-      if (!isAppMode) return;
-      if (
-        ev.target instanceof Element &&
-        ev.target.closest(
-          'input, textarea, select, [contenteditable="true"], [contenteditable=""], .allow-native-contextmenu'
-        )
-      ) {
-        return;
+      const target = ev.target;
+      if (target instanceof Element) {
+        if (
+          target.closest(
+            'input, textarea, select, [contenteditable="true"], [contenteditable=""], .allow-native-contextmenu'
+          )
+        ) {
+          return;
+        }
+        const selectedText = window.getSelection?.()?.toString().trim() ?? "";
+        if (
+          selectedText.length > 0 &&
+          target.closest("pre, code, .allow-select, article, .prose")
+        ) {
+          return;
+        }
       }
       ev.preventDefault();
     };

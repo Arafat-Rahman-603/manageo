@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Script from "next/script";
 import {
   clearGoogTransCookies,
@@ -61,7 +61,36 @@ if (typeof window !== "undefined" && !window.__googleTranslateGuardApplied) {
 }
 
 export function GoogleTranslateScript() {
+  const [shouldLoadTranslate, setShouldLoadTranslate] = useState(false);
+
   useEffect(() => {
+    const syncTranslateProtection = (lang: string) => {
+      try {
+        document.documentElement.lang = lang;
+        const existingMeta = document.querySelector('meta[name="google"]');
+        if (lang === "en") {
+          document.documentElement.setAttribute("translate", "no");
+          document.documentElement.classList.add("notranslate");
+          if (existingMeta) {
+            existingMeta.setAttribute("content", "notranslate");
+          } else if (document.head) {
+            const meta = document.createElement("meta");
+            meta.setAttribute("name", "google");
+            meta.setAttribute("content", "notranslate");
+            document.head.appendChild(meta);
+          }
+        } else {
+          document.documentElement.setAttribute("translate", "yes");
+          document.documentElement.classList.remove("notranslate");
+          if (existingMeta) {
+            existingMeta.remove();
+          }
+        }
+      } catch {
+        // Ignore DOM restriction errors
+      }
+    };
+
     // 2. DEFINE INITIALIZATION CALLBACK FOR GOOGLE TRANSLATE
     window.googleTranslateElementInit = () => {
       try {
@@ -104,7 +133,7 @@ export function GoogleTranslateScript() {
 
         // Hide only the Google top banner frame and hover tooltip without destroying the translate engine
         const bannerElements = document.querySelectorAll(
-          "iframe.goog-te-banner-frame, .goog-te-banner-frame, #goog-gt-tt, .VIpgJd-ZVi9od-aZ2wEe-wOHMyf, .VIpgJd-ZVi9od-OR9Gae-vS7LJd"
+          "iframe.goog-te-banner-frame, .goog-te-banner-frame, #goog-gt-tt, #goog-gt-vt, .goog-te-balloon-frame, .VIpgJd-yAWNEb-L7lbkb, .VIpgJd-ZVi9od-xl07Ob-OEVmcd, .VIpgJd-ZVi9od-aZ2wEe-wOHMyf, .VIpgJd-ZVi9od-OR9Gae-vS7LJd"
         );
 
         bannerElements.forEach((el) => {
@@ -169,20 +198,40 @@ export function GoogleTranslateScript() {
 
     // 4. RESPECT EXPLICIT USER LANGUAGE PREFERENCE WITHOUT AUTO-FORCING REGIONAL TRANSLATIONS
     // Never overwrite English with Bengali/regional translations automatically based on timezone.
+    let enableTimer: number | undefined;
     try {
       const activeLang = readActiveClientLanguage("en");
-      document.documentElement.lang = activeLang;
+      syncTranslateProtection(activeLang);
       const cookieLang = readGoogTransTargetLanguage();
       if (activeLang === "en" && cookieLang && cookieLang !== "en") {
         clearGoogTransCookies();
         applyClientLanguage("en", { reloadIfTranslatedToEnglish: false, silent: true });
       }
+      if (activeLang !== "en") {
+        enableTimer = window.setTimeout(() => {
+          setShouldLoadTranslate(true);
+        }, 0);
+      }
     } catch {
       // Ignore security restriction if storage is blocked
     }
 
+    const handleLanguageUpdated = (ev: Event) => {
+      const customEv = ev as CustomEvent<{ lang?: string }>;
+      const nextLang = customEv.detail?.lang || readActiveClientLanguage("en");
+      syncTranslateProtection(nextLang);
+      if (nextLang !== "en") {
+        setShouldLoadTranslate(true);
+      }
+    };
+    window.addEventListener("manageo-language-updated", handleLanguageUpdated);
+
     return () => {
       clearTimeout(timeoutId);
+      if (enableTimer !== undefined) {
+        window.clearTimeout(enableTimer);
+      }
+      window.removeEventListener("manageo-language-updated", handleLanguageUpdated);
       observer.disconnect();
     };
   }, []);
@@ -195,11 +244,13 @@ export function GoogleTranslateScript() {
         style={{ position: "absolute", left: "-9999px", top: "-9999px", width: "1px", height: "1px", opacity: 0, pointerEvents: "none", overflow: "hidden" }}
         aria-hidden="true"
       />
-      <Script
-        id="google-translate-script"
-        src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"
-        strategy="afterInteractive"
-      />
+      {shouldLoadTranslate && (
+        <Script
+          id="google-translate-script"
+          src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"
+          strategy="afterInteractive"
+        />
+      )}
     </>
   );
 }

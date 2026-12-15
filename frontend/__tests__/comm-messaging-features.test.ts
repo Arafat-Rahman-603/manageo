@@ -264,12 +264,31 @@ describe("Messaging Media Classification, Group Permissions, Character Avatars &
         path.join(rootDir, "src", "components", "pwa", "SafeAreaManager.tsx"),
         "utf8"
       );
+      const layoutSrc = fs.readFileSync(
+        path.join(rootDir, "src", "app", "layout.tsx"),
+        "utf8"
+      );
+      const translateSrc = fs.readFileSync(
+        path.join(rootDir, "src", "components", "public", "GoogleTranslateScript.tsx"),
+        "utf8"
+      );
 
       expect(cssSrc).toContain("html.pwa-standalone");
       expect(cssSrc).toContain("-webkit-touch-callout: none");
       expect(cssSrc).toContain("-webkit-user-select: text !important");
+      expect(cssSrc).toContain(".goog-text-highlight");
+      expect(cssSrc).toContain(".VIpgJd-yAWNEb-L7lbkb");
+      expect(cssSrc).toContain("@media (hover: none) and (pointer: coarse)");
+
       expect(safeAreaSrc).toContain('document.addEventListener("contextmenu", handleContextMenu)');
       expect(safeAreaSrc).toContain("contenteditable");
+      expect(safeAreaSrc).toContain(".allow-native-contextmenu");
+      expect(safeAreaSrc).toContain(".allow-select");
+      expect(safeAreaSrc).not.toContain("if (!isAppMode) return;");
+
+      expect(layoutSrc).toContain('<meta name="google" content="notranslate" />');
+      expect(translateSrc).toContain("shouldLoadTranslate");
+      expect(translateSrc).toContain("manageo-language-updated");
     });
 
     it("MessengerWorkspace handles long-press/contextmenu on active & archived rows, bubbles, and mobile archive notice", () => {

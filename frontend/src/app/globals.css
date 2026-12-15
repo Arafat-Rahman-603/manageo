@@ -648,9 +648,12 @@ body > .skiptranslate,
 body > iframe.goog-te-banner-frame,
 body > iframe.skiptranslate,
 #goog-gt-tt,
+#goog-gt-vt,
 .goog-te-balloon-frame,
 .goog-tooltip,
 .goog-tooltip:hover,
+.VIpgJd-yAWNEb-L7lbkb,
+.VIpgJd-ZVi9od-xl07Ob-OEVmcd,
 .VIpgJd-ZVi9od-OR9Gae-vS7LJd,
 .VIpgJd-ZVi9od-aZ2wEe-wOHMyf,
 .VIpgJd-ZVi9od-aZ2wEe-OiiCO,
@@ -675,6 +678,12 @@ body > iframe.skiptranslate,
   border: none !important;
 }
 
+.goog-text-highlight {
+  background-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
 html, body {
   top: 0px !important;
   position: static !important;
@@ -686,6 +695,46 @@ html, body {
 
 button, a, input, select, textarea {
   touch-action: manipulation;
+}
+
+/* Regular Website + PWA: prevent accidental link/button callout popups & tap highlight flash */
+button,
+[role="button"],
+a,
+header,
+nav,
+aside,
+img {
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+img {
+  -webkit-user-drag: none;
+}
+
+/* Mobile/touch browsers (regular website & installed app): disable long-press browser selection/translate callouts outside editable/readable fields */
+@media (hover: none) and (pointer: coarse) {
+  body {
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input,
+  textarea,
+  select,
+  [contenteditable="true"],
+  [contenteditable=""],
+  pre,
+  code,
+  .allow-select,
+  .allow-select * {
+    -webkit-touch-callout: default !important;
+    -webkit-user-select: text !important;
+    user-select: text !important;
+  }
 }
 
 /* Prevent translation font tag styling interference */

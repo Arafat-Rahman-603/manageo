@@ -60,12 +60,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html
       lang={lang}
+      translate={lang === "en" ? "no" : "yes"}
       data-theme={defaultTheme}
-      className={`${geistSans.variable} ${geistMono.variable}${ssrThemeClass} antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable}${ssrThemeClass}${lang === "en" ? " notranslate" : ""} antialiased`}
       suppressHydrationWarning
     >
       <head>
         <meta name="color-scheme" content={ssrMetaColorScheme} />
+        <meta name="google" content="notranslate" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <meta name="msapplication-navbutton-color" content={ssrThemeColor} />
         <link rel="manifest" href="/manifest.json" />
