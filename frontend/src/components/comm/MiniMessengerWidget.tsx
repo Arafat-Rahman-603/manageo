@@ -359,12 +359,17 @@ export function MiniMessengerWidget() {
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
-    el.style.height = "auto";
+    if (!draft) {
+      el.style.height = "32px";
+      el.style.overflowY = "hidden";
+      return;
+    }
+    el.style.height = "0px";
     const maxHeight = 104;
     const nextHeight = Math.min(el.scrollHeight, maxHeight);
-    el.style.height = `${Math.max(nextHeight, 36)}px`;
+    el.style.height = `${Math.max(nextHeight, 32)}px`;
     el.style.overflowY = el.scrollHeight > maxHeight ? "auto" : "hidden";
-  }, [draft, selectedId]);
+  }, [draft, selectedId, composerToolsExpanded]);
 
   useEffect(() => {
     if (!miniChatOpen || !selectedId || loadingMsgs) return;
@@ -1980,7 +1985,7 @@ export function MiniMessengerWidget() {
               {/* Compact Polished Pill Composer */}
               <form
                 onSubmit={(e) => void handleSendText(e)}
-                className="flex shrink-0 items-center gap-1.5 border-t border-outline-variant/40 bg-surface-container p-2"
+                className="flex shrink-0 items-end gap-1.5 border-t border-outline-variant/40 bg-surface-container p-2"
               >
                 <input
                   ref={fileInputRef}
@@ -2010,7 +2015,7 @@ export function MiniMessengerWidget() {
                   </div>
                 ) : (
                   <>
-                    <div className="relative flex min-h-[40px] min-w-0 flex-1 items-center gap-1 rounded-[22px] border border-outline-variant/60 bg-surface-container-high px-2 py-1 focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20">
+                    <div className="relative flex min-h-[40px] min-w-0 flex-1 items-end gap-1 rounded-[20px] border border-outline-variant/60 bg-surface-container-high px-1.5 py-[3px] focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20">
                       {emojiPickerOpen && (
                         <EmojiPickerPopover
                           position="top"
@@ -2020,56 +2025,69 @@ export function MiniMessengerWidget() {
                           onClose={() => setEmojiPickerOpen(false)}
                         />
                       )}
-                      {draft.trim().length > 0 &&
-                      !composerToolsExpanded &&
-                      !emojiPickerOpen ? (
-                        <button
-                          type="button"
-                          onPointerDown={(e) => e.preventDefault()}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => setComposerToolsExpanded(true)}
-                          className="flex h-8 w-7 shrink-0 items-center justify-center rounded-full text-on-surface-variant transition hover:bg-surface-container-highest hover:text-on-surface"
-                          title="Show emoji and attachments"
-                          aria-label="Show emoji and attachments"
-                        >
-                          <ChevronRight className="h-4 w-4" />
-                        </button>
-                      ) : (
-                        <>
-                          <button
-                            ref={emojiBtnRef}
-                            type="button"
-                            onPointerDown={(e) => e.preventDefault()}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => setEmojiPickerOpen((v) => !v)}
-                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
-                              emojiPickerOpen
-                                ? "bg-primary-container/70 text-stitch-primary"
-                                : "text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
-                            }`}
-                            title="Insert emoji"
-                            aria-label="Choose emoji"
-                          >
-                            <Smile className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={uploadingImage || uploadingVoice}
-                            onPointerDown={(e) => e.preventDefault()}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => fileInputRef.current?.click()}
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface disabled:opacity-40"
-                            title="Attach file"
-                            aria-label="Attach file"
-                          >
-                            {uploadingImage ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <Paperclip className="h-4 w-4" />
+                      {(() => {
+                        const collapseMiniTools =
+                          draft.trim().length > 0 &&
+                          !composerToolsExpanded &&
+                          !emojiPickerOpen;
+                        return (
+                          <>
+                            {collapseMiniTools && (
+                              <button
+                                type="button"
+                                onPointerDown={(e) => e.preventDefault()}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => setComposerToolsExpanded(true)}
+                                className="flex sm:hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant transition hover:bg-surface-container-highest hover:text-on-surface"
+                                title="Show emoji and attachments"
+                                aria-label="Show emoji and attachments"
+                              >
+                                <ChevronRight className="h-4 w-4" />
+                              </button>
                             )}
-                          </button>
-                        </>
-                      )}
+                            <div
+                              className={
+                                collapseMiniTools
+                                  ? "hidden sm:flex shrink-0 items-center gap-0.5"
+                                  : "flex shrink-0 items-center gap-0.5"
+                              }
+                            >
+                              <button
+                                ref={emojiBtnRef}
+                                type="button"
+                                onPointerDown={(e) => e.preventDefault()}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => setEmojiPickerOpen((v) => !v)}
+                                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
+                                  emojiPickerOpen
+                                    ? "bg-primary-container/70 text-stitch-primary"
+                                    : "text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
+                                }`}
+                                title="Insert emoji"
+                                aria-label="Choose emoji"
+                              >
+                                <Smile className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={uploadingImage || uploadingVoice}
+                                onPointerDown={(e) => e.preventDefault()}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => fileInputRef.current?.click()}
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface disabled:opacity-40"
+                                title="Attach file"
+                                aria-label="Attach file"
+                              >
+                                {uploadingImage ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Paperclip className="h-4 w-4" />
+                                )}
+                              </button>
+                            </div>
+                          </>
+                        );
+                      })()}
                       <textarea
                         ref={textareaRef}
                         translate="no"
@@ -2104,7 +2122,7 @@ export function MiniMessengerWidget() {
                           }
                         }}
                         placeholder="Write a message..."
-                        className="notranslate min-h-[32px] max-h-[104px] min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-[16px] sm:text-xs leading-5 text-on-surface placeholder:text-on-surface-variant focus:outline-none"
+                        className="notranslate block m-0 box-border min-h-[32px] max-h-[104px] min-w-0 flex-1 resize-none bg-transparent px-1.5 py-[6px] text-[16px] sm:text-xs leading-[20px] text-on-surface placeholder:text-on-surface-variant focus:outline-none"
                       />
                     </div>
                     <button

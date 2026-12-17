@@ -374,6 +374,26 @@ describe("Messaging Media Classification, Group Permissions, Character Avatars &
       expect(miniSrc).toContain('c.type === "direct" && (c.isBlockedByMe || c.isBlockedByPeer)');
     });
 
+    it("prevents filter-tab truncation and keeps composer input vertically & horizontally aligned while typing", () => {
+      const rootDir = process.cwd();
+      const wsSrc = fs.readFileSync(
+        path.join(rootDir, "src", "components", "comm", "MessengerWorkspace.tsx"),
+        "utf8"
+      );
+      const miniSrc = fs.readFileSync(
+        path.join(rootDir, "src", "components", "comm", "MiniMessengerWidget.tsx"),
+        "utf8"
+      );
+
+      expect(wsSrc).toContain("flex items-center gap-1 overflow-x-auto rounded-xl bg-surface-container p-1 no-scrollbar");
+      expect(wsSrc).toContain('el.style.height = "0px"');
+      expect(wsSrc).toContain("py-[3px]");
+      expect(wsSrc).toContain("flex sm:hidden h-9 w-9 shrink-0");
+      expect(miniSrc).toContain('el.style.height = "0px"');
+      expect(miniSrc).toContain("py-[3px]");
+      expect(miniSrc).toContain("flex sm:hidden h-8 w-8 shrink-0");
+    });
+
     it("mounts CallStageModal & IncomingCallModal via React Portal above all chat/nav layers", () => {
       const rootDir = process.cwd();
       const callStageSrc = fs.readFileSync(

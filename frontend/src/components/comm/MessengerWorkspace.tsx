@@ -1388,12 +1388,17 @@ function MessengerWorkspaceInner({
   useEffect(() => {
     const el = composerTextareaRef.current;
     if (!el) return;
-    el.style.height = "auto";
+    if (!draft) {
+      el.style.height = "36px";
+      el.style.overflowY = "hidden";
+      return;
+    }
+    el.style.height = "0px";
     const maxHeight = 132;
     const nextHeight = Math.min(el.scrollHeight, maxHeight);
     el.style.height = `${Math.max(nextHeight, 36)}px`;
     el.style.overflowY = el.scrollHeight > maxHeight ? "auto" : "hidden";
-  }, [draft, editingMessage?.id, selectedId]);
+  }, [draft, editingMessage?.id, selectedId, composerToolsExpanded]);
   const [sending, setSending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [archiveNotice, setArchiveNotice] = useState<{
@@ -4205,16 +4210,16 @@ function MessengerWorkspaceInner({
     <div className="flex flex-1 min-h-0 w-full overflow-hidden bg-stitch-surface">
       {/* LEFT SIDEBAR: ALL / TEAM / REQUESTS / GROUPS / CALLS */}
       <aside
-        className={`flex w-full shrink-0 flex-col border-r border-outline-variant/40 bg-surface-container-low lg:w-80 xl:w-96 ${
+        className={`flex w-full shrink-0 flex-col border-r border-outline-variant/40 bg-surface-container-low lg:w-[348px] xl:w-[388px] ${
           mobileShowThread ? "hidden lg:flex" : "flex"
         }`}
       >
         {/* Top Toolbar */}
         <div className="border-b border-outline-variant/40 p-3.5 sm:p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-stitch-primary/30 bg-primary-container/60 text-on-primary-container shadow-inner">
-                <MessagesSquare className="h-4.5 w-4.5" />
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-stitch-primary/30 bg-primary-container/60 text-on-primary-container shadow-inner">
+                <MessagesSquare className="h-4 w-4" />
               </div>
               <div className="min-w-0">
                 <h1 className="truncate text-sm font-bold text-on-surface sm:text-base">
@@ -4229,21 +4234,11 @@ function MessengerWorkspaceInner({
             <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => openMeetLauncher({ category: "professional" })}
-                className="flex h-9 items-center gap-1 rounded-xl bg-stitch-primary px-2.5 text-xs font-semibold text-on-primary transition hover:opacity-90"
-                title="Start or schedule Meet"
-              >
-                <Video className="h-3.5 w-3.5" />
-                <span>Meet</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => {
                   setUserSearch("");
                   setDmModalOpen(true);
                 }}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high"
                 title="New Direct Chat / Request"
                 aria-label="New Direct Chat"
               >
@@ -4259,7 +4254,7 @@ function MessengerWorkspaceInner({
                   setNewGroupDesc("");
                   setGroupModalOpen(true);
                 }}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high"
                 title="New Group Chat"
                 aria-label="New Group Chat"
               >
@@ -4274,7 +4269,7 @@ function MessengerWorkspaceInner({
                   void loadBlockedUsers();
                   setSettingsModalOpen(true);
                 }}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high"
                 title="Ringtone, Floating Chat & Privacy Settings"
                 aria-label="Messenger Settings"
               >
@@ -4283,16 +4278,28 @@ function MessengerWorkspaceInner({
             </div>
           </div>
 
-          {/* Search input */}
-          <div className="relative mt-3">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search people, teams, groups..."
-              className="w-full rounded-xl border border-outline-variant/60 bg-surface-container py-2 pl-9 pr-3 text-[16px] sm:text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
-            />
+          {/* Search input + Meet shortcut */}
+          <div className="mt-3 flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search people, teams, groups..."
+                className="h-9 w-full rounded-xl border border-outline-variant/60 bg-surface-container py-1.5 pl-9 pr-3 text-[16px] sm:text-xs text-on-surface placeholder:text-on-surface-variant focus:border-stitch-primary focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => openMeetLauncher({ category: "professional" })}
+              className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-stitch-primary px-3 text-xs font-semibold text-on-primary transition hover:opacity-90"
+              title="Start or schedule Meet"
+            >
+              <Video className="h-3.5 w-3.5" />
+              <span>Meet</span>
+            </button>
           </div>
 
           {/* Subtle 1-click OS Notification Enable Pill */}
@@ -4346,7 +4353,7 @@ function MessengerWorkspaceInner({
           )}
 
           {/* 5 Filter Tabs: All, Team, Requests, Groups, Calls */}
-          <div className="mt-3 grid grid-cols-5 gap-1 rounded-xl bg-surface-container p-1">
+          <div className="mt-3 flex items-center gap-1 overflow-x-auto rounded-xl bg-surface-container p-1 no-scrollbar">
             {(
               [
                 { id: "all", label: "All" },
@@ -4364,13 +4371,13 @@ function MessengerWorkspaceInner({
                   if (tab.id === "requests") void loadBlockedUsers();
                   setLeftTab(tab.id);
                 }}
-                className={`relative flex items-center justify-center gap-0.5 rounded-lg py-1.5 text-[11px] font-semibold transition ${
+                className={`relative flex flex-auto shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-semibold transition ${
                   leftTab === tab.id
                     ? "bg-stitch-primary text-on-primary shadow-sm"
                     : "text-on-surface-variant hover:text-on-surface"
                 }`}
               >
-                <span className="truncate">{tab.label}</span>
+                <span>{tab.label}</span>
                 {tab.badge && tab.badge > 0 ? (
                   <span
                     className={`inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold ${
@@ -4552,7 +4559,13 @@ function MessengerWorkspaceInner({
                 >
                   <span>Pending</span>
                   {pendingRequestCount > 0 && (
-                    <span className="rounded-full bg-amber-500 px-1.5 text-[9px] font-bold text-white">
+                    <span
+                      className={`rounded-full px-1.5 text-[9px] font-bold ${
+                        requestSubTab === "pending"
+                          ? "bg-on-primary/20 text-on-primary"
+                          : "bg-amber-500 text-white"
+                      }`}
+                    >
                       {pendingRequestCount}
                     </span>
                   )}
@@ -5535,7 +5548,7 @@ function MessengerWorkspaceInner({
         ) : (
           <>
             {/* Clean Conversation Header: Audio Call, Video Call, Three-Dot Menu ONLY */}
-            <header className="relative z-40 flex shrink-0 items-center justify-between gap-3 border-b border-outline-variant/40 bg-surface-container-low/90 px-3 sm:px-4 pt-[calc(0.625rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] pb-2.5 md:py-3 backdrop-blur-sm">
+            <header className="relative z-40 flex min-h-[60px] shrink-0 items-center justify-between gap-3 border-b border-outline-variant/40 bg-surface-container-low/90 px-3 sm:px-4 pt-[calc(0.625rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] pb-2.5 md:py-3 backdrop-blur-sm">
               <div className="flex min-w-0 items-center gap-3">
                 <button
                   type="button"
@@ -5641,7 +5654,7 @@ function MessengerWorkspaceInner({
                     isBlocked ||
                     callsRestrictedByGroup
                   }
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high disabled:opacity-40"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-outline-variant/60 bg-surface-container text-on-surface transition hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40"
                   title={
                     callsRestrictedByGroup
                       ? "You don't have permission to start calls in this group"
@@ -5671,7 +5684,7 @@ function MessengerWorkspaceInner({
                     isBlocked ||
                     callsRestrictedByGroup
                   }
-                  className="flex h-9 items-center gap-1.5 rounded-xl bg-stitch-primary px-3 text-xs font-semibold text-on-primary transition hover:opacity-90 disabled:opacity-40"
+                  className="flex h-9 items-center gap-1.5 rounded-xl bg-stitch-primary px-3 text-xs font-semibold text-on-primary transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                   title={
                     callsRestrictedByGroup
                       ? "You don't have permission to start calls in this group"
@@ -5685,7 +5698,7 @@ function MessengerWorkspaceInner({
                   ) : (
                     <Video className="h-4 w-4" />
                   )}
-                  <span className="hidden sm:inline">Call</span>
+                  <span className="hidden sm:inline">Video</span>
                 </button>
 
                 {/* Three-Dot Menu */}
@@ -6946,7 +6959,7 @@ function MessengerWorkspaceInner({
                 onSubmit={handleSubmitComposer}
                 className="manageo-chat-composer flex shrink-0 items-end gap-2 border-t border-outline-variant/40 bg-surface-container-low px-2.5 sm:px-4 pt-2 pb-[calc(0.5rem+var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] md:py-3"
               >
-                <div className="relative flex min-h-[44px] min-w-0 flex-1 items-end gap-1 rounded-[22px] border border-outline-variant/60 bg-surface-container px-2 py-1 focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20 transition">
+                <div className="relative flex min-h-[44px] min-w-0 flex-1 items-end gap-1 rounded-[22px] border border-outline-variant/60 bg-surface-container px-1.5 py-[3px] focus-within:border-stitch-primary focus-within:ring-2 focus-within:ring-stitch-primary/20 transition">
                   {composerEmojiOpen && (
                     <EmojiPickerPopover
                       position="top"
@@ -6956,64 +6969,77 @@ function MessengerWorkspaceInner({
                       onClose={() => setComposerEmojiOpen(false)}
                     />
                   )}
-                  {draft.trim().length > 0 &&
-                  !composerToolsExpanded &&
-                  !composerEmojiOpen &&
-                  !showAttachmentBox &&
-                  attachments.length === 0 &&
-                  !editingMessage ? (
-                    <button
-                      type="button"
-                      onPointerDown={(e) => e.preventDefault()}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => setComposerToolsExpanded(true)}
-                      className="flex h-9 w-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant transition hover:bg-surface-container-high hover:text-on-surface"
-                      title="Show emoji and attachments"
-                      aria-label="Show emoji and attachments"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        ref={composerEmojiBtnRef}
-                        type="button"
-                        onPointerDown={(e) => e.preventDefault()}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setComposerEmojiOpen((v) => !v)}
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
-                          composerEmojiOpen
-                            ? "bg-primary-container/70 text-stitch-primary"
-                            : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
-                        }`}
-                        title="Insert emoji"
-                        aria-label="Choose emoji"
-                      >
-                        <Smile className="h-4 w-4" />
-                      </button>
-                      {!editingMessage && (
-                        <button
-                          type="button"
-                          onPointerDown={(e) => e.preventDefault()}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => setShowAttachmentBox((v) => !v)}
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
-                            showAttachmentBox || attachments.length > 0
-                              ? "bg-primary-container/70 text-stitch-primary"
-                              : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
-                          }`}
-                          title="Attach photos, videos or files"
-                          aria-label="Attach files"
+                  {(() => {
+                    const collapseMobileTools =
+                      draft.trim().length > 0 &&
+                      !composerToolsExpanded &&
+                      !composerEmojiOpen &&
+                      !showAttachmentBox &&
+                      attachments.length === 0 &&
+                      !editingMessage;
+                    return (
+                      <>
+                        {collapseMobileTools && (
+                          <button
+                            type="button"
+                            onPointerDown={(e) => e.preventDefault()}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => setComposerToolsExpanded(true)}
+                            className="flex sm:hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-on-surface-variant transition hover:bg-surface-container-high hover:text-on-surface"
+                            title="Show emoji and attachments"
+                            aria-label="Show emoji and attachments"
+                          >
+                            <ChevronRight className="h-4 w-4" />
+                          </button>
+                        )}
+                        <div
+                          className={
+                            collapseMobileTools
+                              ? "hidden sm:flex shrink-0 items-center gap-0.5"
+                              : "flex shrink-0 items-center gap-0.5"
+                          }
                         >
-                          {pastingImage ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Paperclip className="h-4 w-4" />
+                          <button
+                            ref={composerEmojiBtnRef}
+                            type="button"
+                            onPointerDown={(e) => e.preventDefault()}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => setComposerEmojiOpen((v) => !v)}
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+                              composerEmojiOpen
+                                ? "bg-primary-container/70 text-stitch-primary"
+                                : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                            }`}
+                            title="Insert emoji"
+                            aria-label="Choose emoji"
+                          >
+                            <Smile className="h-4 w-4" />
+                          </button>
+                          {!editingMessage && (
+                            <button
+                              type="button"
+                              onPointerDown={(e) => e.preventDefault()}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => setShowAttachmentBox((v) => !v)}
+                              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+                                showAttachmentBox || attachments.length > 0
+                                  ? "bg-primary-container/70 text-stitch-primary"
+                                  : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                              }`}
+                              title="Attach photos, videos or files"
+                              aria-label="Attach files"
+                            >
+                              {pastingImage ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <Paperclip className="h-4 w-4" />
+                              )}
+                            </button>
                           )}
-                        </button>
-                      )}
-                    </>
-                  )}
+                        </div>
+                      </>
+                    );
+                  })()}
 
                   <textarea
                     ref={composerTextareaRef}
@@ -7046,7 +7072,7 @@ function MessengerWorkspaceInner({
                           ? "Write intro message..."
                           : "Write a message..."
                     }
-                    className="notranslate min-h-[36px] max-h-[132px] min-w-0 flex-1 resize-none bg-transparent px-2 py-[7px] text-[16px] sm:text-sm leading-[22px] text-on-surface placeholder:text-on-surface-variant focus:outline-none"
+                    className="notranslate block m-0 box-border min-h-[36px] max-h-[132px] min-w-0 flex-1 resize-none bg-transparent px-1.5 py-[7px] text-[16px] sm:text-sm leading-[22px] text-on-surface placeholder:text-on-surface-variant focus:outline-none"
                   />
 
                   {!editingMessage &&
