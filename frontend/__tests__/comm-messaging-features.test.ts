@@ -340,6 +340,16 @@ describe("Messaging Media Classification, Group Permissions, Character Avatars &
       expect(miniSrc).toContain('aria-label="Show emoji and attachments"');
       expect(miniSrc).toContain("pendingInitialScrollRef");
       expect(miniSrc).toContain("closeMiniChat()");
+      expect(miniSrc).toContain("prevMiniListHeightRef");
+      expect(miniSrc).toContain("miniKeyboardPinUntilRef");
+      expect(miniSrc).toContain("pinMiniToLatestForKeyboard");
+
+      expect(wsSrc).not.toContain('document.addEventListener("mousedown", onDown)');
+      expect(wsSrc).toContain('data-row-menu-trigger="true"');
+      expect(wsSrc).toContain('[data-row-menu-trigger="true"]');
+      expect(wsSrc).toContain("prevScrollClientHeightRef");
+      expect(wsSrc).toContain("keyboardPinUntilRef");
+      expect(wsSrc).toContain("pinScrollToLatestForKeyboard");
     });
 
     it("mounts CallStageModal & IncomingCallModal via React Portal above all chat/nav layers", () => {

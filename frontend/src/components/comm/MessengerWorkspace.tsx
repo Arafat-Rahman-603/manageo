@@ -1485,6 +1485,9 @@ function MessengerWorkspaceInner({
   const initialScrollDoneRef = useRef(false);
   const pendingInitialScrollConvRef = useRef<string | null>(null);
   const isNearBottomRef = useRef(true);
+  const prevScrollClientHeightRef = useRef<number>(0);
+  const keyboardPinUntilRef = useRef<number>(0);
+  const keyboardSnapTimersRef = useRef<number[]>([]);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const loadingOlderLockRef = useRef(false);
   const rowLongPressTimerRef = useRef<number | null>(null);
@@ -1546,20 +1549,39 @@ function MessengerWorkspaceInner({
     [conversations, selectedId]
   );
 
-  // Close row quick-menu on outside click or Escape
-  useEffect(() => {
-    if (!rowMenuConvId) return;
-    const onDown = () => setRowMenuConvId(null);
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") setRowMenuConvId(null);
+  const clearKeyboardSnapTimers = useCallback(() => {
+    for (const tid of keyboardSnapTimersRef.current) {
+      window.clearTimeout(tid);
+    }
+    keyboardSnapTimersRef.current = [];
+  }, []);
+
+  const pinScrollToLatestForKeyboard = useCallback(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const distFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    if (!isNearBottomRef.current && distFromBottom >= 260) return;
+
+    keyboardPinUntilRef.current = Date.now() + 900;
+    isNearBottomRef.current = true;
+    setShowScrollToBottom(false);
+    clearKeyboardSnapTimers();
+
+    const snap = () => {
+      const el = scrollContainerRef.current;
+      if (!el || Date.now() > keyboardPinUntilRef.current) return;
+      el.scrollTop = el.scrollHeight;
+      isNearBottomRef.current = true;
     };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [rowMenuConvId]);
+
+    snap();
+    window.requestAnimationFrame(snap);
+    for (const delay of [80, 200, 380, 600]) {
+      const tid = window.setTimeout(snap, delay);
+      keyboardSnapTimersRef.current.push(tid);
+    }
+  }, [clearKeyboardSnapTimers]);
 
   // Derive shared AES-256-GCM key & decrypt encrypted messages for active direct thread
   const selectedDirectPeerE2eeKey = useMemo(() => {
@@ -1945,6 +1967,70 @@ function MessengerWorkspaceInner({
     };
   }, [selectedId, loadingMessages, messages.length, mobileShowThread]);
 
+  // Keep viewport pinned to latest messages when mobile virtual keyboard opens & resizes viewport
+  useEffect(() => {
+    if (!selectedId || loadingMessages) return;
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    prevScrollClientHeightRef.current = container.clientHeight;
+
+    const keepBottomIfNeeded = () => {
+      const el = scrollContainerRef.current;
+      if (!el) return;
+      const nextHeight = el.clientHeight;
+      const prevHeight = prevScrollClientHeightRef.current;
+      const prevDistFromBottom =
+        prevHeight > 0
+          ? el.scrollHeight - el.scrollTop - prevHeight
+          : el.scrollHeight - el.scrollTop - nextHeight;
+      const withinPinWindow = Date.now() <= keyboardPinUntilRef.current;
+      const shrankNearBottom =
+        prevHeight > 0 && nextHeight < prevHeight && prevDistFromBottom < 180;
+
+      if (withinPinWindow || shrankNearBottom) {
+        el.scrollTop = el.scrollHeight;
+        isNearBottomRef.current = true;
+        setShowScrollToBottom(false);
+      }
+      prevScrollClientHeightRef.current = nextHeight;
+    };
+
+    const cancelKeyboardPinOnManualScroll = () => {
+      keyboardPinUntilRef.current = 0;
+      clearKeyboardSnapTimers();
+    };
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => {
+        keepBottomIfNeeded();
+      });
+      ro.observe(container);
+    }
+
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", keepBottomIfNeeded);
+    vv?.addEventListener("scroll", keepBottomIfNeeded);
+    window.addEventListener("resize", keepBottomIfNeeded);
+    container.addEventListener("touchstart", cancelKeyboardPinOnManualScroll, {
+      passive: true,
+    });
+    container.addEventListener("wheel", cancelKeyboardPinOnManualScroll, {
+      passive: true,
+    });
+
+    return () => {
+      ro?.disconnect();
+      vv?.removeEventListener("resize", keepBottomIfNeeded);
+      vv?.removeEventListener("scroll", keepBottomIfNeeded);
+      window.removeEventListener("resize", keepBottomIfNeeded);
+      container.removeEventListener("touchstart", cancelKeyboardPinOnManualScroll);
+      container.removeEventListener("wheel", cancelKeyboardPinOnManualScroll);
+      clearKeyboardSnapTimers();
+    };
+  }, [clearKeyboardSnapTimers, loadingMessages, mobileShowThread, selectedId]);
+
   useEffect(() => {
     if (!archiveNotice) return;
     const t = window.setTimeout(() => setArchiveNotice(null), 5000);
@@ -1965,7 +2051,11 @@ function MessengerWorkspaceInner({
   useEffect(() => {
     const onPointerDown = (ev: PointerEvent) => {
       const target = ev.target as Element | null;
-      if (target?.closest('[data-row-menu-popover="true"], [data-row-menu-sheet="true"]')) {
+      if (
+        target?.closest(
+          '[data-row-menu-popover="true"], [data-row-menu-sheet="true"], [data-row-menu-trigger="true"]'
+        )
+      ) {
         return;
       }
       setRowMenuConvId(null);
@@ -3304,22 +3394,41 @@ function MessengerWorkspaceInner({
   };
 
   const handleBlockOrUnblockPeer = async (targetUserId: string, block: boolean) => {
-    const res = await fetch(
-      block
-        ? "/api/comm/blocks"
-        : `/api/comm/blocks?targetUserId=${encodeURIComponent(targetUserId)}`,
-      {
-        method: block ? "POST" : "DELETE",
-        ...(block
-          ? {
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ targetUserId }),
-            }
-          : {}),
-      }
+    setActionError(null);
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (c.type !== "direct") return c;
+        const hasPeer = c.participants.some((p) => p.userId === targetUserId);
+        return hasPeer ? { ...c, isBlockedByMe: block } : c;
+      })
     );
-    if (res.ok) {
-      await Promise.all([reloadConversations(), loadBlockedUsers()]);
+    try {
+      const res = await fetch(
+        block
+          ? "/api/comm/blocks"
+          : `/api/comm/blocks?targetUserId=${encodeURIComponent(targetUserId)}`,
+        {
+          method: block ? "POST" : "DELETE",
+          ...(block
+            ? {
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ targetUserId }),
+              }
+            : {}),
+        }
+      );
+      if (res.ok) {
+        await Promise.all([reloadConversations(), loadBlockedUsers()]);
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(
+          err.error || (block ? "Failed to block user." : "Failed to unblock user.")
+        );
+        await reloadConversations();
+      }
+    } catch {
+      setActionError("Network error while updating block status.");
+      await reloadConversations();
     }
   };
 
@@ -4867,6 +4976,7 @@ function MessengerWorkspaceInner({
                                 </button>
                                 <button
                                   type="button"
+                                  data-row-menu-trigger="true"
                                   onPointerDown={(ev) => ev.stopPropagation()}
                                   onClick={(ev) => {
                                     ev.stopPropagation();
@@ -4888,7 +4998,7 @@ function MessengerWorkspaceInner({
                                   onClick={(ev) => ev.stopPropagation()}
                                   onPointerDown={(ev) => ev.stopPropagation()}
                                   onMouseDown={(ev) => ev.stopPropagation()}
-                                  className="hidden md:block absolute right-3 top-11 z-40 w-44 rounded-2xl border border-outline-variant/60 bg-surface-container-high p-1 text-xs text-on-surface shadow-2xl"
+                                  className="hidden md:block absolute right-3 top-11 z-40 w-48 rounded-2xl border border-outline-variant/60 bg-surface-container-high p-1 text-xs text-on-surface shadow-2xl"
                                 >
                                   <button
                                     type="button"
@@ -4911,6 +5021,23 @@ function MessengerWorkspaceInner({
                                     type="button"
                                     onClick={() => {
                                       setRowMenuConvId(null);
+                                      void handleTogglePinOrMute(aconv, {
+                                        muted: !aMyEntry?.muted,
+                                      });
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left hover:bg-surface-container-highest"
+                                  >
+                                    {aMyEntry?.muted ? (
+                                      <Bell className="h-3.5 w-3.5" />
+                                    ) : (
+                                      <BellOff className="h-3.5 w-3.5" />
+                                    )}
+                                    <span>{aMyEntry?.muted ? "Unmute" : "Mute"}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRowMenuConvId(null);
                                       void handleTogglePinOrMute(aconv, { archived: false });
                                     }}
                                     className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left hover:bg-surface-container-highest"
@@ -4918,6 +5045,51 @@ function MessengerWorkspaceInner({
                                     <ArchiveRestore className="h-3.5 w-3.5" />
                                     <span>Unarchive Chat</span>
                                   </button>
+                                  {aconv.type === "direct" && aPeer && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRowMenuConvId(null);
+                                        void handleBlockOrUnblockPeer(
+                                          aPeer.userId,
+                                          !aconv.isBlockedByMe
+                                        );
+                                      }}
+                                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-error hover:bg-surface-container-highest"
+                                    >
+                                      <Ban className="h-3.5 w-3.5" />
+                                      <span>
+                                        {aconv.isBlockedByMe ? "Unblock User" : "Block User"}
+                                      </span>
+                                    </button>
+                                  )}
+                                  {aconv.type === "group" && !aconv.isWorkspaceChannel && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRowMenuConvId(null);
+                                        void handleLeaveGroupRow(aconv);
+                                      }}
+                                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-error hover:bg-surface-container-highest"
+                                    >
+                                      <LogOut className="h-3.5 w-3.5" />
+                                      <span>Leave Group</span>
+                                    </button>
+                                  )}
+                                  {!aconv.isWorkspaceChannel &&
+                                    (aconv.type === "direct" || aMyEntry?.role === "admin") && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setRowMenuConvId(null);
+                                          void handleDeleteConversationRow(aconv);
+                                        }}
+                                        className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-error hover:bg-surface-container-highest"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        <span>Delete Chat</span>
+                                      </button>
+                                    )}
                                 </div>
                               )}
                             </div>
@@ -5134,6 +5306,7 @@ function MessengerWorkspaceInner({
                           )}
                           <button
                             type="button"
+                            data-row-menu-trigger="true"
                             onPointerDown={(ev) => ev.stopPropagation()}
                             onClick={(ev) => {
                               ev.stopPropagation();
@@ -6208,6 +6381,12 @@ function MessengerWorkspaceInner({
                 translate="no"
                 onScroll={(e) => {
                   const el = e.currentTarget;
+                  if (Date.now() <= keyboardPinUntilRef.current) {
+                    el.scrollTop = el.scrollHeight;
+                    isNearBottomRef.current = true;
+                    setShowScrollToBottom(false);
+                    return;
+                  }
                   const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
                   isNearBottomRef.current = distFromBottom < 140;
                   setShowScrollToBottom(distFromBottom > 360);
@@ -6837,6 +7016,7 @@ function MessengerWorkspaceInner({
                         emitTypingStatus(true);
                       }
                     }}
+                    onFocus={() => pinScrollToLatestForKeyboard()}
                     onPaste={(e) => void handleComposerPaste(e)}
                     onBlur={() => emitTypingStatus(false)}
                     onKeyDown={(e) => {

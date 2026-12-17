@@ -108,6 +108,9 @@ export function MiniMessengerWidget() {
   const threadBottomRef = useRef<HTMLDivElement | null>(null);
   const pendingInitialScrollRef = useRef(true);
   const isNearBottomRef = useRef(true);
+  const prevMiniListHeightRef = useRef<number>(0);
+  const miniKeyboardPinUntilRef = useRef<number>(0);
+  const miniKeyboardTimersRef = useRef<number[]>([]);
   const miniSwipeAxisRef = useRef<"pending" | "horizontal" | "vertical">("pending");
   const miniSwipeTriggeredRef = useRef(false);
   const miniSwipeMsgIdRef = useRef<string | null>(null);
@@ -393,6 +396,95 @@ export function MiniMessengerWidget() {
       listEl.scrollTo({ top: listEl.scrollHeight, behavior: "smooth" });
     }
   }, [loadingMsgs, messages, miniChatOpen, selectedId, currentUser.id]);
+
+  const clearMiniKeyboardTimers = useCallback(() => {
+    for (const tid of miniKeyboardTimersRef.current) {
+      window.clearTimeout(tid);
+    }
+    miniKeyboardTimersRef.current = [];
+  }, []);
+
+  const pinMiniToLatestForKeyboard = useCallback(() => {
+    const listEl = threadListRef.current;
+    if (!listEl) return;
+    const distFromBottom =
+      listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight;
+    if (!isNearBottomRef.current && distFromBottom >= 220) return;
+
+    miniKeyboardPinUntilRef.current = Date.now() + 850;
+    isNearBottomRef.current = true;
+    clearMiniKeyboardTimers();
+
+    const snap = () => {
+      const el = threadListRef.current;
+      if (!el || Date.now() > miniKeyboardPinUntilRef.current) return;
+      el.scrollTop = el.scrollHeight;
+      isNearBottomRef.current = true;
+    };
+
+    snap();
+    window.requestAnimationFrame(snap);
+    for (const delay of [100, 260, 450]) {
+      const tid = window.setTimeout(snap, delay);
+      miniKeyboardTimersRef.current.push(tid);
+    }
+  }, [clearMiniKeyboardTimers]);
+
+  useEffect(() => {
+    if (!miniChatOpen || !selectedId || loadingMsgs) return;
+    const listEl = threadListRef.current;
+    if (!listEl) return;
+
+    prevMiniListHeightRef.current = listEl.clientHeight;
+
+    const keepBottomIfNeeded = () => {
+      const el = threadListRef.current;
+      if (!el) return;
+      const nextHeight = el.clientHeight;
+      const prevHeight = prevMiniListHeightRef.current;
+      const prevDistFromBottom =
+        prevHeight > 0
+          ? el.scrollHeight - el.scrollTop - prevHeight
+          : el.scrollHeight - el.scrollTop - nextHeight;
+      const withinPinWindow = Date.now() <= miniKeyboardPinUntilRef.current;
+      const shrankNearBottom =
+        prevHeight > 0 && nextHeight < prevHeight && prevDistFromBottom < 180;
+
+      if (withinPinWindow || shrankNearBottom) {
+        el.scrollTop = el.scrollHeight;
+        isNearBottomRef.current = true;
+      }
+      prevMiniListHeightRef.current = nextHeight;
+    };
+
+    const cancelPinOnManualScroll = () => {
+      miniKeyboardPinUntilRef.current = 0;
+      clearMiniKeyboardTimers();
+    };
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => {
+        keepBottomIfNeeded();
+      });
+      ro.observe(listEl);
+    }
+
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", keepBottomIfNeeded);
+    window.addEventListener("resize", keepBottomIfNeeded);
+    listEl.addEventListener("touchstart", cancelPinOnManualScroll, { passive: true });
+    listEl.addEventListener("wheel", cancelPinOnManualScroll, { passive: true });
+
+    return () => {
+      ro?.disconnect();
+      vv?.removeEventListener("resize", keepBottomIfNeeded);
+      window.removeEventListener("resize", keepBottomIfNeeded);
+      listEl.removeEventListener("touchstart", cancelPinOnManualScroll);
+      listEl.removeEventListener("wheel", cancelPinOnManualScroll);
+      clearMiniKeyboardTimers();
+    };
+  }, [clearMiniKeyboardTimers, loadingMsgs, miniChatOpen, selectedId]);
 
   useEffect(() => {
     if (!miniChatOpen || !selectedId || isOnMessagesPage) return;
@@ -1475,6 +1567,11 @@ export function MiniMessengerWidget() {
                   translate="no"
                   onScroll={(e) => {
                     const el = e.currentTarget;
+                    if (Date.now() <= miniKeyboardPinUntilRef.current) {
+                      el.scrollTop = el.scrollHeight;
+                      isNearBottomRef.current = true;
+                      return;
+                    }
                     isNearBottomRef.current =
                       el.scrollHeight - el.scrollTop - el.clientHeight < 120;
                   }}
@@ -1983,6 +2080,7 @@ export function MiniMessengerWidget() {
                             }
                           }
                         }}
+                        onFocus={() => pinMiniToLatestForKeyboard()}
                         onPaste={(e) => {
                           const items = Array.from(e.clipboardData?.items || []);
                           const img = items.find((i) => i.type.startsWith("image/"));
