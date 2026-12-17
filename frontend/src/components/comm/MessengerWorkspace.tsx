@@ -2508,7 +2508,11 @@ function MessengerWorkspaceInner({
       })
         .then((res) => (res.ok ? res.json() : null))
         .then((data: { users?: CommUserSummary[] } | null) => {
-          if (!cancelled && data?.users) setUserDirectory(data.users);
+          if (!cancelled && data?.users) {
+            setUserDirectory(
+              data.users.filter((u) => u.connectionStatus !== "blocked")
+            );
+          }
         })
         .finally(() => {
           if (!cancelled) setLoadingUsers(false);
@@ -3418,6 +3422,9 @@ function MessengerWorkspaceInner({
         }
       );
       if (res.ok) {
+        if (block) {
+          setUserDirectory((prev) => prev.filter((u) => u.id !== targetUserId));
+        }
         await Promise.all([reloadConversations(), loadBlockedUsers()]);
       } else {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
@@ -3948,6 +3955,9 @@ function MessengerWorkspaceInner({
       if (leftTab === "team" && !c.isWorkspaceChannel) return false;
       if (leftTab === "groups" && c.type !== "group") return false;
       if (!q) return true;
+      if (c.type === "direct" && (c.isBlockedByMe || c.isBlockedByPeer)) {
+        return false;
+      }
       return (
         c.name.toLowerCase().includes(q) ||
         (c.workspaceName || "").toLowerCase().includes(q) ||
@@ -3973,6 +3983,9 @@ function MessengerWorkspaceInner({
       }
 
       if (!q) return true;
+      if (c.type === "direct" && (c.isBlockedByMe || c.isBlockedByPeer)) {
+        return false;
+      }
       return (
         c.name.toLowerCase().includes(q) ||
         (c.workspaceName || "").toLowerCase().includes(q) ||

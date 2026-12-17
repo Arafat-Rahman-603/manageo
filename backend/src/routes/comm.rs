@@ -3751,16 +3751,21 @@ async fn search_users(
         .try_collect()
         .await?;
 
-    let mut blocked_by_me = HashSet::new();
-    let mut blocked_by_other_oids = Vec::new();
+    let mut blocked_user_ids: HashSet<String> = HashSet::new();
+    let mut blocked_user_oids: Vec<ObjectId> = Vec::new();
     for b in block_rows {
         let blocker = get_id_string(&b, "blockerId").unwrap_or_default();
         let blocked = get_id_string(&b, "blockedId").unwrap_or_default();
-        if blocker == my_id {
-            blocked_by_me.insert(blocked);
+        let other_id = if blocker == my_id {
+            blocked
         } else if blocked == my_id {
-            if let Some(oid) = parse_oid(&blocker) {
-                blocked_by_other_oids.push(oid);
+            blocker
+        } else {
+            continue;
+        };
+        if !other_id.is_empty() && blocked_user_ids.insert(other_id.clone()) {
+            if let Some(oid) = parse_oid(&other_id) {
+                blocked_user_oids.push(oid);
             }
         }
     }
@@ -3798,8 +3803,8 @@ async fn search_users(
     let q_lower = q.to_lowercase();
     let rx = escape_regex(q);
     let mut id_filter = doc! { "$ne": my_oid };
-    if !blocked_by_other_oids.is_empty() {
-        id_filter.insert("$nin", blocked_by_other_oids);
+    if !blocked_user_oids.is_empty() {
+        id_filter.insert("$nin", blocked_user_oids);
     }
 
     let mut mongo_filter = doc! {
@@ -3847,7 +3852,7 @@ async fn search_users(
             .collect();
         for u in broad {
             let uid = get_id_string(&u, "_id").unwrap_or_default();
-            if seen_ids.contains(&uid) {
+            if blocked_user_ids.contains(&uid) || seen_ids.contains(&uid) {
                 continue;
             }
             let uname = u.get_str("name").unwrap_or("");
@@ -3861,24 +3866,18 @@ async fn search_users(
 
     let mut scored_list: Vec<(i32, Value)> = users
         .iter()
-        .map(|u| {
+        .filter_map(|u| {
             let id = get_id_string(u, "_id").unwrap_or_default();
+            if blocked_user_ids.contains(&id) {
+                return None;
+            }
             let uname = u.get_str("name").unwrap_or("Manageo User");
             let uemail = u.get_str("email").unwrap_or("");
-            let is_blocked_by_me = blocked_by_me.contains(&id);
-            let online = if is_blocked_by_me {
-                false
-            } else {
-                state.hub.is_user_online(&id)
-            };
+            let online = state.hub.is_user_online(&id);
             let is_teammate = teammate_ids.contains(&id);
-            let conn_status = if is_blocked_by_me {
-                "blocked"
-            } else {
-                dm_status.get(&id).copied().unwrap_or("none")
-            };
+            let conn_status = dm_status.get(&id).copied().unwrap_or("none");
             let score = score_user_query_match(&q_lower, uname, uemail);
-            (
+            Some((
                 score,
                 json!({
                     "id": id,
@@ -3889,7 +3888,7 @@ async fn search_users(
                     "isTeammate": is_teammate,
                     "connectionStatus": conn_status,
                 }),
-            )
+            ))
         })
         .collect();
 

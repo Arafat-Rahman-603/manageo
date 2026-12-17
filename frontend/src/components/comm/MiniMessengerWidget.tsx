@@ -697,6 +697,9 @@ export function MiniMessengerWidget() {
     if (!c.isArchived || c.requestStatus === "declined") return false;
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
+    if (c.type === "direct" && (c.isBlockedByMe || c.isBlockedByPeer)) {
+      return false;
+    }
     return (
       c.name.toLowerCase().includes(q) ||
       c.participants.some((p) => p.name.toLowerCase().includes(q))
@@ -707,6 +710,9 @@ export function MiniMessengerWidget() {
     if (c.isArchived || c.requestStatus === "declined") return false;
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
+    if (c.type === "direct" && (c.isBlockedByMe || c.isBlockedByPeer)) {
+      return false;
+    }
     return (
       c.name.toLowerCase().includes(q) ||
       c.participants.some((p) => p.name.toLowerCase().includes(q))

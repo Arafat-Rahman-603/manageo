@@ -352,6 +352,28 @@ describe("Messaging Media Classification, Group Permissions, Character Avatars &
       expect(wsSrc).toContain("pinScrollToLatestForKeyboard");
     });
 
+    it("hides blocked users from both directions in people search & chat search while keeping Blocked list intact", () => {
+      const rootDir = process.cwd();
+      const backendCommPath = path.resolve(rootDir, "..", "backend", "src", "routes", "comm.rs");
+      const commRs = fs.readFileSync(backendCommPath, "utf8");
+      const wsSrc = fs.readFileSync(
+        path.join(rootDir, "src", "components", "comm", "MessengerWorkspace.tsx"),
+        "utf8"
+      );
+      const miniSrc = fs.readFileSync(
+        path.join(rootDir, "src", "components", "comm", "MiniMessengerWidget.tsx"),
+        "utf8"
+      );
+
+      expect(commRs).toContain("blocked_user_oids");
+      expect(commRs).toContain('id_filter.insert("$nin", blocked_user_oids);');
+      expect(commRs).toContain("async fn list_blocks");
+
+      expect(wsSrc).toContain('u.connectionStatus !== "blocked"');
+      expect(wsSrc).toContain('c.type === "direct" && (c.isBlockedByMe || c.isBlockedByPeer)');
+      expect(miniSrc).toContain('c.type === "direct" && (c.isBlockedByMe || c.isBlockedByPeer)');
+    });
+
     it("mounts CallStageModal & IncomingCallModal via React Portal above all chat/nav layers", () => {
       const rootDir = process.cwd();
       const callStageSrc = fs.readFileSync(
